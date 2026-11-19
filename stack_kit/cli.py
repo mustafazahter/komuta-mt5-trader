@@ -139,6 +139,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             line("FAIL", f"{dep} is not installed")
             problems += 1
 
+    for name in ("UI_PASSWORD", "UI_SESSION_SECRET"):
+        register_secret(env_str(name))
     for name in ("BRIDGE_TOKEN", "HOOK_SECRET", "TELEGRAM_BOT_TOKEN"):
         value = env_str(name)
         register_secret(value)
@@ -180,6 +182,31 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         line("FAIL", f"BRIDGES: {exc.message}")
         problems += 1
     line("ok", f"HTTP: {env_str('HTTP_HOST', '0.0.0.0')}:{env_str('HTTP_PORT', '8080')}")
+    ui_auth = (env_str("UI_AUTH", "komuta") or "komuta").lower()
+    try:
+        import cryptography  # noqa: F401
+        have_crypto = True
+    except ImportError:
+        have_crypto = False
+    if ui_auth == "komuta":
+        line("ok" if have_crypto else "warn",
+             "UI_AUTH=komuta (admin UI needs the Komuta sign-in identity)"
+             + ("" if have_crypto else "; 'cryptography' missing, the UI stays closed"))
+        hosts = env_list("UI_ALLOWED_HOSTS")
+        line("ok" if hosts else "info", f"UI_ALLOWED_HOSTS: {', '.join(hosts) if hosts else 'not set (request host is used)'}")
+    elif ui_auth == "password":
+        pw = env_str("UI_PASSWORD")
+        line("ok" if pw and len(pw) >= 8 else "warn",
+             f"UI_AUTH=password, UI_PASSWORD: {'set, ' + str(len(pw)) + ' chars' if pw else 'not set (UI closed)'}")
+    elif ui_auth == "off":
+        insecure = env_bool("UI_ALLOW_INSECURE", False)
+        line("warn", "UI_AUTH=off: " + ("UI open WITHOUT authentication" if insecure else "refused without UI_ALLOW_INSECURE=1"))
+    else:
+        line("FAIL", "UI_AUTH must be komuta, password or off")
+        problems += 1
+    emails = env_list("UI_ALLOWED_EMAILS")
+    if emails:
+        line("ok", f"UI_ALLOWED_EMAILS: {len(emails)} address(es)")
 
     plugins_dir = Path(args.plugins_dir or env_str("PLUGINS_DIR", "plugins") or "plugins")
     try:

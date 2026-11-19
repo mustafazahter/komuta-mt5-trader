@@ -155,6 +155,13 @@ class Store:
             rows = self._db.execute("SELECT * FROM events ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [{"id": r["id"], "ts": r["ts"], "type": r["type"], "data": json.loads(r["data"])} for r in rows]
 
+    def events_since(self, ts: float, etype: str, limit: int = 2000) -> list[dict]:
+        """Events of one type at or after ``ts`` (oldest first). Used by the admin UI (today's P/L)."""
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM events WHERE type=? AND ts>=? ORDER BY id LIMIT ?",
+                                    (etype, ts, limit)).fetchall()
+        return [{"id": r["id"], "ts": r["ts"], "type": r["type"], "data": json.loads(r["data"])} for r in rows]
+
     def prune(self, keep_days: float = 30.0) -> None:
         cutoff = time.time() - keep_days * 86400
         with self._lock:

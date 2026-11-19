@@ -30,6 +30,7 @@ Turkish commands, button confirmations, demo-first safety; connects to other sta
 - [What it looks like in Telegram](#what-it-looks-like-in-telegram)
 - [Algo trading](#algo-trading)
 - [Options](#options)
+- [Admin UI](#admin-ui)
 - [Security](#security)
 - [Developer area](#developer-area)
 - [Bridges: MCP, ai-bot, n8n](#bridges-mcp-ai-bot-n8n)
@@ -154,6 +155,28 @@ Run MT5's algo trading from Telegram, in two layers behind one guard:
 
 Optional manifests in [`examples/`](examples/): open bridge, n8n, ai-bot side. Combined single service with ai-bot:
 [`deploy/combined/Dockerfile`](deploy/combined/Dockerfile) ([BIRLESIK.md](docs/BIRLESIK.md)). No PostgreSQL needed (SQLite on `/config`).
+
+## Admin UI
+
+A small, read-mostly panel at `/ui` on the bridge port: a large mode badge, account and EA link, live position/order
+tables (owner label from the magic number), bots with usage bars, the command queue, settings, a setup guide and the
+log. Light/dark theme, mobile friendly, no build step and no external requests.
+
+- **Can:** close a position, cancel a pending order, stop a bot/strategy (each with a preview + single-use
+  confirmation, through the core's mode/account/kill-switch guards) and edit only `DEFAULT_SYMBOL`, `DEFAULT_LOT`,
+  `SYMBOL_ALIASES`.
+- **Never:** open orders, start bots, change the mode, turn `CONFIRM_TRADES` off, or show a secret (only `…last4`).
+- **Auth:** default `UI_AUTH=komuta` (Komuta sign-in + identity forwarding; otherwise the UI is closed); self-hosters
+  use `UI_AUTH=password` + `UI_PASSWORD`.
+- **Reach:** the default manifest keeps the bridge private, so the UI is not reachable from outside. To publish it use
+  [`examples/komuta-arayuz.yaml`](examples/komuta-arayuz.yaml) (the remote screen is then not published).
+
+```bash
+MODE=dry UI_AUTH=password UI_PASSWORD=<8+ chars> EA_TOKEN=<8+ chars> DATA_DIR=/tmp/mt5-ui .venv/bin/python -m mt5_trader.main
+# browser: http://127.0.0.1:8081/ui/
+```
+
+Screens, security model and trade-offs (Turkish): [docs/ARAYUZ.md](docs/ARAYUZ.md).
 
 ## Security
 

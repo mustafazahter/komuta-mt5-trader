@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>Kurulum rehberi · mt5-trader</title>
+  <link rel="stylesheet" href="/ui/_kit/komuta-ui.css">
+  <link rel="stylesheet" href="app.css">
+  <script src="/ui/_kit/komuta-ui.js"></script>
+  <script src="app.js" defer></script>
+  <script src="setup.js" defer></script>
+</head>
+<body data-page="kurulum.html">
+  <a class="skip-link" href="#main">İçeriğe geç</a>
+  <div class="app">
+    <aside class="sidebar" aria-label="Yan menü">
+      <a class="brand" href="/ui/">
+        <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#mark"/></svg></span>
+        <span><span class="brand-name">mt5-trader</span><span class="brand-sub" data-stack-version>&nbsp;</span></span>
+      </a>
+      <nav class="nav" aria-label="Ana menü">
+        <span class="eyebrow nav-label">Panel</span>
+        <a href="/ui/"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#home"/></svg>Genel bakış</a>
+        <a href="/ui/islemler.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#activity"/></svg>Pozisyonlar ve emirler</a>
+        <a href="/ui/botlar.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#tool"/></svg>Botlar ve stratejiler</a>
+        <a href="/ui/gecmis.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#clock"/></svg>Komutlar ve olaylar</a>
+        <a href="/ui/ayarlar.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#sliders"/></svg>Ayarlar</a>
+        <a href="/ui/kurulum.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#plug"/></svg>Kurulum rehberi</a>
+        <a href="/ui/gunluk.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#list"/></svg>Günlük</a>
+      </nav>
+      <div class="sidebar-foot">
+        <p class="sidebar-note">Yeni emir, bot başlatma ve mod değişikliği bu panelde yok: Telegram onayıyla yapılır.</p>
+        <div class="row small muted"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#user"/></svg><span data-user>—</span></div>
+        <button class="btn btn-ghost btn-sm" type="button" data-logout hidden><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#logout"/></svg>Çıkış yap</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <span class="topbar-title">Kurulum rehberi</span>
+        <div class="topbar-actions">
+          <span class="mode-pill" data-mode-pill data-mode="" title="İşlem modu">—</span>
+          <span class="badge badge-outline hide-mobile" data-ea-pill><span class="dot"></span><span>EA</span></span>
+          <button class="btn btn-ghost btn-icon" type="button" data-theme-toggle aria-pressed="false" aria-label="Tema"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#moon"/></svg></button>
+        </div>
+      </header>
+
+      <main class="content" id="main" tabindex="-1">
+        <nav class="subnav" aria-label="Ayarlar bölümü"><a href="/ui/ayarlar.html">Ayarlar</a><a href="/ui/kurulum.html">Kurulum rehberi</a><a href="/ui/gunluk.html">Günlük</a></nav>
+        <div class="page-head enter">
+          <div>
+            <span class="eyebrow">İlk kurulum</span>
+            <h1>Kurulum rehberi</h1>
+            <p>Dört adım: Telegram botu, MT5 hesabına giriş, EA derlemesi ve AutoTrading. Durumlar canlı okunur; sırlar yalnız son 4 karakterle gösterilir.</p>
+          </div>
+          <span class="badge" id="setup-progress">—</span>
+        </div>
+
+        <ol class="steps enter enter-2">
+          <li class="card step" id="step-telegram">
+            <div class="step-head"><span class="step-no">1</span><div><h2>Telegram botu</h2><p class="card-sub">BotFather token'ı ve izinli sohbetler</p></div><span class="badge" data-status>—</span></div>
+            <ul class="checklist" data-list></ul>
+            <p class="small muted">Token'ı <code>TELEGRAM_BOT_TOKEN</code> sırrına (Komuta: <code>bot-token</code>) yazın. Botta <code>/id</code> yazıp çıkan sayıyı <code>ALLOWED_CHAT_IDS</code>'e ekleyin; listede olmayan sohbet yalnız <code>/id</code> yanıtı alır.</p>
+          </li>
+          <li class="card step" id="step-mt5">
+            <div class="step-head"><span class="step-no">2</span><div><h2>MT5 hesabına giriş (uzak ekran)</h2><p class="card-sub">Bir kez yapılır, oturum /config diskinde kalır</p></div><span class="badge" data-status>—</span></div>
+            <ol class="howto">
+              <li>Varsayılan manifestle kurun; uzak ekran (noVNC, port 3000) Komuta girişi + VNC şifresi ister.</li>
+              <li>MT5 ilk açılışta kurulur (birkaç dakika). Dosya → Ticaret Hesabına Giriş: hesap numarası, şifre, sunucu.</li>
+              <li>Önce DEMO hesap kullanın: <code>MODE=demo</code> gerçek hesapta her işlemi reddeder.</li>
+              <li>Araç çubuğunda <strong>Algo Trading</strong> düğmesi yeşil olmalı (MQL5 bunu kendisi açamaz).</li>
+            </ol>
+            <ul class="checklist" data-list></ul>
+          </li>
+          <li class="card step" id="step-ea">
+            <div class="step-head"><span class="step-no">3</span><div><h2>EA derleme kontrol listesi</h2><p class="card-sub">install-ea.sh, MetaEditor başsız derleme</p></div><span class="badge" data-status>—</span></div>
+            <ul class="checklist" data-list></ul>
+            <p class="small muted">Derleme logu konteyner günlüğünde <code>[komuta-ea]</code> satırlarıdır; <code>Result: 0 errors</code> görünmeli. Görünmüyorsa uzak ekranda MetaEditor'de <code>KomutaBridgeEA.mq5</code>'i açıp F7 ile derleyin, sonra EA'yı bir grafiğe sürükleyin. Bu proje derlemeyi geliştirici makinesinde doğrulayamaz; ilk kurulumda logu kontrol edin.</p>
+          </li>
+          <li class="card step" id="step-exness">
+            <div class="step-head"><span class="step-no">4</span><div><h2>Exness sunucu notu</h2><p class="card-sub">Sunucu listesi ve sembol son eki</p></div><span class="badge" data-status>—</span></div>
+            <ul class="checklist" data-list></ul>
+            <p class="small muted"><code>EXNESS_SERVERS=1</code> Exness sunucu listesini bir kez içe aktarır (başka aracı kurumda <code>0</code>). Exness'te altın genelde <code>XAUUSDm</code> gibi son ekle gelir; varsayılan sembolü Ayarlar'dan bu yazıma çekin.</p>
+          </li>
+        </ol>
+
+        <section class="card enter enter-3">
+          <div class="card-head"><div><h2>Gizli değerler</h2><p class="card-sub">Yalnız durum ve son 4 karakter; değer hiçbir yerde gösterilmez.</p></div><svg class="icon icon-lg muted" aria-hidden="true"><use href="/ui/_kit/icons.svg#lock"/></svg></div>
+          <ul class="list" id="secrets"></ul>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <nav class="bottombar" aria-label="Alt menü">
+    <a href="/ui/"><svg class="icon icon-lg" aria-hidden="true"><use href="/ui/_kit/icons.svg#home"/></svg><span>Genel</span></a>
+    <a href="/ui/islemler.html"><svg class="icon icon-lg" aria-hidden="true"><use href="/ui/_kit/icons.svg#activity"/></svg><span>İşlemler</span></a>
+    <a href="/ui/botlar.html"><svg class="icon icon-lg" aria-hidden="true"><use href="/ui/_kit/icons.svg#tool"/></svg><span>Botlar</span></a>
+    <a href="/ui/gecmis.html"><svg class="icon icon-lg" aria-hidden="true"><use href="/ui/_kit/icons.svg#clock"/></svg><span>Geçmiş</span></a>
+    <a href="/ui/ayarlar.html" data-group="settings"><svg class="icon icon-lg" aria-hidden="true"><use href="/ui/_kit/icons.svg#sliders"/></svg><span>Ayarlar</span></a>
+  </nav>
+</body>
+</html>

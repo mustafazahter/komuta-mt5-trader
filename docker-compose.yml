@@ -2,6 +2,7 @@
 # Önce:  scripts/setup.sh   (.env oluşturur)
 # Uzak ekran:  http://127.0.0.1:3000   (şifre: .env'deki PASSWORD)
 # Köprü/MCP:   http://127.0.0.1:8081   (yalnız bu makineden; token: .env'deki BRIDGE_TOKEN)
+# Arayüz:      http://127.0.0.1:8081/ui/  (.env'de UI_AUTH=password + UI_PASSWORD; docs/ARAYUZ.md)
 services:
   mt5-trader:
     build: .

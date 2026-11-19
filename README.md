@@ -30,6 +30,7 @@ Türkçe komutlar, düğmeli onay, demo-öncelikli güvenlik; köprü, MCP ve we
 - [Telegram'da nasıl görünür](#telegramda-nasıl-görünür)
 - [Algo trading](#algo-trading)
 - [Seçenekler](#seçenekler)
+- [Yönetim arayüzü](#yönetim-arayüzü)
 - [Güvenlik](#güvenlik)
 - [Geliştirici alanı](#geliştirici-alanı)
 - [Köprüler: MCP, ai-bot, n8n](#köprüler-mcp-ai-bot-n8n)
@@ -177,6 +178,27 @@ MT5'in algo trading özelliğini Telegram'dan yönet. İki katman, ikisi de ayn�
 
 PostgreSQL gerekmez (SQLite, `/config` diskinde).
 
+## Yönetim arayüzü
+
+Köprü portunda `/ui` altında küçük, okuma ağırlıklı bir panel: büyük mod rozeti, hesap ve EA bağlantısı, canlı
+pozisyon/emir tabloları (sahip etiketi magic'ten), botlar ve kullanım çubukları, komut kuyruğu, ayarlar, kurulum
+rehberi ve günlük. Açık/koyu tema, mobil uyumlu, derleme adımı ve dış istek yok.
+
+- **Yapabildikleri:** pozisyon kapatma, bekleyen emir iptali, bot/strateji durdurma (hepsi önizleme + tek kullanımlık
+  onay, çekirdeğin mod/hesap/kill-switch korumalarından geçer) ve yalnız `DEFAULT_SYMBOL`, `DEFAULT_LOT`, `SYMBOL_ALIASES`.
+- **Asla:** yeni emir, bot başlatma, mod değiştirme, `CONFIRM_TRADES`'i kapatma, sırrı gösterme (yalnız `…son4`).
+- **Kimlik:** varsayılan `UI_AUTH=komuta` (Komuta girişi + kimlik iletme; yoksa arayüz kapalı), kendi barındıranlar için
+  `UI_AUTH=password` + `UI_PASSWORD`.
+- **Erişim:** varsayılan manifestte köprü dışarı açık olmadığı için arayüz de dışarıdan görünmez. Yayınlamak için
+  [`examples/komuta-arayuz.yaml`](examples/komuta-arayuz.yaml) (bu durumda uzak ekran yayınlanmaz).
+
+```bash
+MODE=dry UI_AUTH=password UI_PASSWORD=<8+ karakter> EA_TOKEN=<8+ karakter> DATA_DIR=/tmp/mt5-ui .venv/bin/python -m mt5_trader.main
+# tarayıcı: http://127.0.0.1:8081/ui/
+```
+
+Ekranlar, güvenlik modeli ve ödünleşimler: [docs/ARAYUZ.md](docs/ARAYUZ.md).
+
 ## Güvenlik
 
 - **Demo öncelikli:** `MODE=demo`'da gerçek hesap → her işlem reddedilir (çekirdek ve EA). `live` yalnız `LIVE_ACK` ile; `dry`'da EA'ya hiçbir şey gitmez.
@@ -185,6 +207,7 @@ PostgreSQL gerekmez (SQLite, `/config` diskinde).
 - **Uzak ekran:** Komuta girişi + VNC şifresi. Klasik VNC şifresinin yalnız **ilk 8 karakteri** geçerlidir; bu yüzden
   köprüyü açan manifest uzak ekranı hiç yayınlamaz.
 - **Sırlar** yalnız Komuta Secret'ı; repoda, manifestte, logda değer yok. Sır taraması: `stack-spec/tools/validate_stack.py`.
+- **Yönetim arayüzü** yalnız risk azaltır; kimliksiz kapalı, yazma uçları CSRF'li ([docs/ARAYUZ.md](docs/ARAYUZ.md)).
 - Ayrıntı ve köprüyü açmanın bedeli: [docs/GUVENLIK.md](docs/GUVENLIK.md), [docs/KOPRULER.md](docs/KOPRULER.md).
 
 ## Geliştirici alanı

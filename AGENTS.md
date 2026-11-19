@@ -23,12 +23,13 @@ uv pip install --python .venv/bin/python -e ".[dev]"
 | `experts/<ad>/`, `strategies/` | algo katmanı: EA botları (`bot.yaml`) ve Python stratejileri (`docs/BOTLAR.md`) |
 | `tests/ea_sim.py` | EA'yı taklit eden simülatör (testler ve elle deneme) |
 | `komuta.yaml`, `examples/` | Komuta manifestleri |
+| `src/mt5_trader/ui_api.py`, `src/mt5_trader/ui/` | yönetim arayüzü `/ui` (okuma ağırlıklı; `docs/ARAYUZ.md`) |
 | `stack_kit/` | vendor edilmiş köprü kütüphanesi — düzenleme |
 
 ## Beceriler (`.claude/skills/`)
 
 Ortak: `add-tool`, `add-hook`, `add-bridge`, `emit-event`, `add-mcp-client`, `deploy-to-komuta`, `validate-stack`.
-mt5-trader: `add-mt5-command`, `add-order-type`, `add-risk-rule`, `ea-protocol-change`, `add-ea-bot`, `add-python-strategy`.
+mt5-trader: `add-mt5-command`, `add-order-type`, `add-risk-rule`, `ea-protocol-change`, `add-ea-bot`, `add-python-strategy`, `add-ui-page`.
 
 ## Asla
 
@@ -36,4 +37,5 @@ mt5-trader: `add-mt5-command`, `add-order-type`, `add-risk-rule`, `ea-protocol-c
 - `confirm=True` akışını, Telegram onay düğmesini veya MODE korumasını (demo/dry/live + LIVE_ACK) gevşetme.
 - `/ea/sync`'i dışarı açma (yalnız 127.0.0.1 EA dinleyicisi).
 - Algo korumalarını/kill-switch'i devre dışı bırakma, bot/strateji başlatma onayını atlama.
+- Arayüze emir açma, bot başlatma, mod değiştirme veya `CONFIRM_TRADES` kapatma ekleme; sırrı geri gösterme (yalnız `…son4`).
 - `stack_kit/` içinde düzenleme; git commit/push.

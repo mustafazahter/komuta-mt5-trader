@@ -4,6 +4,8 @@ Two listeners in one process:
 
 * bridge / MCP / hooks (stack_kit ``create_app``) on ``HTTP_HOST:HTTP_PORT`` (default 127.0.0.1:8081);
 * EA listener (``/ea/sync``) on ``EA_HOST:EA_PORT`` (loopback only, default 127.0.0.1:8080).
+
+The admin UI (``/ui``, docs/ARAYUZ.md) is mounted on the bridge app, never on the EA listener.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ import logging
 import os
 import sys
 
-from stack_kit import Stack, env_int, env_str, load_dotenv, run, set_default_stack
+from stack_kit import Stack, create_app, env_bool, env_int, env_str, load_dotenv, set_default_stack
 
 from . import __version__, setup
 from .config import ConfigError
@@ -23,6 +25,16 @@ def build_stack() -> Stack:
     set_default_stack(stack)  # plugins using module-level @tool register here
     setup(stack)
     return stack
+
+
+def build_app(stack: Stack):
+    """Bridge / MCP / hooks app + the admin UI (``UI_ENABLED=false`` leaves ``/ui`` out entirely)."""
+    app = create_app(stack)
+    if env_bool("UI_ENABLED", True):
+        from .ui_api import mount_admin_ui
+
+        mount_admin_ui(app, stack)
+    return app
 
 
 def main() -> int:
@@ -41,7 +53,10 @@ def main() -> int:
         print(f"configuration error: {exc}", file=sys.stderr)
         return 2
     os.environ.setdefault("STACK_NAME", "mt5-trader")
-    run(stack, host=host, port=port, dotenv=None)
+    import uvicorn
+
+    app = build_app(stack)
+    uvicorn.run(app, host=host, port=port, log_level=level.lower())
     return 0
 
 

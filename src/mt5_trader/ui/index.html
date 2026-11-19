@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <title>Genel bakış · mt5-trader</title>
+  <link rel="stylesheet" href="/ui/_kit/komuta-ui.css">
+  <link rel="stylesheet" href="app.css">
+  <script src="/ui/_kit/komuta-ui.js"></script>
+  <script src="app.js" defer></script>
+  <script src="overview.js" defer></script>
+</head>
+<body data-page="index.html">
+  <a class="skip-link" href="#main">İçeriğe geç</a>
+  <div class="app">
+    <aside class="sidebar" aria-label="Yan menü">
+      <a class="brand" href="/ui/">
+        <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#mark"/></svg></span>
+        <span><span class="brand-name">mt5-trader</span><span class="brand-sub" data-stack-version>&nbsp;</span></span>
+      </a>
+      <nav class="nav" aria-label="Ana menü">
+        <span class="eyebrow nav-label">Panel</span>
+        <a href="/ui/"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#home"/></svg>Genel bakış</a>
+        <a href="/ui/islemler.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#activity"/></svg>Pozisyonlar ve emirler</a>
+        <a href="/ui/botlar.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#tool"/></svg>Botlar ve stratejiler</a>
+        <a href="/ui/gecmis.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#clock"/></svg>Komutlar ve olaylar</a>
+        <a href="/ui/ayarlar.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#sliders"/></svg>Ayarlar</a>
+        <a href="/ui/kurulum.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#plug"/></svg>Kurulum rehberi</a>
+        <a href="/ui/gunluk.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#list"/></svg>Günlük</a>
+      </nav>
+      <div class="sidebar-foot">
+        <p class="sidebar-note">Yeni emir, bot başlatma ve mod değişikliği bu panelde yok: Telegram onayıyla yapılır.</p>
+        <div class="row small muted"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#user"/></svg><span data-user>—</span></div>
+        <button class="btn btn-ghost btn-sm" type="button" data-logout hidden><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#logout"/></svg>Çıkış yap</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <span class="topbar-title">Genel bakış</span>
+        <div class="topbar-actions">
+          <span class="mode-pill" data-mode-pill data-mode="" title="İşlem modu">—</span>
+          <span class="badge badge-outline hide-mobile" data-ea-pill><span class="dot"></span><span>EA</span></span>
+          <button class="btn btn-ghost btn-icon" type="button" data-theme-toggle aria-pressed="false" aria-label="Tema"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#moon"/></svg></button>
+        </div>
+      </header>
+
+      <main class="content" id="main" tabindex="-1">
+        <div class="page-head enter">
+          <div>
+            <span class="eyebrow">MetaTrader 5 · Telegram</span>
+            <h1>Genel bakış</h1>
+            <p>Mod, hesap, EA bağlantısı ve korumalar tek bakışta. Veriler 4 saniyede bir tazelenir.</p>
+          </div>
+        </div>
+
+        <section class="hero-shell enter enter-2" aria-label="İşlem modu ve hesap">
+          <div class="hero-core">
+            <div class="mode-block">
+              <span class="eyebrow">İşlem modu</span>
+              <div class="mode-display" id="mode-display" data-mode="">—</div>
+              <p class="mode-note" id="mode-note">&nbsp;</p>
+              <div class="row" id="mode-tags"></div>
+            </div>
+            <div class="equity-block">
+              <div class="row-between">
+                <span class="eyebrow">Varlık · equity</span>
+                <span class="badge" id="account-type">—</span>
+              </div>
+              <div class="equity-value num" id="equity">—</div>
+              <dl class="kv-grid">
+                <div><dt>Bakiye</dt><dd class="num" id="balance">—</dd></div>
+                <div><dt>Serbest teminat</dt><dd class="num" id="margin-free">—</dd></div>
+                <div><dt>Kullanılan teminat</dt><dd class="num" id="margin">—</dd></div>
+                <div><dt>Kaldıraç</dt><dd class="num" id="leverage">—</dd></div>
+              </dl>
+              <p class="small muted" id="account-line">&nbsp;</p>
+            </div>
+          </div>
+        </section>
+
+        <div class="callout callout-danger" id="ea-silent" role="alert" hidden>
+          <svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#alert"/></svg>
+          <div><strong>EA sessiz.</strong> <span id="ea-silent-text"></span> MT5 açık mı, KomutaBridgeEA grafikte mi ve AutoTrading açık mı? Uzak ekrandan kontrol edin.</div>
+        </div>
+        <div class="callout callout-danger" id="kill-alert" role="alert" hidden>
+          <svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#shield"/></svg>
+          <div><strong>Kill-switch tetiklendi.</strong> <span id="kill-text"></span> Yeniden başlatmak Telegram onayı ister.</div>
+        </div>
+
+        <section class="grid grid-4 enter enter-3" aria-label="Durum">
+          <div class="card stat"><span class="stat-label"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#activity"/></svg>EA bağlantısı</span><span class="stat-value" id="st-ea">—</span><span class="stat-foot" id="st-ea-foot">&nbsp;</span></div>
+          <div class="card stat"><span class="stat-label"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#clock"/></svg>Bugünkü kâr / zarar</span><span class="stat-value" id="st-pnl">—</span><span class="stat-foot" id="st-pnl-foot">&nbsp;</span></div>
+          <div class="card stat"><span class="stat-label"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#shield"/></svg>Kill-switch</span><span class="stat-value" id="st-kill">—</span><span class="stat-foot" id="st-kill-foot">&nbsp;</span></div>
+          <div class="card stat"><span class="stat-label"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#plug"/></svg>Köprü / MCP</span><span class="stat-value" id="st-bridge">—</span><span class="stat-foot" id="st-bridge-foot">&nbsp;</span></div>
+        </section>
+
+        <section class="grid grid-3 enter enter-4">
+          <div class="card card-flush span-2">
+            <div class="card-head"><div><h2>Açık pozisyonlar</h2><p class="card-sub" id="pos-sub">&nbsp;</p></div><a class="btn btn-sm" href="/ui/islemler.html">Tümü<svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#arrow-right"/></svg></a></div>
+            <div class="table-wrap">
+              <table class="table table-cards">
+                <thead><tr><th scope="col">Sembol</th><th scope="col">Yön</th><th scope="col" class="t-right">Lot</th><th scope="col" class="t-right">K/Z</th><th scope="col">Sahip</th></tr></thead>
+                <tbody id="pos-body"><tr><td colspan="5"><div class="skeleton"></div></td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Son olaylar</h2><a class="small" href="/ui/gecmis.html">Geçmiş</a></div>
+            <ul class="list" id="events"><li><div class="skeleton"></div></li></ul>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <nav class="bottombar" aria-label="Alt menü">
+    <a href="/ui/"><svg class="icon icon-lg" aria-hidden="true"><use href="/ui/_kit/icons.svg#home"/></svg><span>Genel</span></a>
+    <a href="/ui/islemler.html"><svg class="icon icon-lg" aria-hidden="true"><use href="/ui/_kit/icons.svg#activity"/></svg><span>İşlemler</span></a>
+    <a href="/ui/botlar.html"><svg class="icon icon-lg" aria-hidden="true"><use href="/ui/_kit/icons.svg#tool"/></svg><span>Botlar</span></a>
+    <a href="/ui/gecmis.html"><svg class="icon icon-lg" aria-hidden="true"><use href="/ui/_kit/icons.svg#clock"/></svg><span>Geçmiş</span></a>
+    <a href="/ui/ayarlar.html" data-group="settings"><svg class="icon icon-lg" aria-hidden="true"><use href="/ui/_kit/icons.svg#sliders"/></svg><span>Ayarlar</span></a>
+  </nav>
+</body>
+</html>
