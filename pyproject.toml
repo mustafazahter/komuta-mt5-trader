@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "komuta-mt5-trader"
+version = "0.1.0"
+description = "MetaTrader 5 + Telegram command bot (no AI) as a Komuta stack: bridge, MCP, webhooks, EA."
+readme = "README.en.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn>=0.27",
+  "httpx>=0.27",
+  "pydantic>=2.6",
+  "PyYAML>=6",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "PyYAML>=6"]
+
+[project.scripts]
+mt5-trader = "mt5_trader.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src", "."]
+include = ["mt5_trader*", "stack_kit*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", ".", "tests"]
+addopts = "-q"

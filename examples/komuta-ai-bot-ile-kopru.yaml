@@ -1,0 +1,111 @@
+# ============================================================================
+#  ai-bot (ayrı Stack) -> mt5-trader köprüsü   [bu manifest ai-bot TARAFIDIR]
+# ============================================================================
+#  ai-bot'un AI'sı mt5-trader'ın araçlarını (mt5.buy, mt5.positions ...) görür ve
+#  çağırır. Para hareketi yapan her araç confirm=True'dur: ai-bot önizlemeyi
+#  Telegram'da Onayla/İptal düğmesiyle gösterir; AI onayı kendi veremez.
+#
+#  SIRA:
+#   1. mt5-trader'ı examples/komuta-kopru-acik.yaml ile yayınla. ZORUNLU:
+#      - servisi `network.public: true` (valueFrom.service yalnız public servise
+#        bağlanır; değilse plan SERVICE_REFERENCE_NOT_PUBLIC verir),
+#      - birincil port köprü (8081), çünkü `property: url` birincil portu gösterir,
+#      - `access.signIn` YOK (Komuta girişi ai-bot'un isteklerini de engeller).
+#      Varsayılan komuta.yaml BU KOŞULLARI SAĞLAMAZ (köprü kapalı, signIn açık).
+#   2. Aşağıdaki `stack`/`name` değerlerini mt5-trader manifestindeki `name:` ve
+#      servis adıyla eşleştir (varsayılan ikisi de mt5-trader).
+#   3. mt5-trader'ın bridge-token değerini panelden al; bu Stack'i yayınlarken
+#      `mt5-bridge-token` Secret'ı olarak gir.
+#  Kit BRIDGE_MT5_URL + BRIDGE_MT5_TOKEN parçalarını kendisi birleştirir.
+#  Tek servis (köprüsüz) seçenek: docs/BIRLESIK.md. ai-bot'un diğer ayarları için
+#  ai-bot reposunun kendi komuta.yaml'ına bak; burada asgari alanlar var.
+# ============================================================================
+version: 1
+name: ai-bot
+
+target:
+  project: <proje-adi>
+  region: Germany-East
+  deploymentTarget: paas
+  connections:
+    git: <git-baglantin>
+    registry: komuta
+
+apply:
+  prune: false
+  createMissingProject: false
+  maxParallel: 3
+
+secrets:
+  - name: bot-token               # ai-bot'un KENDİ Telegram botu (mt5-trader'ınkinden farklı olmalı)
+    source: prompt
+    required: true
+  - name: llm-api-key
+    source: prompt
+    required: true
+  - name: allowed-chat-ids
+    source: prompt
+    required: true
+  - name: bridge-token
+    source: generate
+    length: 48
+  - name: mt5-bridge-token        # mt5-trader'ın bridge-token değeri
+    source: prompt
+    required: true
+
+services:
+  - name: ai-bot
+    workload: service
+    source:
+      repository: https://github.com/<kullanici>/komuta-ai-bot.git
+      branch: main
+    build:
+      strategy: dockerfile
+      dockerfile: Dockerfile
+      context: .
+    compute:
+      plan: dz-dev                # 0.5 CPU / 1 GiB, aylık ~9 USD
+    ports:
+      - name: http
+        containerPort: 8080
+        primary: true
+    network:
+      public: true
+    env:
+      - name: HTTP_HOST
+        value: 0.0.0.0
+      - name: HTTP_PORT
+        value: "8080"
+      - name: TELEGRAM_BOT_TOKEN
+        sensitive: true
+        valueFrom:
+          secret: bot-token
+      - name: LLM_API_KEY
+        sensitive: true
+        valueFrom:
+          secret: llm-api-key
+      - name: ALLOWED_CHAT_IDS
+        sensitive: true
+        valueFrom:
+          secret: allowed-chat-ids
+      - name: BRIDGE_TOKEN
+        sensitive: true
+        valueFrom:
+          secret: bridge-token
+      # köprü parça 1/2: mt5-trader servisinin adresi (Komuta çözer; hedef public olmalı)
+      - name: BRIDGE_MT5_URL
+        valueFrom:
+          service:
+            stack: mt5-trader
+            name: mt5-trader
+            property: url
+      # köprü parça 2/2: mt5-trader'ın token'ı
+      - name: BRIDGE_MT5_TOKEN
+        sensitive: true
+        valueFrom:
+          secret: mt5-bridge-token
+    health:
+      readiness:
+        type: httpGet
+        path: /health
+        port: 8080

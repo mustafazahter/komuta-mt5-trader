@@ -1,0 +1,152 @@
+# ============================================================================
+#  mt5-trader · n8n İLE (olaylar n8n'e gider)
+# ============================================================================
+#  Varsayılan komuta.yaml + giden webhook: her olay (order.opened/closed/error,
+#  pending.filled) imzalı POST olarak n8n'e gider (5 deneme, üstel geri çekilme).
+#  Köprü dışarı AÇILMAZ: olaylar konteynerden n8n'e çıkar, gelen bağlantı gerekmez.
+#  n8n'in araç ÇAĞIRMASI da gerekiyorsa examples/komuta-kopru-acik.yaml'daki köprü
+#  ayarlarını buna ekle (docs/KOPRULER.md → n8n).
+# ============================================================================
+version: 1
+name: mt5-trader
+
+target:
+  project: <proje-adi>            # panelde ÖNCEDEN oluşturulmuş proje (Stack yaratmaz)
+  region: Germany-East
+  deploymentTarget: paas
+  connections:
+    git: <git-baglantin>          # Komuta'daki Git bağlantısının ADI
+    registry: komuta
+
+apply:
+  prune: false
+  createMissingProject: false     # apply'da proje yaratma adaptörü yok
+  maxParallel: 3
+
+secrets:
+  - name: bot-token               # BotFather'dan aldığın Telegram bot token'ı
+    source: prompt
+    required: true
+  - name: vnc-password            # tarayıcıdan MT5 ekranına girerken sorulan şifre
+    source: prompt
+    required: true
+  - name: allowed-chat-ids        # botu kullanabilecek sohbet kimlikleri, virgülle (botta /id yaz)
+    source: prompt
+    required: true
+  - name: bridge-token            # köprü / MCP anahtarı (Komuta üretir)
+    source: generate
+    length: 48
+  - name: ea-token                # EA <-> çekirdek anahtarı (Komuta üretir, yalnız konteyner içinde)
+    source: generate
+    length: 40
+  - name: n8n-webhook-secret      # giden olay imzası; aynı değeri n8n'deki doğrulama adımına da gir
+    source: prompt
+    required: true
+
+services:
+  - name: mt5-trader
+    workload: service
+    source:
+      repository: https://github.com/<kullanici>/komuta-mt5-trader.git
+      branch: main
+    build:
+      strategy: dockerfile        # kaynaktan build; imaj yalnız linux/amd64
+      dockerfile: Dockerfile
+      context: .
+    compute:
+      plan: dz-premium            # 2 CPU / 4 GiB, aylık ~36 USD (Wine + MT5 için gerekli)
+    ports:
+      - name: vnc
+        containerPort: 3000       # noVNC uzak ekran (MT5'e giriş, EA kontrolü)
+        primary: true
+    network:
+      public: true
+    access:
+      signIn: true                # uzak ekran Komuta girişi ister (+ VNC şifresi)
+    env:
+      # --- işlem modu (güvenli varsayılan)
+      - name: MODE
+        value: demo               # demo | dry | live (live yalnız LIVE_ACK=I-ACCEPT-THE-RISK ile)
+      - name: CONFIRM_TRADES
+        value: "true"             # her para hareketi Telegram'da Onayla/İptal düğmesi
+      - name: DEFAULT_SYMBOL
+        value: XAUUSD             # Exness'te genelde XAUUSDm (sembol son eki aracı kuruma göre değişir)
+      - name: SYMBOL_ALIASES
+        value: altin=XAUUSD,gold=XAUUSD
+      - name: DEFAULT_LOT
+        value: "0.01"
+      - name: MAX_LOT
+        value: "1"
+      - name: MAX_RISK_PERCENT
+        value: "2"
+      # --- algo katmanı (EA botları + Python stratejileri) üst sınırları; bot.yaml bunları AŞAMAZ
+      - name: BOT_MAX_LOT
+        value: "0.1"
+      - name: BOT_MAX_POSITIONS
+        value: "3"
+      - name: BOT_DAILY_LOSS_PERCENT
+        value: "3"                # aşılırsa kill-switch: bot durur, pozisyonları kapanır
+      # --- dinleyiciler: köprü yalnız konteyner içinde; EA dinleyicisi her zaman 127.0.0.1
+      - name: HTTP_HOST
+        value: 127.0.0.1
+      - name: HTTP_PORT
+        value: "8081"
+      - name: EA_PORT
+        value: "8080"
+      - name: EXNESS_SERVERS
+        value: "1"                # Exness sunucu listesini bir kez içe aktar (başka aracı kurumda 0)
+      # --- n8n'e giden olaylar: order.opened, order.closed, order.error, pending.filled
+      #     Kit iki parçayı birleştirir (Komuta değer birleştirmez). İmza başlığı:
+      #     X-Stack-Signature: sha256=hmac(secret, X-Stack-Timestamp + "." + gövde)
+      - name: WEBHOOKS_OUT_URL
+        value: <n8n-webhook-adresi>   # ör. https://n8n.example.com/webhook/mt5-olaylari
+      - name: LOG_LEVEL
+        value: INFO
+      - name: TZ
+        value: Europe/Istanbul
+      # --- Secret'lar (değerler manifest'te durmaz)
+      - name: TELEGRAM_BOT_TOKEN
+        sensitive: true
+        valueFrom:
+          secret: bot-token
+      - name: ALLOWED_CHAT_IDS
+        sensitive: true
+        valueFrom:
+          secret: allowed-chat-ids
+      - name: PASSWORD
+        sensitive: true
+        valueFrom:
+          secret: vnc-password
+      - name: BRIDGE_TOKEN
+        sensitive: true
+        valueFrom:
+          secret: bridge-token
+      - name: EA_TOKEN
+        sensitive: true
+        valueFrom:
+          secret: ea-token
+      - name: WEBHOOKS_OUT_SECRET
+        sensitive: true
+        valueFrom:
+          secret: n8n-webhook-secret
+    storage:
+      - name: mt5-trader-config   # Wine öneki + MT5 + EA + veritabanı (yalnız bu servise ait)
+        mountPath: /config
+        plan: Small               # 10 GB (Komuta kataloğu: Small = storage-small; MT5 + Wine birkaç GB ister)
+    health:
+      readiness:
+        type: exec
+        command: ["curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/health"]
+        initialDelaySeconds: 20
+        periodSeconds: 15
+        timeoutSeconds: 5
+        failureThreshold: 4
+      liveness:
+        type: exec
+        command: ["curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/health"]
+        initialDelaySeconds: 180
+        periodSeconds: 30
+        timeoutSeconds: 5
+        failureThreshold: 6
+    autoDeploy:
+      enabled: true

@@ -1,0 +1,18 @@
+# Örnek EA botu tanımı (YER TUTUCU). Bu klasörde gerçek bir EA dosyası YOK:
+# kendi EA'nı (OrnekEA.ex5 veya OrnekEA.mq5) buraya koy, ea_file'ı ona göre yaz, enabled'ı kaldır.
+# Alanlar ve adımlar: docs/EA-EKLEME.md
+name: ornek                    # Telegram'da /botbaslat ornek
+enabled: false                 # gerçek EA dosyasını koyunca bu satırı sil
+description: Örnek yer tutucu; çalıştırılamaz.
+ea_file: OrnekEA.ex5           # bu klasördeki dosya (.ex5 ya da .mq5; .mq5 konteynerde derlenir)
+symbol: XAUUSD                 # /botbaslat ile değiştirilebilir (Exness'te genelde XAUUSDm)
+timeframe: H1                  # M1 M5 M15 M30 H1 H4 D1 W1 MN1
+magic: 910001                  # EA'nın KENDİ magic numarası; EA'nın girdisiyle AYNI olmalı, başka botla çakışmamalı
+inputs:                        # EA girdileri (şablona yazılır); ad = EA'daki input değişkeni
+  MagicNumber: 910001
+  Lots: 0.01
+# preset: ornek.set            # isteğe bağlı MT5 ön ayar dosyası (MQL5\Presets'e kopyalanır)
+limits:                        # yalnız DAHA DÜŞÜK olabilir; üst sınır: BOT_MAX_LOT / BOT_MAX_POSITIONS / BOT_DAILY_LOSS_PERCENT
+  max_lot: 0.05
+  max_positions: 2
+  daily_loss_percent: 2

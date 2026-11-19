@@ -1,0 +1,49 @@
+# CLAUDE.md — mt5-trader
+
+MetaTrader 5 + Telegram komut botu (AI yok) olarak bir Komuta stack'i. Tek servis imajı: Wine + MT5 +
+KomutaBridgeEA + Python çekirdeği (`mt5_trader`). Köprü/MCP/webhook altyapısı vendor edilmiş `stack_kit`.
+Tasarım: `../docs/superpowers/specs/2026-11-19-komuta-stack-design.md` §8.
+
+## Harita
+
+- `src/mt5_trader/` çekirdek
+  - `__init__.py` `setup(stack, bot=None)` (dışa açık), `get_trader()` · `main.py` bağımsız servis (iki dinleyici)
+  - `config.py` ortam ayarları, MODE/LIVE_ACK, EA_HOST loopback zorunluluğu
+  - `core.py` `Trader`: EA durumu, komut kuyruğu, `/ea/sync` işleme, mod korumaları, emir planlama
+  - `ea_app.py` loopback EA dinleyicisi (`/ea/sync`, `/ea/status`, `/health`) · `db.py` SQLite
+  - `tools.py` köprü/MCP araçları (`mt5.*`) · `commands.py` Telegram komutları · `parser.py` `/al` dilbilgisi
+  - `sizing.py` lot/risk/limit-stop · `risk.py` risk kuralları · `kit_module.py` stack_kit CLI için
+  - `algo.py` algo katmanı: EA botları (`experts/`), Python stratejileri (`strategies/`), sınırlar, kill-switch, watchdog · `algo_ui.py` araçlar + Telegram
+- `mt5/KomutaBridgeEA.mq5` EA (bu makinede DERLENEMEZ)
+- `deploy/mt5/` imaj betikleri (tradegram'ın çalışan çözümleri) · `deploy/combined/` mt5 + ai-bot tek imaj
+- `plugins/` geliştirici alanı · `experts/<ad>/` EA botları (`bot.yaml`) · `strategies/*.py` Python stratejileri
+- `tests/` pytest + `ea_sim.py` (EA simülatörü; bot/strateji komutları dahil)
+- `komuta.yaml` varsayılan manifest · `examples/` seçenekli manifestler · `docs/` belgeler
+- `stack_kit/` VENDOR (düzenleme; `scripts/sync-kit.sh`) · `.claude/skills/` beceriler
+
+## Komutlar (hepsi doğrulandı)
+
+- Kurulum: `uv venv --python 3.12 && uv pip install --python .venv/bin/python -e ".[dev]"`
+- Test: `.venv/bin/python -m pytest -q`
+- Çekirdek (MT5'siz): `MODE=dry .venv/bin/python -m mt5_trader.main` (köprü 127.0.0.1:8081, EA 127.0.0.1:8080)
+- EA simülatörü: `.venv/bin/python tests/ea_sim.py --url http://127.0.0.1:8080/ea/sync --token <EA_TOKEN>`
+- Araçlar: `.venv/bin/python -m stack_kit tools --module mt5_trader.kit_module`
+- Manifest: `python ../stack-spec/tools/validate_stack.py komuta.yaml --allow-placeholders --strict`
+- Kit güncelle: `scripts/sync-kit.sh [../stack-kit]` · `.env`: `scripts/setup.sh`
+
+## Kurallar
+
+- Python 3.12+, tanımlayıcılar İngilizce, kullanıcı metinleri TR (+EN). Her değişiklik testli.
+- EA protokolü değişirse çekirdek + EA + `tests/ea_sim.py` + `docs/EA-PROTOKOLU.md` birlikte (beceri: `ea-protocol-change`).
+- README/beceri/belgeye yalnız çalıştırıp doğruladığın komutu yaz.
+
+## ASLA yapma
+
+- Sır, token, chat id, hesap numarası/şifresi commit'leme (`.env` ignore'da, `.env.example` boş).
+- `confirm=True`'yu kaldırma; Telegram'da onay düğmesini atlayan yol ekleme; MCP'ye tek adımlı onay.
+- MODE korumasını gevşetme (demo'da DEMO hesap şartı, live'da `LIVE_ACK=I-ACCEPT-THE-RISK`, dry'da gönderim yok); modu Telegram/araçla değiştirilebilir yapma.
+- `/ea/sync`'i köprü portuna taşıma veya `EA_HOST`'u loopback dışına açma.
+- Algo korumalarını (sınırlar, `BOT_*` üst sınırları, kill-switch, watchdog, magic ayrımı) devre dışı bırakma veya gevşetme; bot/strateji başlatma onayını atlama; stratejiden `trader.submit` dışında EA'ya komut koyma.
+- Repoya gerçek/lisanslı EA dosyası (`.ex5`) koyma (`experts/ornek` yalnız yer tutucu).
+- `stack_kit/` içinde düzenleme (kit reposunda yap, sync et).
+- git commit/push (kullanıcı yapar).

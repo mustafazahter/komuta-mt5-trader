@@ -1,0 +1,22 @@
+# Yerel çalıştırma (MT5 + Wine dahil tam imaj):  docker compose up --build
+# Önce:  scripts/setup.sh   (.env oluşturur)
+# Uzak ekran:  http://127.0.0.1:3000   (şifre: .env'deki PASSWORD)
+# Köprü/MCP:   http://127.0.0.1:8081   (yalnız bu makineden; token: .env'deki BRIDGE_TOKEN)
+services:
+  mt5-trader:
+    build: .
+    platform: linux/amd64          # imaj yalnız amd64 (Wine + MT5)
+    env_file:
+      - .env
+    environment:
+      HTTP_HOST: 0.0.0.0           # konteyner içinde dinler; aşağıda yalnız 127.0.0.1'e yayınlanır
+      DATA_DIR: /config/mt5-trader
+      PLUGINS_DIR: /app/plugins
+    ports:
+      - "127.0.0.1:3000:3000"      # noVNC
+      - "127.0.0.1:8081:8081"      # köprü + MCP (dışarı açma)
+    volumes:
+      - mt5-config:/config
+    restart: unless-stopped
+volumes:
+  mt5-config:

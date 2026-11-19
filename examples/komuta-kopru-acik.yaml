@@ -1,0 +1,162 @@
+# ============================================================================
+#  mt5-trader · KÖPRÜ AÇIK (seçenekli manifest)
+# ============================================================================
+#  Varsayılan komuta.yaml'dan farkı: köprü/MCP portu (8081) dışarı açık ve BİRİNCİL (tek port);
+#  böylece ai-bot (valueFrom.service), n8n ve Claude gibi MCP istemcileri bağlanır.
+#  AKIŞ: 1) varsayılan komuta.yaml ile kur, uzak ekrandan MT5 hesabına gir (oturum /config'te kalır);
+#  2) bu manifesti aynı Stack adıyla revizyon olarak uygula; 3) VNC gerekirse varsayılana dön.
+#
+#  ÖDÜNLEŞİM (docs/KOPRULER.md): Komuta oturum zorunluluğu (access.signIn) makineleri de
+#  engellediği ve servis geneline uygulandığı için bu manifestte YOK. Koruma:
+#    - köprü / MCP / hook: BRIDGE_TOKEN (Bearer, sabit zamanlı, IP başına hız sınırı)
+#    - para hareketi: her zaman önizleme + tek kullanımlık confirm_id (MCP'de kısayol yok;
+#      burada HTTP kısayolu da kapalı: BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true)
+#    - uzak ekran: bu manifestte YAYINLANMAZ (VNC şifresi tek başına zayıf: ilk 8 karakter)
+#    - /ea/sync: dışarıda YOK (EA dinleyicisi yalnız 127.0.0.1)
+#  MODE yine demo. Doğrula: python <stack-spec>/tools/validate_stack.py examples/komuta-kopru-acik.yaml --allow-placeholders
+# ============================================================================
+version: 1
+name: mt5-trader
+
+target:
+  project: <proje-adi>            # panelde ÖNCEDEN oluşturulmuş proje (Stack yaratmaz)
+  region: Germany-East
+  deploymentTarget: paas
+  connections:
+    git: <git-baglantin>          # Komuta'daki Git bağlantısının ADI
+    registry: komuta
+
+apply:
+  prune: false
+  createMissingProject: false     # apply'da proje yaratma adaptörü yok
+  maxParallel: 3
+
+secrets:
+  - name: bot-token               # BotFather'dan aldığın Telegram bot token'ı
+    source: prompt
+    required: true
+  - name: vnc-password            # tarayıcıdan MT5 ekranına girerken sorulan şifre
+    source: prompt
+    required: true
+  - name: allowed-chat-ids        # botu kullanabilecek sohbet kimlikleri, virgülle (botta /id yaz)
+    source: prompt
+    required: true
+  - name: bridge-token            # köprü / MCP anahtarı (Komuta üretir)
+    source: generate
+    length: 48
+  - name: ea-token                # EA <-> çekirdek anahtarı (Komuta üretir, yalnız konteyner içinde)
+    source: generate
+    length: 40
+  - name: hook-secret             # gelen webhook (/hook/<ad>) HMAC anahtarı (Komuta üretir)
+    source: generate
+    length: 48
+
+services:
+  - name: mt5-trader
+    workload: service
+    source:
+      repository: https://github.com/<kullanici>/komuta-mt5-trader.git
+      branch: main
+    build:
+      strategy: dockerfile        # kaynaktan build; imaj yalnız linux/amd64
+      dockerfile: Dockerfile
+      context: .
+    compute:
+      plan: dz-premium            # 2 CPU / 4 GiB, aylık ~36 USD (Wine + MT5 için gerekli)
+    ports:
+      - name: bridge
+        containerPort: 8081       # köprü + MCP (+ /hook). valueFrom.service url'si bu portu gösterir
+        primary: true
+      # noVNC (3000) bu manifestte BİLEREK YAYINLANMAZ: Komuta girişi olmadan uzak ekranı yalnız klasik
+      # VNC şifresi korurdu ve o şifrenin yalnız ilk 8 karakteri geçerlidir. MT5 girişini önce varsayılan
+      # komuta.yaml ile (Komuta girişi + VNC) yap; oturum /config diskinde kalır. VNC'ye yeniden ihtiyaç
+      # olursa varsayılan manifeste dön (docs/KOPRULER.md).
+    network:
+      public: true
+    # BİLİNÇLİ OLARAK `access.signIn` YOK: Komuta girişi makineleri (ai-bot, n8n, MCP istemcisi)
+    # de engeller ve `access` servisin tamamına uygulanır. Koruma: köprü/MCP BRIDGE_TOKEN (Bearer,
+    # hız sınırlı), uzak ekran VNC şifresi, /ea/sync zaten dışarıda YOK. Bkz. docs/KOPRULER.md.
+    env:
+      # --- işlem modu (güvenli varsayılan)
+      - name: MODE
+        value: demo               # demo | dry | live (live yalnız LIVE_ACK=I-ACCEPT-THE-RISK ile)
+      - name: CONFIRM_TRADES
+        value: "true"             # her para hareketi Telegram'da Onayla/İptal düğmesi
+      - name: DEFAULT_SYMBOL
+        value: XAUUSD             # Exness'te genelde XAUUSDm (sembol son eki aracı kuruma göre değişir)
+      - name: SYMBOL_ALIASES
+        value: altin=XAUUSD,gold=XAUUSD
+      - name: DEFAULT_LOT
+        value: "0.01"
+      - name: MAX_LOT
+        value: "1"
+      - name: MAX_RISK_PERCENT
+        value: "2"
+      # --- algo katmanı (EA botları + Python stratejileri) üst sınırları; bot.yaml bunları AŞAMAZ
+      - name: BOT_MAX_LOT
+        value: "0.1"
+      - name: BOT_MAX_POSITIONS
+        value: "3"
+      - name: BOT_DAILY_LOSS_PERCENT
+        value: "3"                # aşılırsa kill-switch: bot durur, pozisyonları kapanır
+      # --- dinleyiciler: köprü yalnız konteyner içinde; EA dinleyicisi her zaman 127.0.0.1
+      - name: HTTP_HOST
+        value: 0.0.0.0            # köprü dışarı açık (yalnız token ile); EA dinleyicisi yine 127.0.0.1
+      - name: HTTP_PORT
+        value: "8081"
+      - name: EA_PORT
+        value: "8080"
+      - name: BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP
+        value: "true"             # açık köprüde "confirmed:true" kısayolu KAPALI: her işlem önizleme + confirm_id
+      - name: EXNESS_SERVERS
+        value: "1"                # Exness sunucu listesini bir kez içe aktar (başka aracı kurumda 0)
+      - name: LOG_LEVEL
+        value: INFO
+      - name: TZ
+        value: Europe/Istanbul
+      # --- Secret'lar (değerler manifest'te durmaz)
+      - name: TELEGRAM_BOT_TOKEN
+        sensitive: true
+        valueFrom:
+          secret: bot-token
+      - name: ALLOWED_CHAT_IDS
+        sensitive: true
+        valueFrom:
+          secret: allowed-chat-ids
+      - name: PASSWORD
+        sensitive: true
+        valueFrom:
+          secret: vnc-password
+      - name: BRIDGE_TOKEN
+        sensitive: true
+        valueFrom:
+          secret: bridge-token
+      - name: EA_TOKEN
+        sensitive: true
+        valueFrom:
+          secret: ea-token
+      - name: HOOK_SECRET
+        sensitive: true
+        valueFrom:
+          secret: hook-secret
+    storage:
+      - name: mt5-trader-config   # Wine öneki + MT5 + EA + veritabanı (yalnız bu servise ait)
+        mountPath: /config
+        plan: Small               # 10 GB (Komuta kataloğu: Small = storage-small; MT5 + Wine birkaç GB ister)
+    health:
+      readiness:
+        type: exec
+        command: ["curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/health"]
+        initialDelaySeconds: 20
+        periodSeconds: 15
+        timeoutSeconds: 5
+        failureThreshold: 4
+      liveness:
+        type: exec
+        command: ["curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/health"]
+        initialDelaySeconds: 180
+        periodSeconds: 30
+        timeoutSeconds: 5
+        failureThreshold: 6
+    autoDeploy:
+      enabled: true

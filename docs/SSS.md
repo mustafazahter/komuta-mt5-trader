@@ -1,0 +1,55 @@
+# Sık sorulan sorular
+
+> EN: FAQ — modes, safety, brokers, costs, bridges, known limits.
+
+**Gerçek parayla işlem açabilir mi?**
+Varsayılanda hayır. `MODE=demo` iken hem çekirdek hem EA, MT5 hesabı DEMO değilse her işlemi reddeder. Canlı için
+`MODE=live` **ve** `LIVE_ACK=I-ACCEPT-THE-RISK` gerekir; biri eksikse mod kilitlenir ve hiçbir işlem gitmez.
+
+**AI var mı?**
+Hayır. Komutlar sabit bir dilbilgisiyle ayrıştırılır. AI isteyen ai-bot stack'ini köprüyle ya da birleşik serviste bağlar
+([BIRLESIK.md](BIRLESIK.md)); AI da işlem için Telegram onayından geçmek zorundadır.
+
+**`/al 2004` neden piyasa emri açmadı?**
+Çıplak sayı **fiyattır**: 2004'ten bekleyen emir kurulur (piyasanın altındaysa limit, üstündeyse stop). Lot vermek için
+`lot 0.1` ya da `0.1x` yaz.
+
+**Onay düğmesini kapatabilir miyim?**
+`CONFIRM_TRADES=false` ile Telegram'da düğme sorulmaz; MODE korumaları ve risk kuralları yine çalışır. MCP her zaman iki adımlıdır.
+
+**Hangi aracı kurumlar?**
+MT5 sunan her kurum. Exness için sunucu listesi otomatik içe aktarılır (`EXNESS_SERVERS=1`). Sembol son ekine dikkat
+(`XAUUSDm`, `XAUUSDc`): `DEFAULT_SYMBOL` ve `SYMBOL_ALIASES`'i ayarla.
+
+**Neden `dz-premium`?**
+MT5 Wine altında çalışır ve 2 CPU / 4 GiB ister (tradegram'ın Komuta'da kullandığı paket). Aylık ~36 USD; disk
+`Small` (10 GB; katalog kodu `storage-small`).
+
+**Bot elle açtığım işlemleri kapatır mı?**
+Hayır. EA yalnız kendi magic numaralı (varsayılan 770088, `EA_MAGIC`) pozisyon ve emirlerini görür ve yönetir.
+
+**MT5 kapanırsa sıradaki emir ne olur?**
+Gönderilemeyen emir 30 sn sonra (`CMD_TTL_S`) düşer, `order.error` (`expired`) yayılır. EA geri geldiğinde eski bir
+emri uygulamaz (`expires_at`).
+
+**EA iki kez aynı emri açar mı?**
+Hayır: `cmd_id` listesi diskte tutulur, tekrar gelen id yeniden uygulanmaz; aynı magic ile ikinci EA kopyası başlamaz.
+Testler kayıp yanıt ve kayıp ack durumlarını simülatörle doğrular.
+
+**Köprü portu neden kapalı, nasıl açarım?**
+Güvenli varsayılan. `examples/komuta-kopru-acik.yaml` köprüyü açar; bedeli Komuta girişinin kalkmasıdır ([KOPRULER.md](KOPRULER.md)).
+
+**Birden fazla replika?**
+Hayır: onay kimlikleri bellekte, EA tek; tek replika çalıştır.
+
+**EA derlendi mi?**
+Bu repoda **derlenmedi** (geliştirme makinesinde MetaEditor yok). TradegramEA'nın derlenmiş ve çalışmış aktarım/senkron/
+emir kodu esas alındı; ilk kurulumda logdaki `metaeditor: … Result: 0 errors` satırını kontrol et.
+
+**Docker imajı test edildi mi?**
+Bu repoda build edilmedi. Taban, tradegram'ın Komuta'da çalışan imajıdır. Python çekirdeği gerçek uvicorn ile ve EA
+simülatörüyle uçtan uca test edildi.
+
+**Veriler nerede?**
+Komuta'da `/config` diski: Wine öneki + MT5 + `mt5-trader/mt5-trader.db` (komut kuyruğu, olay günlüğü, ayarlar).
+Yerelde `DATA_DIR` (varsayılan `./data`).
