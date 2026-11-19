@@ -60,6 +60,10 @@ input int    HttpMode       = 0;       // 0=otomatik (WebRequest, izin yoksa Win
 #define MAX_PENDING_DEALS     200
 #define MAX_DEAL_ATTEMPTS     20
 #define MAX_KNOWN_TICKETS     500
+#define MAX_OPEN_DEVIATION_PTS 200     // OPEN max_deviation üst sınırı (point); çekirdek MAX_DEVIATION_POINTS <= 200
+#define MAX_BOT_CHARTS        8        // aynı anda en çok bot grafiği (ATTACH_EA)
+#define LOCK_OWNER_WAIT_MS    50       // kilit bayrağı 1 ama sahip henüz yazılmamış: bekleme adımı
+#define LOCK_OWNER_WAIT_STEPS 10       // en çok 10 x 50 ms
 
 #define CMD_FAILED            0
 #define CMD_OK                1
@@ -653,6 +657,10 @@ int         g_botMagicCount = 0;
 //--- gönderilmeyi bekleyen olaylar (her biri tek satır JSON nesnesi)
 string      g_events[];
 int         g_eventCount  = 0;
+long        g_eventsDropped = 0;       // kuyruk dolunca düşen olay sayısı; sonraki senkronda events_dropped ile bildirilir
+
+//--- bot politikası: son görülen hesap anahtarı (login|server|trade_mode); değişirse bot grafikleri kapatılır
+string      g_acctKey     = "";
 
 //--- uygulanmış komutlar (tekrar uygulamayı önler)
 long        g_cmdIds[];
@@ -1085,6 +1093,7 @@ void PushEvent(const string json)
      {
       PrintFormat("event queue full (%d), dropping oldest: %s", MAX_EVENTS, g_events[0]);
       DropEvents(1);
+      g_eventsDropped++;
      }
    ArrayResize(g_events, g_eventCount + 1, 64);
    g_events[g_eventCount] = json;
@@ -1332,6 +1341,8 @@ bool ClosePosition(const ulong ticket, ulong &deal, string &err)
       if(!PositionSelectByTicket(ticket))
          return true;
       string sym = PositionGetString(POSITION_SYMBOL);
+      //--- kapanış anlaşması pozisyonun KENDİ magic'iyle yazılsın (bot zararı bot magic'ine düşsün)
+      g_trade.SetExpertMagicNumber((ulong)PositionGetInteger(POSITION_MAGIC));
       g_trade.SetTypeFilling(PickFillingS(sym));
       g_trade.SetDeviationInPoints(CLOSE_DEVIATION_PTS);
       ResetLastError();
@@ -1385,7 +1396,7 @@ bool PartialClose(const ulong ticket, const double volume, ulong &deal, string &
       req.symbol       = sym;
       req.position     = ticket;
       req.volume       = volume;
-      req.magic        = (ulong)MagicNumber;
+      req.magic        = (ulong)PositionGetInteger(POSITION_MAGIC);   // pozisyonun kendi magic'i
       req.deviation    = CLOSE_DEVIATION_PTS;
       req.type_filling = PickFillingS(sym);
       req.type         = (ptype == POSITION_TYPE_BUY) ? ORDER_TYPE_SELL : ORDER_TYPE_BUY;
@@ -1458,6 +1469,12 @@ bool ExecOpen(CJsonDoc &doc, const int cmd, const long cmdId, string &msg, strin
       msg = "negative price field";
       return false;
      }
+   if(maxDev > 0.0 && SymbolSelect(sym, true) && SymPoint(sym) > 0.0 &&
+      MathRound(maxDev / SymPoint(sym)) > MAX_OPEN_DEVIATION_PTS)
+     {
+      msg = "max_deviation exceeds " + IntegerToString(MAX_OPEN_DEVIATION_PTS) + " points";
+      return false;
+     }
    if(!SymbolSelect(sym, true))
      {
       msg = "symbol '" + sym + "' not found on this server (check the suffix, e.g. XAUUSDm)";
@@ -1524,6 +1541,22 @@ bool ExecOpen(CJsonDoc &doc, const int cmd, const long cmdId, string &msg, strin
       msg = "magic " + IntegerToString(orderMagic) + " is not managed by this EA";
       return false;
      }
+//--- netting hesapta sembolde başka magic'li (elle açılmış = 0 dahil) pozisyon varsa ters/aynı yönlü emir onu
+//--- değiştirir ya da tersine çevirir ve "bizim" yapar: reddet
+   if(!IsHedging())
+      for(int i = PositionsTotal() - 1; i >= 0; i--)
+        {
+         ulong pt = PositionGetTicket(i);
+         if(pt == 0 || PositionGetString(POSITION_SYMBOL) != sym)
+            continue;
+         long pm = PositionGetInteger(POSITION_MAGIC);
+         if(pm != orderMagic)
+           {
+            msg = "netting_foreign_position: " + sym + " already has position #" + IntegerToString((long)pt) +
+                  " with magic " + IntegerToString(pm) + "; refused on a netting account";
+            return false;
+           }
+        }
    g_trade.SetExpertMagicNumber((ulong)orderMagic);
    string comment = "kb:" + IntegerToString(cmdId % 1000000000);
 //--- piyasa emri
@@ -1656,7 +1689,6 @@ bool ExecClose(CJsonDoc &doc, const int cmd, const bool partial, string &msg)
      }
    string sym = PositionGetString(POSITION_SYMBOL);
    double posVol = PositionGetDouble(POSITION_VOLUME);
-   g_trade.SetExpertMagicNumber((ulong)MagicNumber);
    ulong deal = 0;
    string err = "";
    if(partial)
@@ -1672,6 +1704,11 @@ bool ExecClose(CJsonDoc &doc, const int cmd, const bool partial, string &msg)
       if(v < volMin - 1e-9)
         {
          msg = "partial volume is below the symbol minimum " + DoubleToString(volMin, VolDigitsS(sym));
+         return false;
+        }
+      if(v > posVol + 1e-9)
+        {
+         msg = "partial volume " + DoubleToString(v, VolDigitsS(sym)) + " exceeds position volume " + DoubleToString(posVol, VolDigitsS(sym));
          return false;
         }
       if(v < posVol - 1e-9)
@@ -1737,8 +1774,7 @@ bool ExecCloseAll(CJsonDoc &doc, const int cmd, string &msg)
       msg = "trade not allowed: " + why;
       return false;
      }
-   g_trade.SetExpertMagicNumber((ulong)MagicNumber);
-   int closed = 0;
+   int closed = 0;            // ClosePosition her pozisyonu kendi magic'iyle kapatır
    string lastErr = "";
    for(int pass = 0; pass < 3 && !IsStopped(); pass++)
      {
@@ -1855,6 +1891,12 @@ bool ExecModify(CJsonDoc &doc, const int cmd, string &msg)
      {
       string sym = OrderGetString(ORDER_SYMBOL);
       long otype = OrderGetInteger(ORDER_TYPE);
+      if(otype == ORDER_TYPE_BUY_STOP_LIMIT || otype == ORDER_TYPE_SELL_STOP_LIMIT)
+        {
+         //--- OrderModify stoplimit fiyatını sıfırlar ve SL/TP referansı limit fiyatıdır: bu EA stop-limit değiştirmez
+         msg = "stop-limit orders cannot be modified by this EA (#" + IntegerToString(t) + ")";
+         return false;
+        }
       double px = OrderGetDouble(ORDER_PRICE_OPEN);
       double sl = hasSl ? ((newSl > 0.0) ? NormPriceS(sym, newSl) : 0.0) : OrderGetDouble(ORDER_SL);
       double tp = hasTp ? ((newTp > 0.0) ? NormPriceS(sym, newTp) : 0.0) : OrderGetDouble(ORDER_TP);
@@ -1921,12 +1963,21 @@ bool ExecCancel(CJsonDoc &doc, const int cmd, string &msg)
 //+------------------------------------------------------------------+
 bool ExecBreakeven(CJsonDoc &doc, const int cmd, string &msg)
   {
-   long t = 0, bufPts = 0;
+   long t = 0, bufPts = 0, beMagic = 0;
    doc.GetLong(cmd, "ticket", t);
    doc.GetLong(cmd, "buffer_points", bufPts);
-   if(t < 0 || bufPts < 0)
+   doc.GetLong(cmd, "magic", beMagic);
+   if(t < 0 || bufPts < 0 || beMagic < 0)
      {
-      msg = "invalid ticket or buffer_points";
+      msg = "invalid ticket, buffer_points or magic";
+      return false;
+     }
+//--- tek ticket da, "hepsi" de yalnız AÇIKÇA verilen magic'e (yoksa köprü magic'ine) dokunur
+   if(beMagic == 0)
+      beMagic = MagicNumber;
+   if(!IsOurMagic(beMagic))
+     {
+      msg = "magic " + IntegerToString(beMagic) + " is not managed by this EA";
       return false;
      }
    string why = "";
@@ -1939,9 +1990,9 @@ bool ExecBreakeven(CJsonDoc &doc, const int cmd, string &msg)
    int n = 0;
    if(t > 0)
      {
-      if(!SelectOurPosition((ulong)t))
+      if(!PositionSelectByTicket((ulong)t) || PositionGetInteger(POSITION_MAGIC) != beMagic)
         {
-         msg = "position #" + IntegerToString(t) + " not found or not opened by this EA";
+         msg = "position #" + IntegerToString(t) + " not found or not of magic " + IntegerToString(beMagic);
          return false;
         }
       ArrayResize(tickets, 1);
@@ -1949,13 +2000,12 @@ bool ExecBreakeven(CJsonDoc &doc, const int cmd, string &msg)
       n = 1;
      }
    else
-      n = CollectOurPositions(tickets, "");
+      n = CollectMagicPositions(tickets, "", beMagic);
    if(n == 0)
      {
       msg = "no positions";
       return false;
      }
-   g_trade.SetExpertMagicNumber((ulong)MagicNumber);
    int moved = 0, already = 0, skipped = 0;
    string lastWhy = "";
    for(int i = 0; i < n; i++)
@@ -2017,6 +2067,7 @@ long     g_verIds[];
 string   g_verExperts[];
 datetime g_verDeadline[];
 int      g_verCount = 0;
+string   g_verFile  = "";   // doğrulama listesi kalıcı (yeniden başlatmada kaybolmasın)
 #define VERIFY_TIMEOUT_SEC 20
 
 ENUM_TIMEFRAMES TfFromString(const string tf, bool &ok)
@@ -2112,6 +2163,190 @@ void RemoveChartAt(const int idx)
    SaveChartMap();
   }
 
+//--- doğrulama listesi: bot;chart_id;expert;deadline (TimeLocal saniyesi)
+void SaveVerifications()
+  {
+   string lines[];
+   ArrayResize(lines, g_verCount);
+   for(int i = 0; i < g_verCount; i++)
+      lines[i] = g_verBots[i] + ";" + IntegerToString(g_verIds[i]) + ";" + g_verExperts[i] + ";" +
+                 IntegerToString((long)g_verDeadline[i]);
+   WriteLines(g_verFile, lines, g_verCount);
+  }
+
+void LoadVerifications()
+  {
+   string lines[];
+   int n = ReadLines(g_verFile, lines);
+   g_verCount = 0;
+   ArrayResize(g_verBots, 0);
+   ArrayResize(g_verIds, 0);
+   ArrayResize(g_verExperts, 0);
+   ArrayResize(g_verDeadline, 0);
+   for(int i = 0; i < n && g_verCount < MAX_BOT_CHARTS; i++)
+     {
+      string parts[];
+      if(StringSplit(lines[i], ';', parts) != 4)
+         continue;
+      long id = StringToInteger(parts[1]);
+      if(id == 0 || parts[0] == "" || parts[2] == "")
+         continue;
+      ArrayResize(g_verBots, g_verCount + 1, 4);
+      ArrayResize(g_verIds, g_verCount + 1, 4);
+      ArrayResize(g_verExperts, g_verCount + 1, 4);
+      ArrayResize(g_verDeadline, g_verCount + 1, 4);
+      g_verBots[g_verCount] = parts[0];
+      g_verIds[g_verCount] = id;
+      g_verExperts[g_verCount] = parts[2];
+      g_verDeadline[g_verCount] = (datetime)StringToInteger(parts[3]);
+      g_verCount++;
+     }
+  }
+
+void RemoveVerAt(const int i)
+  {
+   if(i < 0 || i >= g_verCount)
+      return;
+   for(int k = i + 1; k < g_verCount; k++)
+     {
+      g_verBots[k - 1] = g_verBots[k];
+      g_verIds[k - 1] = g_verIds[k];
+      g_verExperts[k - 1] = g_verExperts[k];
+      g_verDeadline[k - 1] = g_verDeadline[k];
+     }
+   g_verCount--;
+   SaveVerifications();
+  }
+
+//--- DETACH sonrası bekleyen doğrulama silinir (yoksa grafik kapandı diye sahte ea_attach_failed üretilirdi)
+void RemoveVerFor(const string bot, const long id)
+  {
+   int i = 0;
+   while(i < g_verCount)
+     {
+      if((bot != "" && g_verBots[i] == bot) || (id != 0 && g_verIds[i] == id))
+         RemoveVerAt(i);
+      else
+         i++;
+     }
+  }
+
+bool IsMappedChart(const long id)
+  {
+   if(id == 0)
+      return false;
+   for(int i = 0; i < g_chartCount; i++)
+      if(g_chartIds[i] == id)
+         return true;
+   return false;
+  }
+
+int LiveBotCharts()
+  {
+   int n = 0;
+   for(int i = 0; i < g_chartCount; i++)
+      if(ChartExists(g_chartIds[i]))
+         n++;
+   return n;
+  }
+
+//--- şablon gerçekten beyan edilen EA'yı ve magic'i mi yüklüyor: "name=<expert>" satırı ve
+//--- <inputs> içinde adı "magic" içeren her girdi = beyan edilen magic
+bool TemplateMatches(const string tpl, const string expert, const long magic, string &why)
+  {
+   why = "";
+   string lines[];
+   int n = StringSplit(tpl, '\n', lines);
+   bool nameOk = false, inInputs = false;
+   for(int i = 0; i < n; i++)
+     {
+      string ln = lines[i];
+      StringTrimLeft(ln);
+      StringTrimRight(ln);
+      if(ln == "name=" + expert)
+         nameOk = true;
+      if(ln == "<inputs>")
+        {
+         inInputs = true;
+         continue;
+        }
+      if(ln == "</inputs>")
+        {
+         inInputs = false;
+         continue;
+        }
+      if(!inInputs)
+         continue;
+      int eq = StringFind(ln, "=");
+      if(eq <= 0)
+         continue;
+      string key = StringSubstr(ln, 0, eq);
+      string low = key;
+      StringToLower(low);
+      if(StringFind(low, "magic") < 0)
+         continue;
+      if(StringToInteger(StringSubstr(ln, eq + 1)) != magic)
+        {
+         why = "template input " + key + " does not match the declared magic " + IntegerToString(magic);
+         return false;
+        }
+     }
+   if(!nameOk)
+     {
+      why = "template does not load the declared expert '" + expert + "'";
+      return false;
+     }
+   return true;
+  }
+
+string AccountKey()
+  {
+   return IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + "|" + AccountInfoString(ACCOUNT_SERVER) + "|" +
+          AccountTradeModeName();
+  }
+
+//--- BOT POLİTİKASI (sıkılaştırma): bot EA'lar bu EA'nın ModeAllows kontrolünden geçmeden kendi emirlerini açar.
+//--- Mod izin vermiyorsa (mod bilinmiyor, demo modda gerçek hesap, live_ack yok) ya da hesap/sunucu/hesap türü
+//--- değiştiyse TÜM bot grafikleri kapatılır ve bots_stopped olayı gönderilir. Yeniden başlatma Telegram onayı ister.
+void EnforceBotPolicy(const string reason)
+  {
+   if(g_chartCount == 0)
+      return;
+   string names = "";
+   int stopped = 0;
+   for(int i = g_chartCount - 1; i >= 0; i--)
+     {
+      long id = g_chartIds[i];
+      string bot = g_chartBots[i];
+      if(id == ChartID())
+         continue;
+      if(ChartExists(id))
+         ChartClose(id);
+      RemoveVerFor(bot, id);
+      if(stopped > 0)
+         names += ",";
+      names += JsonStr(bot);
+      stopped++;
+      RemoveChartAt(i);
+     }
+   if(stopped == 0)
+      return;
+   PushEvent("{\"type\":\"bots_stopped\",\"reason\":" + JsonStr(reason) + ",\"bots\":[" + names + "]}");
+   PrintFormat("bot policy: %d bot chart(s) closed (%s)", stopped, reason);
+  }
+
+void CheckBotPolicy()
+  {
+   string key = AccountKey();
+   string why = "";
+   if(g_acctKey != "" && key != g_acctKey)
+      EnforceBotPolicy("account changed: " + g_acctKey + " -> " + key);
+   else
+      if(!ModeAllows(why))
+         EnforceBotPolicy("mode does not allow trading: " + why);
+   g_acctKey = key;
+  }
+
 //--- grafik kimliği JSON'da metin: ~1.3e17, double'a (ve JavaScript sayısına) sığmaz
 string BuildCharts()
   {
@@ -2179,6 +2414,23 @@ bool ExecAttach(CJsonDoc &doc, const int cmd, const long cmdId, string &msg, str
       msg = "bot already attached on chart " + IntegerToString(g_chartIds[existing]);
       return false;
      }
+   if(LiveBotCharts() >= MAX_BOT_CHARTS)
+     {
+      msg = "too many bot charts (max " + IntegerToString(MAX_BOT_CHARTS) + ")";
+      return false;
+     }
+   string expert = "";
+   if(!doc.GetString(cmd, "expert", expert) || expert == "")
+     {
+      msg = "missing expert name; refused (verification needs it)";
+      return false;
+     }
+   string tplWhy = "";
+   if(!TemplateMatches(tpl, expert, magic, tplWhy))
+     {
+      msg = tplWhy;
+      return false;
+     }
    if(!SymbolSelect(sym, true))
      {
       msg = "symbol '" + sym + "' not found";
@@ -2208,8 +2460,6 @@ bool ExecAttach(CJsonDoc &doc, const int cmd, const long cmdId, string &msg, str
       msg = "ChartApplyTemplate failed (error " + IntegerToString(err) + ")";
       return false;
      }
-   string expert = "";
-   doc.GetString(cmd, "expert", expert);
    ArrayResize(g_verBots, g_verCount + 1, 4);
    ArrayResize(g_verIds, g_verCount + 1, 4);
    ArrayResize(g_verExperts, g_verCount + 1, 4);
@@ -2219,6 +2469,7 @@ bool ExecAttach(CJsonDoc &doc, const int cmd, const long cmdId, string &msg, str
    g_verExperts[g_verCount] = expert;
    g_verDeadline[g_verCount] = TimeLocal() + VERIFY_TIMEOUT_SEC;
    g_verCount++;
+   SaveVerifications();
    if(existing >= 0)
       RemoveChartAt(existing);
    ArrayResize(g_chartBots, g_chartCount + 1, 8);
@@ -2249,6 +2500,13 @@ bool ExecDetach(CJsonDoc &doc, const int cmd, const long cmdId, string &msg, str
       msg = "refusing to close the bridge EA's own chart";
       return false;
      }
+//--- yalnız bu EA'nın açtığı (eşlemedeki) grafikler: kullanıcı grafikleri ve başka EA'lar kapatılamaz
+   if(given != 0 && !IsMappedChart(given))
+     {
+      msg = "chart " + cid + " was not opened by this EA; refused";
+      return false;
+     }
+   RemoveVerFor(bot, given);
 //--- verilen grafik VE botun eşlemedeki grafiği (farklı olabilirler) kapatılır; eşleme yalnız grafik gerçekten
 //--- kapandıysa / yoksa silinir, böylece kapanmayan grafik izlenmeye devam eder
    bool closedAny = false, failed = false;
@@ -2294,7 +2552,7 @@ void CheckAttachVerifications()
       else
         {
          string name = ChartGetString(id, CHART_EXPERT_NAME);
-         if(name != "" && (g_verExperts[i] == "" || name == g_verExperts[i]))
+         if(name != "" && g_verExperts[i] != "" && name == g_verExperts[i])
             verdict = "{\"type\":\"ea_verified\",\"bot\":" + JsonStr(g_verBots[i]) + ",\"chart_id\":" +
                       JsonStr(IntegerToString(id)) + ",\"expert\":" + JsonStr(name) + "}";
          else
@@ -2316,14 +2574,7 @@ void CheckAttachVerifications()
          continue;
         }
       PushEvent(verdict);
-      for(int k = i + 1; k < g_verCount; k++)
-        {
-         g_verBots[k - 1] = g_verBots[k];
-         g_verIds[k - 1] = g_verIds[k];
-         g_verExperts[k - 1] = g_verExperts[k];
-         g_verDeadline[k - 1] = g_verDeadline[k];
-        }
-      g_verCount--;
+      RemoveVerAt(i);
      }
   }
 
@@ -2398,14 +2649,18 @@ void ExecuteCommand(CJsonDoc &doc, const int cmd)
    string msg = "";
    string extra = "";
    long expires = 0;
-   doc.GetLong(cmd, "expires_at", expires);
+   bool hasExpiry = doc.GetLong(cmd, "expires_at", expires);
    string why = "";
 //--- salt okunur / riski azaltan komutlar her modda çalışır (bar verisi, grafik listesi, bot durdurma)
    bool control = (type == "GET_BARS" || type == "LIST_CHARTS" || type == "DETACH_EA");
+//--- süresiz komut REDDEDİLİR: MAX_CMD_HISTORY'den eski bir cmd_id'nin yeniden oynatılmasını expires_at durdurur
+   if(!hasExpiry || expires <= 0)
+      msg = "command without expires_at refused";
+   else
    if(!control && !ModeAllows(why))
       msg = why;
    else
-      if(expires > 0 && (long)TimeGMT() > expires + EXPIRY_SKEW_SEC)
+      if((long)TimeGMT() > expires + EXPIRY_SKEW_SEC)
          msg = "command expired";
       else
          if(type == "GET_BARS")
@@ -2443,10 +2698,12 @@ void ExecuteCommand(CJsonDoc &doc, const int cmd)
                            else
                               msg = "unknown command type: " + type;
    g_trade.SetExpertMagicNumber((ulong)MagicNumber);
-   RecordCmd(cmdId, ok ? CMD_OK : CMD_FAILED);
-   PushEvent(EvAck(cmdId, ok, msg));
+//--- sonuç olayı (opened/placed/bars/...) ack'ten ÖNCE kuyruğa (dosyaya) yazılır: arada çökme olursa sonuç kaybolmaz;
+//--- komut CMD_PENDING kalır ve tekrar gelirse "interrupted, check positions" ile ack edilir
    if(extra != "")
       PushEvent(extra);
+   RecordCmd(cmdId, ok ? CMD_OK : CMD_FAILED);
+   PushEvent(EvAck(cmdId, ok, msg));
    PrintFormat("cmd %I64d %s -> %s %s", cmdId, type, ok ? "OK" : "FAILED", msg);
   }
 
@@ -2510,6 +2767,7 @@ void HandleResponse(const string body)
       PrintFormat("core mode: %s%s (account: %s)", mode, liveAck ? " + live_ack" : "", AccountTradeModeName());
       g_lastMode = mode;
      }
+   CheckBotPolicy();
 //--- izlenecek semboller (fiyatları bir sonraki istekte raporlanır)
    int w = doc.Find(root, "watch");
    if(doc.Type(w) == JT_ARR)
@@ -2732,13 +2990,15 @@ string BuildOrders()
    return j;
   }
 
-string BuildRequest(int &sentEvents)
+string BuildRequest(int &sentEvents, long &droppedReported)
   {
+   droppedReported = g_eventsDropped;
    sentEvents = (g_eventCount < MAX_EVENTS_PER_SYNC) ? g_eventCount : MAX_EVENTS_PER_SYNC;
    string j = "{";
    j += "\"protocol\":" + IntegerToString(PROTOCOL_VERSION);
    j += ",\"ea_version\":" + JsonStr(EA_VERSION);
    j += ",\"magic\":" + JsonInt(MagicNumber);
+   j += ",\"events_dropped\":" + JsonInt(g_eventsDropped);
    j += ",\"account\":" + BuildAccount();
    j += ",\"quotes\":" + BuildQuotes();
    j += ",\"positions\":" + BuildPositions();
@@ -2911,7 +3171,8 @@ void Sync()
    if(g_isTester)
       return;
    int sent = 0;
-   string body = BuildRequest(sent);
+   long droppedReported = 0;
+   string body = BuildRequest(sent, droppedReported);
 //--- UTF-8 bayt dizisi (sondaki 0 hariç)
    uchar raw[];
    int n = StringToCharArray(body, raw, 0, WHOLE_ARRAY, CP_UTF8);
@@ -2979,6 +3240,10 @@ void Sync()
       DropEvents(sent);
       SaveEvents();
      }
+//--- çekirdek düşen olay sayısını aldı: yalnız bildirilen kadarını düş (bu arada yenileri düşmüş olabilir)
+   g_eventsDropped -= droppedReported;
+   if(g_eventsDropped < 0)
+      g_eventsDropped = 0;
    HandleResponse(resp);
   }
 
@@ -3000,11 +3265,11 @@ string DealReasonName(const long reason)
    return "unknown";
   }
 
-//--- pozisyonun açılış anlaşması (geçmişten): bizim magic'imizle mi açıldı
-bool OpenedByUs(const ulong positionId)
+//--- pozisyonun açılış anlaşmasının magic'i (geçmişten); bulunamazsa -1
+long OpeningMagic(const ulong positionId)
   {
    if(positionId == 0 || !HistorySelectByPosition((long)positionId))
-      return false;
+      return -1;
    int n = HistoryDealsTotal();
    for(int i = 0; i < n; i++)
      {
@@ -3013,9 +3278,16 @@ bool OpenedByUs(const ulong positionId)
          continue;
       if(HistoryDealGetInteger(d, DEAL_ENTRY) != DEAL_ENTRY_IN)
          continue;
-      return IsOurMagic(HistoryDealGetInteger(d, DEAL_MAGIC));
+      return HistoryDealGetInteger(d, DEAL_MAGIC);
      }
-   return false;
+   return -1;
+  }
+
+//--- pozisyonun açılış anlaşması bizim magic'imizle mi açıldı
+bool OpenedByUs(const ulong positionId)
+  {
+   long m = OpeningMagic(positionId);
+   return (m > 0 && IsOurMagic(m));
   }
 
 //--- 1: işlendi (olay üretildi ya da bizimle ilgisiz), 0: henüz okunamadı
@@ -3061,9 +3333,9 @@ int TryResolveDeal(const ulong deal)
      }
    if(entry != DEAL_ENTRY_OUT && entry != DEAL_ENTRY_OUT_BY && entry != DEAL_ENTRY_INOUT)
       return 1;
-   bool ours = IsOurMagic(magic) || IsKnownTicket(posId);
-   if(!ours)
-      ours = OpenedByUs(posId);
+//--- açılış magic'i: kapanış anlaşmasının magic'i farklı olabilir (eski sürüm köprü magic'iyle kapatırdı, elle kapatma 0)
+   long openMagic = OpeningMagic(posId);
+   bool ours = IsOurMagic(magic) || IsKnownTicket(posId) || (openMagic > 0 && IsOurMagic(openMagic));
    if(!ours)
       return 1;
    string reasonName = DealReasonName(reason);
@@ -3076,6 +3348,7 @@ int TryResolveDeal(const ulong deal)
                ",\"commission\":" + JsonNum(comm, 2) +
                ",\"reason\":" + JsonStr(reasonName) +
                ",\"magic\":" + JsonInt(magic) +
+               (openMagic > 0 ? ",\"position_magic\":" + JsonInt(openMagic) : "") +
                ",\"volume\":" + JsonNum(volume, VolDigitsS(sym)) + "}";
    PushEvent(ev);
    PrintFormat("closed #%I64u %s %s @ %s profit=%s reason=%s", posId, sym, DoubleToString(volume, VolDigitsS(sym)),
@@ -3221,7 +3494,14 @@ bool TakeInstanceLock()
       WriteLockOwner(me);
       return true;
      }
+//--- bayrak 1 ama sahip 0: kazanan SetOnCondition ile WriteLockOwner arasında olabilir. Hemen devralma
+//--- (iki kopya, çift OPEN); sahibin yazılmasını kısa süre bekle. Hâlâ 0 ise kazanan yazamadan öldü: devral.
    long owner = LockOwner();
+   for(int w = 0; w < LOCK_OWNER_WAIT_STEPS && owner == 0; w++)
+     {
+      Sleep(LOCK_OWNER_WAIT_MS);
+      owner = LockOwner();
+     }
    if(owner == me)
       return true;
    if(owner != 0 && ChartAlive(owner))
@@ -3280,6 +3560,7 @@ int OnInit()
    g_cmdFile   = "komuta_" + IntegerToString(MagicNumber) + "_cmds.txt";
    g_eventFile = "komuta_" + IntegerToString(MagicNumber) + "_events.txt";
    g_chartFile = "komuta_" + IntegerToString(MagicNumber) + "_charts.txt";
+   g_verFile   = "komuta_" + IntegerToString(MagicNumber) + "_verify.txt";
 //--- işlem nesnesi
    g_trade.SetExpertMagicNumber((ulong)MagicNumber);
    g_trade.SetMarginMode();
@@ -3291,6 +3572,10 @@ int OnInit()
    LoadCmdStore();
    LoadEvents();
    LoadChartMap();
+   LoadVerifications();
+//--- mod henüz bilinmiyor (g_mode = ""): geri yüklenen bot grafikleri tutulmaz (bot politikası)
+   EnforceBotPolicy("bridge EA (re)started: mode unknown until the core answers");
+   g_acctKey = AccountKey();
    RefreshKnown();
    if(!g_isTester && !EventSetMillisecondTimer(g_syncMs))
      {

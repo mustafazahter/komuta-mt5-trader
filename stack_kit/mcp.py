@@ -74,8 +74,13 @@ def _text(text: str, is_error: bool) -> dict:
 
 
 class McpServer:
-    def __init__(self, stack: Stack):
+    """``max_batch``: JSON-RPC batch length limit; ``max_response_bytes``: limit on the serialised
+    response (single or batch). Exceeding either returns ``-32600`` with HTTP 400."""
+
+    def __init__(self, stack: Stack, *, max_batch: int = 100, max_response_bytes: int = 1_048_576):
         self.stack = stack
+        self.max_batch = max_batch
+        self.max_response_bytes = max_response_bytes
 
     def _tools_by_mcp_name(self) -> dict[str, Tool]:
         return {mcp_name(t.name): t for t in self.stack.tools.values()}
@@ -85,10 +90,24 @@ class McpServer:
         if isinstance(payload, list):
             if not payload:
                 return 400, _error(None, INVALID_REQUEST, "empty batch")
-            responses = [r for r in [await self.handle_message(m) for m in payload] if r is not None]
+            if len(payload) > self.max_batch:
+                return 400, _error(None, INVALID_REQUEST, f"batch too large (max {self.max_batch})")
+            responses: list[dict] = []
+            size = 2
+            for message in payload:
+                response = await self.handle_message(message)
+                if response is None:
+                    continue
+                size += len(json.dumps(response, ensure_ascii=False)) + 1
+                if size > self.max_response_bytes:
+                    return 400, _error(None, INVALID_REQUEST, "response too large; send smaller batches")
+                responses.append(response)
             return (200, responses) if responses else (202, None)
         if isinstance(payload, dict):
             response = await self.handle_message(payload)
+            if response is not None and len(json.dumps(response, ensure_ascii=False)) > self.max_response_bytes:
+                return 400, _error(payload.get("id") if isinstance(payload.get("id"), (str, int)) else None,
+                                   INVALID_REQUEST, "response too large")
             return (200, response) if response is not None else (202, None)
         return 400, _error(None, INVALID_REQUEST, "request must be a JSON object or array")
 

@@ -232,6 +232,34 @@ def build_template(bot: BotSpec, symbol: str, timeframe: str) -> str:
     return "\r\n".join(lines) + "\r\n"
 
 
+MAX_BOT_CHARTS = 8   # same cap as the EA (MAX_BOT_CHARTS)
+
+
+def template_problem(template: str, expert: str, magic: int) -> str | None:
+    """Same rule as the EA's TemplateMatches: the template must load ``expert`` (``name=<expert>``) and every input
+    whose name contains "magic" must equal the declared ``magic``. Returns the problem or None."""
+    if not expert:
+        return "bot EA adı boş / empty expert name"
+    name_ok, in_inputs = False, False
+    for raw in template.split("\n"):
+        ln = raw.strip()
+        if ln == f"name={expert}":
+            name_ok = True
+        if ln in ("<inputs>", "</inputs>"):
+            in_inputs = ln == "<inputs>"
+            continue
+        if in_inputs and "=" in ln and not ln.startswith("="):
+            key, _, val = ln.partition("=")
+            if "magic" in key.lower():
+                try:
+                    same = int(val) == int(magic)
+                except ValueError:
+                    same = False
+                if not same:
+                    return f"girdi {key}={val} beyan edilen magic {magic} ile aynı değil / input does not match magic"
+    return None if name_ok else f"şablon {expert} EA'sını yüklemiyor / template does not load the expert"
+
+
 # =========================================================================== strategies
 
 @dataclass
@@ -445,6 +473,9 @@ class AlgoManager:
         trader.sync_hooks.append(self.on_sync)
         trader.closed_hooks.append(self.on_closed)
         trader.event_hooks.append(self.on_event)
+        trader.alert_hooks.append(self.notify)
+        # ticket -> magic of every bot/strategy position seen (closing deals may carry another magic)
+        self.ticket_magic: dict[str, int] = trader.store.get_setting("ticket_magic", {}) or {}
 
     # ------------------------------------------------------------------ helpers
     def _validate_magics(self) -> None:
@@ -497,7 +528,14 @@ class AlgoManager:
         try:
             res = self.notifier(text)
             if inspect.isawaitable(res):
-                asyncio.get_running_loop().create_task(res)
+                try:
+                    loop = asyncio.get_running_loop()
+                except RuntimeError:  # called outside the event loop (sync tool thread / tests): drop quietly
+                    if inspect.iscoroutine(res):
+                        res.close()
+                    log.info("notify outside the event loop skipped: %s", text[:120])
+                    return
+                loop.create_task(res)
         except Exception:
             log.exception("notify failed")
 
@@ -526,12 +564,39 @@ class AlgoManager:
     def realized_today(self, magic: int) -> float:
         return float(self.trader.store.get_setting(f"pnl:{self.day_key()}:{magic}", 0.0) or 0.0)
 
+    def owner_magic(self, ev: dict) -> int:
+        """Unit magic a closing deal belongs to: the deal magic, else the opening magic the EA reports
+        (``position_magic``), else the magic last seen for that ticket. 0 = not a bot/strategy position."""
+        units = set(self.magics())
+        for cand in (ev.get("magic"), ev.get("position_magic"), self.ticket_magic.get(str(ev.get("ticket")))):
+            try:
+                m = int(cand or 0)
+            except (TypeError, ValueError):
+                continue
+            if m in units:
+                return m
+        return 0
+
+    def _remember_tickets(self, trader) -> None:
+        units = set(self.magics())
+        changed = False
+        for p in trader.positions:
+            try:
+                m, t = int(p.get("magic") or 0), str(int(p.get("ticket") or 0))
+            except (TypeError, ValueError):
+                continue
+            if m in units and t != "0" and self.ticket_magic.get(t) != m:
+                self.ticket_magic[t] = m
+                changed = True
+        if changed:
+            if len(self.ticket_magic) > 2000:  # keep the newest tickets (ids grow)
+                keep = sorted(self.ticket_magic, key=int)[-1000:]
+                self.ticket_magic = {k: self.ticket_magic[k] for k in keep}
+            self.trader.store.set_setting("ticket_magic", self.ticket_magic)
+
     def on_closed(self, ev: dict) -> None:
-        try:
-            magic = int(ev.get("magic") or 0)
-        except (TypeError, ValueError):
-            return
-        if magic and magic in self.magics():
+        magic = self.owner_magic(ev)
+        if magic:
             key = f"pnl:{self.day_key()}:{magic}"
             total = float(self.trader.store.get_setting(key, 0.0) or 0.0)
             total += float(ev.get("profit") or 0) + float(ev.get("swap") or 0) + float(ev.get("commission") or 0)
@@ -615,7 +680,18 @@ class AlgoManager:
             self.notify(f"⚠️ {name}: kill-switch sonrası {len(left)} pozisyon hâlâ açık; kapatma yeniden deneniyor ({n}).")
 
     def on_event(self, ev: dict) -> None:
-        """EA-side verification of an attached bot: the chart really runs the expert (or it was closed)."""
+        """EA-side verification of an attached bot: the chart really runs the expert (or it was closed).
+        ``bots_stopped``: the EA closed bot charts (mode no longer allows trading or the account changed)."""
+        if ev.get("type") == "bots_stopped":
+            names = [str(b) for b in (ev.get("bots") or []) if str(b) in self.bots]
+            reason = str(ev.get("reason") or "")[:160]
+            for name in names:
+                if self.state.get(name, {}).get("state") in ("running", "starting"):
+                    self.set_state(name, "stopped", reason=f"EA durdurdu (hesap/mod değişti): {reason}"[:200])
+            if names:
+                self.notify(f"⚠️ EA bot grafiklerini kapattı ({reason}): {', '.join(names)}. "
+                            "Yeniden başlatmak Telegram onayı ister.")
+            return
         bot = str(ev.get("bot") or "")
         if bot not in self.bots or self.state.get(bot, {}).get("state") != "starting":
             return
@@ -647,6 +723,7 @@ class AlgoManager:
                 self.notify(f"⚠️ {name}: başlatma {START_TIMEOUT_S} sn içinde doğrulanmadı; grafik kapatılıyor.")
 
     def on_sync(self, trader) -> None:
+        self._remember_tickets(trader)
         self._check_starting()
         guarded = [n for n in list(self.state) if self.is_guarded(n) and (n in self.bots or n in self.strategies)]
         mode_ok = True
@@ -701,6 +778,12 @@ class AlgoManager:
         tf = (timeframe or bot.timeframe).upper()
         if tf not in TIMEFRAMES:
             raise ToolError(f"periyot {tf}: {', '.join(TIMEFRAMES)}", code="invalid_args")
+        running = [n for n in self.bots if n != name and self.is_guarded(n)]
+        if len(running) >= MAX_BOT_CHARTS:
+            raise ToolError(f"en çok {MAX_BOT_CHARTS} bot aynı anda çalışabilir / too many bots", code="too_many_bots")
+        problem = template_problem(build_template(bot, sym, tf), bot.expert_name, bot.magic)
+        if problem:
+            raise ToolError(f"{name}: {problem}", code="invalid_bot")
         lim = self.limits_of(name)
         return (f"BOT BAŞLAT / START {name}\nEA: {bot.ea_file} · {sym} {tf} · magic {bot.magic}\n"
                 f"Sınırlar: {lim.describe()}\nMod: {self.settings.effective_mode}\n"

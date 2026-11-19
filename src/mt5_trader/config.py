@@ -119,6 +119,9 @@ class Settings:
             raise ConfigError("DEFAULT_LOT must be > 0 and <= MAX_LOT")
         if not (0 < self.max_risk_percent <= 100):
             raise ConfigError("MAX_RISK_PERCENT must be in (0, 100]")
+        if not (0 < self.max_deviation_points <= 200):
+            # the EA refuses an OPEN whose max_deviation exceeds 200 points (MAX_OPEN_DEVIATION_PTS)
+            raise ConfigError("MAX_DEVIATION_POINTS must be in 1..200")
         if self.cmd_ttl_s < 5:
             raise ConfigError("CMD_TTL_S must be >= 5")
         if self.ea_token and len(self.ea_token) < 8:

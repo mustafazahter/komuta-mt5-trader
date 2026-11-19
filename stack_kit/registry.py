@@ -159,6 +159,7 @@ class Stack:
         self.plugin_errors: list[dict] = []
         self.loaded_plugins: list[str] = []
         self._require_roundtrip = require_confirm_roundtrip
+        self._allow_onestep: bool | None = None
         self.tool_timeout = tool_timeout if tool_timeout is not None else env_float("TOOL_TIMEOUT", 60.0)
         self.confirmations = ConfirmStore(ttl=CONFIRM_TTL)
         self.idempotency = IdempotencyStore()
@@ -181,6 +182,18 @@ class Stack:
     @require_confirm_roundtrip.setter
     def require_confirm_roundtrip(self, value: bool | None) -> None:
         self._require_roundtrip = value
+
+    @property
+    def allow_onestep_confirm(self) -> bool:
+        """``confirmed:true`` shortcut for ``confirm=True`` tools with scope ``trade``/``admin``.
+        Default **off** (two steps required); ``BRIDGE_ALLOW_ONESTEP_CONFIRM=1`` turns it on."""
+        if self._allow_onestep is None:
+            return env_bool("BRIDGE_ALLOW_ONESTEP_CONFIRM", False)
+        return self._allow_onestep
+
+    @allow_onestep_confirm.setter
+    def allow_onestep_confirm(self, value: bool | None) -> None:
+        self._allow_onestep = value
 
     # -- registration
     def add_tool(
@@ -357,7 +370,12 @@ class Stack:
                         ErrorCode.CONFIRM_MISMATCH: "confirm_id was issued for a different tool or arguments",
                     }[problem])
             else:
-                shortcut = (not self.require_confirm_roundtrip) if allow_shortcut is None else allow_shortcut
+                if allow_shortcut is None:
+                    shortcut = not self.require_confirm_roundtrip
+                    if tool.scope in ("trade", "admin") and not self.allow_onestep_confirm:
+                        shortcut = False  # money-moving / admin tools: two steps unless explicitly allowed
+                else:
+                    shortcut = allow_shortcut
                 if not (confirmed and shortcut):
                     if key:
                         self.idempotency.forget(key)

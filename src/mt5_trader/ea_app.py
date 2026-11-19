@@ -54,6 +54,9 @@ def create_ea_app(trader: Trader) -> FastAPI:
         try:
             body = json.loads(raw)
             response = trader.handle_sync(body)
+        except RecursionError:  # absurdly nested JSON: a clean 400, never a 500
+            return JSONResponse({"ok": False, "error": {"code": "bad_request", "message": "JSON nested too deeply"}},
+                                status_code=400)
         except (ValueError, TypeError) as exc:
             return JSONResponse({"ok": False, "error": {"code": "bad_request", "message": str(exc)[:200]}},
                                 status_code=400)

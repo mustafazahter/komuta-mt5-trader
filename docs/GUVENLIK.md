@@ -34,8 +34,10 @@ değiştirilemez; aracı yoktur.
 - Para hareketi yapan her araç `confirm=True`: ilk çağrı yalnız **önizleme** + `confirm_id` döner (120 sn, tek kullanımlık,
   araç adı + argüman özetine bağlı; yanlış denenen kimlik yanar).
 - **MCP'de her zaman iki adım**; AI kendi başına onaylayamaz, istemcinin kullanıcıya göstermesi beklenir.
-- HTTP köprüde yetkili otomasyon `"confirmed": true` ile tek adımda çalıştırabilir; `BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true`
-  bunu kapatır (köprüyü dışarı açan `examples/komuta-kopru-acik.yaml` bunu açık getirir).
+- HTTP köprüde de para araçlarında **iki adım zorunlu**: `"confirmed": true` kısayolu `trade`/`admin` araçlarında kit
+  varsayılanıyla kapalıdır. Yalnız bilinçli bir otomasyon için `BRIDGE_ALLOW_ONESTEP_CONFIRM=1` açar (risk: token'a sahip
+  her çağıran ya da hatalı bir alarm önizlemesiz emir açar). `BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true` kısayolu her
+  durumda kapatır (köprüyü dışarı açan manifestler bunu açık getirir).
 - Telegram'da onay düğmesine yalnız komutu yazan kullanıcı, aynı ve izinli sohbetten basabilir; düzenlenen mesaj (edited_message) komut çalıştırmaz.
 - Otomasyonda çift emre karşı `idempotency_key` (bkz. KOPRULER.md).
 
@@ -46,6 +48,13 @@ değiştirilemez; aracı yoktur.
 - Komutlar `expires_at` taşır: MT5 bir süre kapalı kalırsa eski bir piyasa emri saatler sonra açılmaz.
 - EA aynı `cmd_id`'yi iki kez uygulamaz; aynı magic ile ikinci EA kopyası başlamaz.
 - EA yalnız kendi magic numaralı pozisyon/emirlerini yönetir; elle açtığın işlemlere dokunmaz.
+- **EA tam güvenilir sınırdır.** `EA_TOKEN`'a sahip biri olay uydurabilir (açılış/kapanış/kâr-zarar) ve hesabın
+  demo/gerçek bilgisini yanlış bildirebilir; çekirdek bunu doğrulayamaz. Bu yüzden EA dinleyicisi yalnız loopback'te
+  (127.0.0.1) ve token'lıdır, token yalnız konteyner içinde durur. Savunma katmanı olarak çekirdek EA'nın sayılarını
+  sınırlar: bakiye/kâr-zarar mutlak değeri ≤ 1e12, fiyat 0…1e9, hacim 0…1e6, NaN/sonsuz reddedilir; geçersiz parasal
+  değer 0 sayılır (günlük zarar ve kill-switch bozulmaz), geçersiz bakiye son geçerli değeri korur, geçersiz fiyatlı
+  kote yok sayılır ve her biri olay günlüğüne `ea.invalid_value` (alan adı, ham değer olmadan) olarak yazılır. Aşırı
+  iç içe JSON 400 alır.
 
 ## Sırlar
 

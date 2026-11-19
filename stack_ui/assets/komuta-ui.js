@@ -1,7 +1,7 @@
 /* komuta-ui.js — tiny helpers for komuta-stack admin pages. No dependencies, no build.
    Load in <head> with `defer` NOT set for the theme to apply before paint:
      <script src="/ui/_kit/komuta-ui.js"></script>
-   Everything lives on window.KUI. Text is always inserted with textContent (never innerHTML). */
+   Everything lives on window.KUI. Text is always inserted with textContent (never as HTML). */
 (function () {
   "use strict";
 
@@ -230,6 +230,63 @@
     return function stop() { stopped = true; clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); };
   }
 
+  // ------------------------------------------------------------- clipboard
+  /** copyText(text) -> Promise<boolean>: navigator.clipboard, falls back to a hidden textarea + execCommand */
+  function copyText(text) {
+    function fallback() {
+      var area = el("textarea", { class: "visually-hidden", readonly: true, "aria-hidden": "true" });
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+      area.remove();
+      return ok;
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return fallback(); });
+    }
+    return Promise.resolve(fallback());
+  }
+
+  /** showOnce(secret, {title, note, label}) -> Promise: dialog that shows a just-created secret masked
+      (reveal on demand), copies it, and forgets it when closed. Never stores it anywhere. */
+  function showOnce(secret, opts) {
+    opts = opts || {};
+    var value = String(secret || "");
+    var masked = value.length > 8 ? value.slice(0, 4) + "••••••••" + value.slice(-4) : "••••••••";
+    return new Promise(function (resolve) {
+      var box = el("div", { class: "secret-once", text: masked, "aria-live": "polite" });
+      var reveal = el("button", { class: "btn btn-ghost", type: "button", text: "Göster", "aria-pressed": "false" });
+      var copyBtn = el("button", { class: "btn", type: "button", text: "Kopyala" });
+      var done = el("button", { class: "btn btn-primary", type: "button", text: "Kaydettim, kapat" });
+      var dialog = el("dialog", { class: "modal", "aria-label": opts.title || "Gizli değer" },
+        el("div", { class: "modal-body" }, el("h2", { text: opts.title || "Yeni gizli değer" }),
+          el("p", { text: (opts.note || "Bu değer yalnız şimdi gösterilir.") + " Şimdi güvenli bir yere kaydedin." }), box),
+        el("div", { class: "modal-foot" }, reveal, copyBtn, done));
+      reveal.addEventListener("click", function () {
+        var shown = reveal.getAttribute("aria-pressed") === "true";
+        box.textContent = shown ? masked : value;
+        reveal.setAttribute("aria-pressed", shown ? "false" : "true");
+        reveal.textContent = shown ? "Göster" : "Gizle";
+      });
+      copyBtn.addEventListener("click", function () {
+        copyText(value).then(function (ok) { toast(ok ? (opts.label || "Değer") + " kopyalandı" : "Kopyalanamadı; Göster ile elle seçin", { kind: ok ? "success" : "danger" }); });
+      });
+      function close() {
+        value = ""; box.textContent = "";
+        if (dialog.open) dialog.close();
+        dialog.remove();
+        resolve();
+      }
+      done.addEventListener("click", close);
+      dialog.addEventListener("cancel", function (e) { e.preventDefault(); close(); });
+      document.body.appendChild(dialog);
+      if (typeof dialog.showModal === "function") dialog.showModal(); else dialog.setAttribute("open", "");
+      copyBtn.focus();
+    });
+  }
+
   // ------------------------------------------------------------- formatting
   function number(n, digits) {
     if (n === null || n === undefined || isNaN(n)) return "—";
@@ -299,6 +356,20 @@
     return mePromise;
   }
 
+  /** Sticky container for banners; publishes its height as --kui-banner-offset so sticky top bars sit below it. */
+  function bannerHost() {
+    var host = $(".kui-banners");
+    if (!host) {
+      host = el("div", { class: "kui-banners" });
+      document.body.insertBefore(host, document.body.firstChild);
+      var update = function () { root.style.setProperty("--kui-banner-offset", host.offsetHeight + "px"); };
+      if (window.ResizeObserver) new ResizeObserver(update).observe(host);
+      window.addEventListener("resize", update);
+      setTimeout(update, 0);
+    }
+    return host;
+  }
+
   /** Persistent red banner while the panel's protection is switched off, with one-click re-enable. */
   function protectionBanner(info) {
     var existing = $(".protection-banner");
@@ -309,9 +380,20 @@
       busy(button, api("/auth/protection", { method: "POST", body: { enabled: true } })
         .then(function () { location.reload(); }).catch(errorToast));
     });
-    document.body.insertBefore(el("div", { class: "protection-banner", role: "alert" }, icon("alert"),
+    var host = bannerHost();
+    host.insertBefore(el("div", { class: "protection-banner", role: "alert" }, icon("alert"),
       el("span", { text: "Koruma kapalı: bu paneli linki bilen herkes açabilir. / Protection is off: anyone with the link can open this panel." }),
-      button), document.body.firstChild);
+      button), host.firstChild);
+  }
+
+  /** Persistent configuration hints from /ui/api/me "warnings" (e.g. UI_ALLOWED_HOSTS unset). */
+  function configBanner(info) {
+    var warnings = (info && info.warnings) || [];
+    if (!warnings.length || $(".config-banner")) return;
+    var text = warnings.indexOf("allowed_hosts_unset") >= 0
+      ? "Kimlik doğrulamayı sıkılaştırmak için UI_ALLOWED_HOSTS ayarlayın (servisin dış adresi). / Set UI_ALLOWED_HOSTS to tighten identity checks."
+      : warnings.join(", ");
+    bannerHost().appendChild(el("div", { class: "config-banner", role: "status" }, icon("info"), el("span", { text: text })));
   }
 
   /** Fills [data-user], [data-title], [data-stack] from /ui/api/me; hides [data-logout] unless password mode. */
@@ -322,6 +404,7 @@
       $all("[data-user]").forEach(function (n) { n.textContent = me.user.email || me.user.id; });
       $all("[data-logout]").forEach(function (n) { n.hidden = me.user.method !== "password"; });
       protectionBanner(me);
+      configBanner(me);
       if (me.title) document.title = document.title.replace("{title}", me.title);
       return me;
     });
@@ -336,7 +419,7 @@
     window.addEventListener("hashchange", markNav);
     wireLogout();
     // every signed-in page shows the protection-off banner, even pages that never call loadMe()
-    if (!document.body.hasAttribute("data-kui-public")) me().then(protectionBanner).catch(function () {});
+    if (!document.body.hasAttribute("data-kui-public")) me().then(function (m) { protectionBanner(m); configBanner(m); }).catch(function () {});
   });
 
   window.KUI = {
@@ -346,6 +429,6 @@
     el: el, icon: icon, $: $, $all: $all, clear: clear,
     number: number, duration: duration, timeAgo: timeAgo,
     setTheme: setTheme, theme: currentTheme, loadMe: loadMe, me: me, markNav: markNav,
-    protectionBanner: protectionBanner
+    protectionBanner: protectionBanner, copyText: copyText, copy: copyText, showOnce: showOnce
   };
 })();

@@ -7,7 +7,17 @@ Used by the tests, and from the command line to drive a real core without MT5:
 Rules mirrored from the EA:
 * commands are applied in order; each yields an ``ack`` event (ok or not);
 * executed cmd_ids are remembered; a repeated cmd_id is not applied again, its stored result is re-acked;
-* an expired command (``expires_at`` in the past) is refused;
+* an expired command (``expires_at`` in the past) is refused; a command WITHOUT ``expires_at`` is refused too;
+* the result event (opened/placed/bars/...) is queued BEFORE the ack;
+* closes are written with the position's own magic; ``closed`` carries ``position_magic`` (opening magic);
+* bot policy: mode not allowing trading or a changed account (login/server/trade_mode) closes every bot chart and
+  queues ``bots_stopped``;
+* DETACH_EA only closes charts the EA opened; ATTACH_EA needs ``expert`` and a template that loads it with the
+  declared magic; at most 8 bot charts;
+* netting account: OPEN is refused when the symbol has a position of another magic;
+* CLOSE_PARTIAL larger than the position, MODIFY of a stop-limit order and max_deviation > 200 points are refused;
+* BREAKEVEN only touches the explicitly given magic (default: the bridge magic);
+* a full event queue drops the oldest events and reports the count once as ``events_dropped``;
 * execution only if (mode == "demo" and the account is DEMO) or (mode == "live" and live_ack);
 * events stay queued until a sync gets HTTP 200 (then they are dropped);
 * pending orders fill when the price crosses; SL/TP close positions.
@@ -71,7 +81,12 @@ class EASim:
     templates: dict = field(default_factory=dict)      # bot -> template text the core sent
     terminal_algo: bool = True
     verify_fail: bool = False
-    close_fail_magic: int = 0                          # simulate: CLOSE_ALL for this magic fails                          # simulate: template applied but the EA did not load
+    close_fail_magic: int = 0                          # simulate: CLOSE_ALL for this magic fails
+    margin_mode: str = "hedging"                       # hedging | netting
+    legacy_close_magic: bool = False                   # simulate the OLD EA: closing deals carry the bridge magic
+    max_events: int = 1000                             # MAX_EVENTS mirror
+    events_dropped: int = 0
+    acct_key: str = ""                          # simulate: template applied but the EA did not load
     attach_silent: bool = False                        # simulate: ATTACH_EA executed, but no answer reaches the core
 
     def __post_init__(self) -> None:
@@ -133,9 +148,13 @@ class EASim:
             p["volume"] = round(p["volume"] - volume, 2)
         if p.get("profit_override") is not None:
             profit = p["profit_override"]
-        self.events.append({"type": "closed", "ticket": p["ticket"], "deal": next(self._deals),
-                            "symbol": p["symbol"], "volume": volume, "price": price, "profit": profit,
-                            "swap": 0.0, "commission": 0.0, "reason": reason, "magic": p["magic"]})
+        ev = {"type": "closed", "ticket": p["ticket"], "deal": next(self._deals),
+              "symbol": p["symbol"], "volume": volume, "price": price, "profit": profit,
+              "swap": 0.0, "commission": 0.0, "reason": reason,
+              "magic": self.magic if (self.legacy_close_magic and reason == "command") else p["magic"]}
+        if not self.legacy_close_magic:
+            ev["position_magic"] = p["magic"]
+        self.push(ev)
 
     # --- helpers to play a hosted EA ("bot") trading on its own
     def bot_open(self, magic: int, side: str = "buy", volume: float = 0.01, symbol: str = "XAUUSD") -> dict:
@@ -147,6 +166,34 @@ class EASim:
             if p["ticket"] == ticket:
                 p["profit"] = profit
                 p["profit_override"] = profit
+
+    def push(self, ev: dict) -> None:
+        """PushEvent mirror: a full queue drops the oldest event and counts it."""
+        if len(self.events) >= self.max_events:
+            self.events.pop(0)
+            self.events_dropped += 1
+        self.events.append(ev)
+
+    def account_key(self) -> str:
+        return f"1234567|Sim-Demo|{self.trade_mode}"
+
+    def mode_allows(self, mode, live_ack) -> bool:
+        return (mode == "demo" and self.trade_mode == "demo") or (mode == "live" and bool(live_ack))
+
+    def enforce_bot_policy(self, reason: str) -> None:
+        bots = [c["bot"] for c in self.charts if c.get("bot")]
+        if not bots:
+            return
+        self.charts = [c for c in self.charts if not c.get("bot")]
+        self.push({"type": "bots_stopped", "reason": reason, "bots": bots})
+
+    def check_bot_policy(self, mode, live_ack) -> None:
+        key = self.account_key()
+        if self.acct_key and key != self.acct_key:
+            self.enforce_bot_policy(f"account changed: {self.acct_key} -> {key}")
+        elif not self.mode_allows(mode, live_ack):
+            self.enforce_bot_policy("mode does not allow trading")
+        self.acct_key = key
 
     def _ours(self, magic) -> bool:
         return int(magic) == self.magic or int(magic) in self.bot_magics
@@ -170,6 +217,7 @@ class EASim:
             "orders": [dict(o) for o in self.orders if self._ours(o["magic"])],
             "charts": [dict(c) for c in self.charts],
             "events": list(self.events),
+            "events_dropped": self.events_dropped,
         }
 
     async def sync(self, client: httpx.AsyncClient, watch: list[str] | None = None) -> dict | None:
@@ -184,6 +232,7 @@ class EASim:
             self.drop_next_response = False
             return None
         del self.events[:sent]
+        self.events_dropped -= body["events_dropped"]
         data = resp.json()
         self.handle_response(data)
         return data
@@ -193,6 +242,7 @@ class EASim:
         live_ack = bool(data.get("live_ack"))
         if "bot_magics" in data:
             self.bot_magics = {int(m) for m in data.get("bot_magics") or []}
+        self.check_bot_policy(mode, live_ack)
         for cmd in data.get("commands") or []:
             cid = int(cmd["cmd_id"])
             if cid in self.executed:
@@ -202,18 +252,21 @@ class EASim:
                 continue
             control = cmd["type"] in ("GET_BARS", "LIST_CHARTS", "DETACH_EA")
             allowed = control or (mode == "demo" and self.trade_mode == "demo") or (mode == "live" and live_ack)
-            if not allowed:
+            if int(cmd.get("expires_at") or 0) <= 0:
+                ok, msg = False, "command without expires_at refused"
+            elif not allowed:
                 ok, msg = False, f"refused: mode={mode} account={self.trade_mode}"
-            elif int(cmd.get("expires_at") or 0) and time.time() > int(cmd["expires_at"]):
+            elif time.time() > int(cmd["expires_at"]):
                 ok, msg = False, "command expired"
             else:
                 ok, msg = self.execute(cmd)
                 self.applied_count[cid] = self.applied_count.get(cid, 0) + 1
             self.executed[cid] = (ok, msg)
-            self.events.append({"type": "ack", "cmd_id": cid, "ok": ok, "message": msg})
-            if self._extra is not None:
-                self.events.extend(self._extra if isinstance(self._extra, list) else [self._extra])
+            if self._extra is not None:  # EA mirror: the result event is queued BEFORE the ack
+                for x in (self._extra if isinstance(self._extra, list) else [self._extra]):
+                    self.push(x)
                 self._extra = None
+            self.push({"type": "ack", "cmd_id": cid, "ok": ok, "message": msg})
         if self.attach_silent:
             self.events = [e for e in self.events if e.get("type") not in ("ack", "ea_attached", "ea_verified")]
 
@@ -242,11 +295,18 @@ class EASim:
                 return False, "bot magic must be one of the core's bot_magics"
             if any(c["bot"] == cmd["bot"] for c in self.charts):
                 return False, "bot already attached"
+            if len([c for c in self.charts if c.get("bot")]) >= 8:
+                return False, "too many bot charts (max 8)"
+            if not cmd.get("expert"):
+                return False, "missing expert name; refused (verification needs it)"
+            why = template_mismatch(cmd["template"], cmd["expert"], m)
+            if why:
+                return False, why
             if cmd["symbol"] not in self.quotes:
                 return False, f"symbol '{cmd['symbol']}' not found"
             cid = str(next(self._chart_ids))
             self.templates[cmd["bot"]] = cmd["template"]
-            expert = "" if (self.verify_fail or self.attach_silent) else cmd.get("expert", cmd["bot"])
+            expert = "" if (self.verify_fail or self.attach_silent) else cmd["expert"]
             self.charts.append({"id": cid, "symbol": cmd["symbol"], "timeframe": cmd["timeframe"],
                                 "expert": expert, "bot": cmd["bot"], "self": False})
             attached = {"type": "ea_attached", "cmd_id": cmd["cmd_id"], "bot": cmd["bot"], "chart_id": cid,
@@ -261,6 +321,9 @@ class EASim:
             self._extra = [attached, verdict]
             return True, ""
         if t == "DETACH_EA":
+            cid = cmd.get("chart_id") or ""
+            if cid and not any(c["id"] == cid and c.get("bot") for c in self.charts):
+                return False, f"chart {cid} was not opened by this EA; refused"
             before = len(self.charts)
             # EA mirror: closes the given chart AND the chart mapped to the bot (they may differ)
             self.charts = [c for c in self.charts
@@ -274,6 +337,14 @@ class EASim:
             q = self.quotes.get(sym)
             if q is None:
                 return False, f"symbol {sym} not found"
+            if float(cmd.get("max_deviation") or 0) > 0 and round(float(cmd["max_deviation"]) / q.point) > 200:
+                return False, "max_deviation exceeds 200 points"
+            om = int(cmd.get("magic") or self.magic)
+            if self.margin_mode == "netting":
+                other = next((p for p in self.positions if p["symbol"] == sym and p["magic"] != om), None)
+                if other is not None:
+                    return False, (f"netting_foreign_position: {sym} already has position #{other['ticket']} "
+                                   f"with magic {other['magic']}; refused on a netting account")
             side, order = cmd["direction"], cmd["order"]
             if order == "market":
                 price = q.ask if side == "buy" else q.bid
@@ -300,6 +371,8 @@ class EASim:
                 return False, f"position #{cmd['ticket']} not found"
             q = self.quotes[p["symbol"]]
             vol = p["volume"] if t == "CLOSE" else cmd["volume"]
+            if t == "CLOSE_PARTIAL" and vol > p["volume"] + 1e-9:
+                return False, f"partial volume {vol} exceeds position volume {p['volume']}"
             self._close(p, vol, q.bid if p["type"] == "buy" else q.ask, "command")
             return True, ""
         if t == "CLOSE_ALL":
@@ -327,6 +400,8 @@ class EASim:
             target = next((x for x in self.positions + self.orders if x["ticket"] == cmd["ticket"]), None)
             if target is None:
                 return False, f"#{cmd['ticket']} not found"
+            if str(target.get("type", "")).endswith("_stop_limit"):
+                return False, f"stop-limit orders cannot be modified by this EA (#{cmd['ticket']})"
             for k in ("sl", "tp"):
                 if k in cmd:
                     target[k] = cmd[k]
@@ -339,8 +414,13 @@ class EASim:
             return True, ""
         if t == "BREAKEVEN":
             moved = 0
+            bm = int(cmd.get("magic") or self.magic)
+            if cmd.get("ticket"):
+                p = next((x for x in self.positions if x["ticket"] == cmd["ticket"]), None)
+                if p is None or p["magic"] != bm:
+                    return False, f"position #{cmd['ticket']} not found or not of magic {bm}"
             for p in self.positions:
-                if cmd.get("ticket") and p["ticket"] != cmd["ticket"]:
+                if p["magic"] != bm or (cmd.get("ticket") and p["ticket"] != cmd["ticket"]):
                     continue
                 buf = cmd.get("buffer_points", 0) * self.quotes[p["symbol"]].point
                 p["sl"] = p["price_open"] + (buf if p["type"] == "buy" else -buf)
@@ -373,6 +453,57 @@ async def _cli() -> None:
 
 if __name__ == "__main__":
     asyncio.run(_cli())
+
+
+# --------------------------------------------------------------------------- EA mirrors (pure functions)
+
+def template_mismatch(tpl: str, expert: str, magic: int) -> str:
+    """KomutaBridgeEA.mq5 TemplateMatches mirror: "" when the template loads ``expert`` and every input whose name
+    contains "magic" equals ``magic``; otherwise the reason."""
+    name_ok, in_inputs = False, False
+    for raw in tpl.split("\n"):
+        ln = raw.strip()
+        if ln == f"name={expert}":
+            name_ok = True
+        if ln == "<inputs>":
+            in_inputs = True
+            continue
+        if ln == "</inputs>":
+            in_inputs = False
+            continue
+        if not in_inputs or "=" not in ln or ln.index("=") == 0:
+            continue
+        key, _, val = ln.partition("=")
+        if "magic" in key.lower():
+            try:
+                ok = int(val) == magic
+            except ValueError:
+                ok = False
+            if not ok:
+                return f"template input {key} does not match the declared magic {magic}"
+    return "" if name_ok else f"template does not load the declared expert '{expert}'"
+
+
+def take_instance_lock(gv: dict, me: int, alive, sleep, wait_steps: int = 10) -> bool:
+    """TakeInstanceLock mirror. ``gv`` holds the terminal global variables (flag, owner); ``alive(id)`` says whether a
+    chart exists; ``sleep()`` is one LOCK_OWNER_WAIT_MS step (tests use it to interleave the winner's write)."""
+    gv.setdefault("flag", 0.0)
+    if gv["flag"] == 0.0:            # GlobalVariableSetOnCondition(name, 1, 0): atomic
+        gv["flag"] = 1.0
+        gv["owner"] = me             # WriteLockOwner (another copy may run between these two lines)
+        return True
+    owner = gv.get("owner", 0)
+    steps = 0
+    while owner == 0 and steps < wait_steps:   # flag taken, owner not written yet: wait instead of taking over
+        sleep()
+        owner = gv.get("owner", 0)
+        steps += 1
+    if owner == me:
+        return True
+    if owner != 0 and alive(owner):
+        return False
+    gv["owner"] = me                 # dead owner (or none after waiting): take over and verify
+    return gv.get("owner") == me
 
 
 # --------------------------------------------------------------------------- EA lock id helpers

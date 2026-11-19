@@ -51,7 +51,7 @@ def test_close_all_unknown_symbol_is_an_error():
         r = await e.stack.call("mt5.close_all", {"symbol": "EURUSD"})
         assert r["error"]["code"] == "not_found"
         # EA side mirror: a symbol that matches nothing is not reported as success
-        e.sim.handle_response({"mode": "demo", "commands": [{"cmd_id": 5, "type": "CLOSE_ALL", "symbol": "EURUSD"}]})
+        e.sim.handle_response({"mode": "demo", "commands": [{"expires_at": 9999999999, "cmd_id": 5, "type": "CLOSE_ALL", "symbol": "EURUSD"}]})
         assert e.sim.events[-1]["ok"] is False and "no positions for symbol" in e.sim.events[-1]["message"]
         src = (ROOT / "mt5" / "KomutaBridgeEA.mq5").read_text()
         assert '"no positions for symbol "' in src
@@ -107,18 +107,35 @@ def test_parser_rejects_non_finite(text):
 
 
 def test_idempotency_key_prevents_double_order():
+    """Two-step flow (the one-step `confirmed:true` shortcut is off by default): preview -> confirm_id -> run, each
+    call with the same idempotency_key. A retried confirm, or a whole new preview+confirm with the same key (e.g. a
+    TradingView alarm delivered twice), must not open a second order."""
     async def go():
         e = Env()
         await e.sync()
-        body = {"args": {"volume": 0.01}, "confirmed": True, "idempotency_key": "tv-alarm-1"}
-        r1 = (await e.run(e.bridge.post("/bridge/call/mt5.buy", json=body))).json()
-        assert r1["ok"] and r1["result"]["status"] == "done"
-        r2 = (await e.run(e.bridge.post("/bridge/call/mt5.buy", json=body))).json()
+        key = "tv-alarm-1"
+        args = {"volume": 0.01}
+
+        async def two_step():
+            first = (await e.bridge.post("/bridge/call/mt5.buy", json={"args": args, "idempotency_key": key})).json()
+            if not first.get("needs_confirmation"):
+                return first, None
+            body = {"args": args, "confirm_id": first["confirm_id"], "idempotency_key": key}
+            return (await e.run(e.bridge.post("/bridge/call/mt5.buy", json=body))).json(), body
+
+        # the shortcut is refused: confirmed:true still only previews
+        r0 = (await e.bridge.post("/bridge/call/mt5.buy", json={"args": args, "confirmed": True})).json()
+        assert r0.get("needs_confirmation") is True and e.sim.positions == []
+        r1, body = await two_step()
+        assert r1["ok"] and r1["result"]["status"] == "done", r1
+        r2 = (await e.run(e.bridge.post("/bridge/call/mt5.buy", json=body))).json()   # retried confirm
         assert r2.get("idempotent_replay") is True
+        r3, _ = await two_step()                                                       # duplicate alarm
+        assert r3.get("idempotent_replay") is True
         assert len(e.sim.positions) == 1
-        other = {**body, "args": {"volume": 0.02}}
-        r3 = await e.bridge.post("/bridge/call/mt5.buy", json=other)
-        assert r3.status_code == 409 and r3.json()["error"]["code"] == "idempotency_conflict"
+        other = {"args": {"volume": 0.02}, "idempotency_key": key}
+        r4 = await e.bridge.post("/bridge/call/mt5.buy", json=other)
+        assert r4.status_code == 409 and r4.json()["error"]["code"] == "idempotency_conflict"
     run(go())
 
 

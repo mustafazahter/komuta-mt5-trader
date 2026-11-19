@@ -5,20 +5,7 @@
   var SURFACES = { bridge: ["Köprü", "/bridge/*"], mcp: ["MCP", "/mcp"], hook: ["Webhook", "/hook/*"] };
 
   function showOnce(title, value, note) {
-    var box = el("div", { class: "secret-once", text: value });
-    var copy = el("button", { class: "btn", type: "button", text: "Kopyala" });
-    var done = el("button", { class: "btn btn-primary", type: "button", text: "Kaydettim, kapat" });
-    var dialog = el("dialog", { class: "modal", "aria-label": title },
-      el("div", { class: "modal-body" }, el("h2", { text: title }),
-        el("p", { text: "Bu değer yalnız şimdi gösterilir. " + note + " Şimdi güvenli bir yere kaydedin." }), box),
-      el("div", { class: "modal-foot" }, copy, done));
-    copy.addEventListener("click", function () {
-      if (navigator.clipboard) navigator.clipboard.writeText(value).then(function () { K.toast("Kopyalandı", { kind: "success" }); });
-    });
-    done.addEventListener("click", function () { dialog.close(); dialog.remove(); });
-    dialog.addEventListener("cancel", function (e) { e.preventDefault(); });
-    document.body.appendChild(dialog);
-    dialog.showModal();
+    return K.showOnce(value, { title: title, note: note, label: title });
   }
 
   function loadAuth() {
@@ -39,7 +26,7 @@
 
   function loadGate() {
     return K.api("/bridge").then(renderGate).catch(function (err) {
-      if (err.status === 404) { K.$("#gate-card").hidden = true; return; }
+      if (err.status === 404) { K.$("#gate-card").hidden = true; var qc = K.$("#quick-connect"); if (qc) qc.hidden = true; return; }
       K.errorToast(err);
     });
   }
@@ -67,7 +54,10 @@
 
   function change(body) {
     return K.api("/bridge", { method: "POST", body: body }).then(function (res) {
-      if (res.token) showOnce("Yeni köprü token'ı", res.token, "Sunucu yalnız özetini saklar; bir daha görüntülenemez.");
+      if (res.token) {
+        showOnce("Yeni köprü token'ı", res.token, "Sunucu yalnız özetini saklar; bir daha görüntülenemez.");
+        document.dispatchEvent(new CustomEvent("kui:fresh-token"));
+      }
       if (res.hook_secret) showOnce("Yeni webhook sırrı", res.hook_secret, "HMAC doğrulaması için sunucuda korumalı dosyada (izin 600) saklanır ama hiçbir ekranda tekrar gösterilmez.");
       K.toast("Kaydedildi", { kind: "success" });
       return loadGate();

@@ -63,6 +63,9 @@ Risk kuralı: [`add-risk-rule`](../.claude/skills/add-risk-rule/SKILL.md). Teleg
 .venv/bin/python -m stack_kit tools  --module mt5_trader.kit_module
 .venv/bin/python -m stack_kit call mt5.status '{}' --module mt5_trader.kit_module
 MODE=dry .venv/bin/python -m stack_kit call mt5.buy '{"volume":0.01}' --confirmed --module mt5_trader.kit_module
+# -> yalnız önizleme + confirm_id (para araçlarında iki adım zorunlu; kısayol varsayılan kapalı)
+BRIDGE_ALLOW_ONESTEP_CONFIRM=1 MODE=dry .venv/bin/python -m stack_kit call mt5.buy '{"volume":0.01}' --confirmed --module mt5_trader.kit_module
+# -> yerel deneme: tek adımda çalışır (dry: kaydeder, göndermez). Üretimde bu ayarı vermeyin.
 ```
 
 (Sunucu açmaz; EA bağlı olmadığı için demo modda işlem araçları `ea_offline` döner, dry modda kaydeder.)

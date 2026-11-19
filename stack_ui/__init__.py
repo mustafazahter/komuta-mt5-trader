@@ -47,11 +47,13 @@ from .auth import (
     DISABLE_PHRASE, MIN_PASSWORD, SCRYPT_N, SCRYPT_P, SCRYPT_R, AuthStore, new_setup_code, normalize_code,
     password_problem,
 )
+from .quickstart import CLIENTS as QUICK_CLIENTS, build_prompt, safe_base_url, safe_host
 from .stores import SecretStore, Setting, SettingsStore, data_dir, mask, secret_store, settings_store
 
 log = logging.getLogger("stack_ui")
 
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+KIT_URL = "/ui/_kit"  # URL prefix of ASSETS_DIR
 SESSION_COOKIE = "skui_session"
 CSRF_COOKIE = "skui_csrf"
 CSRF_HEADER = "x-csrf-token"
@@ -71,7 +73,7 @@ SECURITY_HEADERS = {
 __all__ = [
     "mount_ui", "UIConfig", "UIUser", "UIRuntime", "UIAuthError", "safe_next", "KOMUTA_SETUP_STEPS", "current_user", "require_csrf", "settings_router",
     "secrets_router", "SecretStore", "SettingsStore", "Setting", "secret_store", "settings_store", "mask",
-    "data_dir", "AuthStore", "password_problem", "DISABLE_PHRASE", "KomutaIdentity", "IdentityError", "verify_identity", "KeySet", "DEFAULT_KEYS_URL",
+    "data_dir", "build_prompt", "ASSETS_DIR", "KIT_URL", "assets_dir", "details_html", "AuthStore", "password_problem", "DISABLE_PHRASE", "KomutaIdentity", "IdentityError", "verify_identity", "KeySet", "DEFAULT_KEYS_URL",
 ]
 
 
@@ -102,8 +104,11 @@ class UIConfig:
     setup_code: str | None = None
     setup_fail_limit: int = 5
     setup_fail_window: float = 900.0
-    setup_lock_after: int = 20
+    setup_lock_after: int = 200
+    setup_lock_seconds: float = 900.0
+    trust_forwarded_host: bool = False
     auth_path: str | None = None  # default DATA_DIR/ui-auth.json
+    public_url: str | None = None  # UI_PUBLIC_URL: trusted public address (quick-connect prompt)
     keys_transport: httpx.AsyncBaseTransport | None = None  # tests
 
     @classmethod
@@ -121,6 +126,8 @@ class UIConfig:
             cookie_secure=(env_str("UI_COOKIE_SECURE", "auto") or "auto").lower(),
             force_protection=env_bool("UI_FORCE_PROTECTION", False),
             setup_code=env_str("UI_SETUP_CODE"),
+            public_url=env_str("UI_PUBLIC_URL"),
+            trust_forwarded_host=env_bool("UI_TRUST_FORWARDED_HOST", False),
         )
 
 
@@ -190,6 +197,7 @@ class UIRuntime:
         self.login_limiter = FailLimiter(config.login_fail_limit, config.login_fail_window)
         self.setup_limiter = FailLimiter(config.setup_fail_limit, config.setup_fail_window)
         self.setup_failures = 0
+        self.setup_locked_until = 0.0
         self.revoked: dict[str, float] = {}
         self.started = time.time()
         self.store = AuthStore(config.auth_path)
@@ -198,6 +206,7 @@ class UIRuntime:
         register_secret(config.session_secret)
         self._secret = config.session_secret or secrets.token_urlsafe(32)
         self.setup_code: str | None = None
+        self.fresh_tokens: dict[str, tuple[str, float]] = {}  # session -> (new bridge token, expiry), memory only
         self._check_config()
 
     # -- configuration
@@ -239,8 +248,9 @@ class UIRuntime:
             log.warning("!!  Anyone who can reach /ui can change settings and secrets.")
             log.warning("!!  Use only on localhost / a trusted network.")
             log.warning("!" * 72)
-        elif cfg.auth == "komuta" and not cfg.allowed_hosts:
-            log.info("UI_ALLOWED_HOSTS not set: the identity token audience is checked against the request host")
+        if cfg.auth in ("komuta", "auto") and self.host_warning:
+            log.warning("UI_ALLOWED_HOSTS / UI_PUBLIC_URL not set: the Komuta identity audience is checked against the "
+                        "request Host header. Set UI_ALLOWED_HOSTS=<public host> to tighten identity checks.")
         if not self.store.protection:
             if cfg.force_protection:
                 log.warning("admin UI protection was switched off in the panel, but UI_FORCE_PROTECTION=1 keeps it ON")
@@ -315,11 +325,56 @@ class UIRuntime:
         self.revoked = {k: v for k, v in self.revoked.items() if v > now}
         self.revoked[sid] = now + self.config.session_ttl
 
+    # -- quick-connect helpers
+    FRESH_TOKEN_TTL = 600.0
+
+    def remember_fresh_token(self, user: "UIUser", token: str) -> None:
+        now = time.time()
+        self.fresh_tokens = {k: v for k, v in self.fresh_tokens.items() if v[1] > now}
+        self.fresh_tokens[user.session or user.label] = (token, now + self.FRESH_TOKEN_TTL)
+
+    def take_fresh_token(self, user: "UIUser") -> str | None:
+        """One-shot: returns the token created in this session (if still fresh) and forgets it."""
+        item = self.fresh_tokens.pop(user.session or user.label, None)
+        return item[0] if item and item[1] > time.time() else None
+
+    def has_fresh_token(self, user: "UIUser") -> bool:
+        item = self.fresh_tokens.get(user.session or user.label)
+        return bool(item and item[1] > time.time())
+
+    @property
+    def host_warning(self) -> bool:
+        """True when the identity audience falls back to the request's Host (no UI_ALLOWED_HOSTS/UI_PUBLIC_URL)."""
+        return not self.config.allowed_hosts and not safe_base_url(self.config.public_url)
+
+    def public_base_url(self, request: Request) -> tuple[str | None, bool]:
+        """``(url, verified)``: ``UI_PUBLIC_URL`` or ``UI_ALLOWED_HOSTS`` (verified) else the ``Host`` header (not verified)."""
+        configured = safe_base_url(self.config.public_url)
+        if configured:
+            return configured, True
+        for host in self.config.allowed_hosts:
+            if safe_host(host):
+                return f"https://{safe_host(host)}", True
+        host = safe_host(request.headers.get("host"))
+        if not host:
+            return None, False
+        proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+        scheme = "https" if request.url.scheme == "https" or proto == "https" else "http"
+        return f"{scheme}://{host}", False
+
     # -- helpers
     def audiences(self, request: Request) -> set[str]:
+        """Accepted JWT ``aud`` values: ``UI_ALLOWED_HOSTS`` → host of ``UI_PUBLIC_URL`` → the ``Host`` header.
+        ``X-Forwarded-Host`` is client-controlled and only used with ``UI_TRUST_FORWARDED_HOST=1``."""
         if self.config.allowed_hosts:
             return {h.strip().lower() for h in self.config.allowed_hosts if h.strip()}
-        host = _host_only(request.headers.get("x-forwarded-host")) or _host_only(request.headers.get("host"))
+        public = safe_base_url(self.config.public_url)
+        if public:
+            return {_host_only(urlsplit(public).netloc) or ""}
+        host = None
+        if self.config.trust_forwarded_host:
+            host = _host_only(request.headers.get("x-forwarded-host"))
+        host = host or _host_only(request.headers.get("host"))
         return {host} if host else set()
 
     def secure_cookie(self, request: Request) -> bool:
@@ -521,18 +576,34 @@ KOMUTA_SETUP_STEPS = [
 ]
 
 
+def details_html(steps: list[str] | None = None, code: str | None = None,
+                 summary: str = "Ayrıntı / Details") -> str:
+    """Escaped ``<details>`` block (steps + error code) for no-access pages; empty when nothing to show."""
+    inner = ""
+    if steps:
+        inner += '<ol class="steps">' + "".join(f"<li>{html.escape(step)}</li>" for step in steps) + "</ol>"
+    if code:
+        inner += f'<p class="hint">Kod / code: <code>{html.escape(code)}</code></p>'
+    if not inner:
+        return ""
+    return f'<details class="details"><summary>{html.escape(summary)}</summary>{inner}</details>'
+
+
 def _message_page(title: str, heading: str, message: str, status: int, steps: list[str] | None = None,
-                  hint: str | None = None) -> Response:
+                  hint: str | None = None, code: str | None = None) -> Response:
     template = (ASSETS_DIR / "message.html").read_text(encoding="utf-8")
     details = ""
-    if steps:
-        items = "".join(f"<li>{html.escape(step)}</li>" for step in steps)
-        details += f'<ol class="steps">{items}</ol>'
     if hint:
         details += f'<p class="hint t-center">{html.escape(hint)}</p>'
+    details += details_html(steps, code)
     body = (template.replace("{{title}}", html.escape(title)).replace("{{heading}}", html.escape(heading))
             .replace("{{message}}", html.escape(message)).replace("{{details}}", details))
     return Response(body, status_code=status, media_type="text/html; charset=utf-8")
+
+
+def assets_dir() -> Path:
+    """Folder of the shared design system (served at ``/ui/_kit/``)."""
+    return ASSETS_DIR
 
 
 def safe_next(value: str | None) -> str:
@@ -564,6 +635,9 @@ def mount_ui(
     default_auth: str = "komuta",
     bridge_panel: bool = True,
     allow_protection_off: bool = True,
+    login_card_width: int | None = None,
+    setup_card_width: int | None = None,
+    login_hint: str | None = None,
 ) -> UIRuntime:
     """Mount the admin UI on ``app`` (call once, after ``create_app``).
 
@@ -592,6 +666,9 @@ def mount_ui(
             token would be too powerful (e.g. trading stacks with the ``confirmed:true`` shortcut).
         allow_protection_off: ``False`` removes the "turn protection off" flow entirely (same effect as
             ``UI_FORCE_PROTECTION=1``).
+        login_card_width / setup_card_width: width in px (280-960) of the sign-in / first-time setup card
+            (default 440). Served as CSS variables from ``/ui/_kit/auth-vars.css`` (CSP-safe).
+        login_hint: replaces the hint under the sign-in form (default depends on where the password comes from).
     Returns the :class:`UIRuntime` (also ``app.state.ui``). Raises ``RuntimeError`` if the app
     already has a UI (mount once; see "birleşik servis" in docs/UI.md).
     """
@@ -602,6 +679,9 @@ def mount_ui(
     config = config or UIConfig.from_env()
     if not allow_protection_off:
         config.force_protection = True
+    for label, width in (("login_card_width", login_card_width), ("setup_card_width", setup_card_width)):
+        if width is not None and (not isinstance(width, int) or not 280 <= width <= 960):
+            raise ValueError(f"{label} must be an int between 280 and 960")
     root = Path(static_dir).resolve() if static_dir else ASSETS_DIR / "example"
     runtime = UIRuntime(stack, config, title or stack.name, root, index, default_auth=default_auth)
     app.state.ui = runtime
@@ -615,12 +695,15 @@ def mount_ui(
                 return result
             return Response(str(result), status_code=exc.status, media_type="text/html; charset=utf-8")
         if isinstance(no_access_page, str):
+            steps = KOMUTA_SETUP_STEPS if config.auth == "komuta" and exc.code == "ui_unauthorized" else None
             body = (no_access_page.replace("{{title}}", html.escape(runtime.title))
                     .replace("{{message}}", html.escape(exc.message)).replace("{{code}}", html.escape(exc.code))
-                    .replace("{{hint}}", html.escape(setup_hint or "")))
+                    .replace("{{hint}}", html.escape(setup_hint or ""))
+                    .replace("{{details}}", details_html(steps, exc.code)))
             return Response(body, status_code=exc.status, media_type="text/html; charset=utf-8")
         steps = KOMUTA_SETUP_STEPS if config.auth == "komuta" and exc.code == "ui_unauthorized" else None
-        return _message_page(runtime.title, "Erişim yok / No access", exc.message, exc.status, steps, setup_hint)
+        return _message_page(runtime.title, "Erişim yok / No access", exc.message, exc.status, steps, setup_hint,
+                             exc.code)
 
     async def _ui_error(request: Request, exc: UIAuthError):
         wants_html = request.method == "GET" and not request.url.path.startswith("/ui/api/")
@@ -663,6 +746,7 @@ def mount_ui(
     async def me(user: UIUser = Depends(current_user)):
         return {"ok": True, "user": user.public(), "title": runtime.title, "auth": config.auth,
                 "protection": runtime.protection_enabled, "password": runtime.password_source,
+                "warnings": ["allowed_hosts_unset"] if config.auth in ("komuta", "auto") and runtime.host_warning else [],
                 "stack": {"name": stack.name, "version": stack.version}}
 
     @api.get("/status")
@@ -805,9 +889,25 @@ def mount_ui(
             else:
                 raise UIAuthError(400, "bad_request", "action: set | set_all | rotate_token | revoke_token | "
                                                       "rotate_hook_secret | revoke_hook_secret")
+            if result.get("token"):
+                runtime.remember_fresh_token(user, result["token"])  # for one "copy prompt with token"
             log.info("bridge gate %s by %s", action, user.label)
             result.update(gate.status())
             return JSONResponse(result)
+
+        @api.get("/bridge/quickstart")
+        async def bridge_quickstart(request: Request, client: str = "claude-code", with_token: int = 0,
+                                    user: UIUser = Depends(current_user)):
+            if client not in QUICK_CLIENTS:
+                raise UIAuthError(400, "bad_request", f"client: {', '.join(QUICK_CLIENTS)}")
+            base_url, verified = runtime.public_base_url(request)
+            token = runtime.take_fresh_token(user) if with_token else None
+            prompt = build_prompt(stack, base_url, gate.status(), client, token, server_name=stack.name,
+                                  url_verified=verified,
+                                  komuta_sign_in=True if config.auth in ("komuta", "auto") else None)
+            return {"ok": True, "client": client, "prompt": prompt, "token_included": bool(token),
+                    "base_url": base_url, "url_verified": verified,
+                    "fresh_token_available": runtime.has_fresh_token(user)}
 
     routers = [api_router] if isinstance(api_router, APIRouter) else list(api_router or [])
     for router in routers:
@@ -821,7 +921,15 @@ def mount_ui(
             return RedirectResponse("/ui/", status_code=303)
         if runtime.setup_required:
             return RedirectResponse("/ui/setup" + (f"?{request.url.query}" if request.url.query else ""), status_code=303)
-        response = _file_response(ASSETS_DIR / "login.html")
+        if login_hint:
+            hint = login_hint
+        elif runtime.password_source == "env":
+            hint = "Parola sunucudaki UI_PASSWORD ortam değişkenidir. / The password is the UI_PASSWORD env var."
+        else:
+            hint = ("Parola ilk kurulumda belirlendi. Unuttuysanız DATA_DIR/ui-auth.json dosyasını silip servisi "
+                    "yeniden başlatın. / Set during first-time setup; to reset delete DATA_DIR/ui-auth.json and restart.")
+        page = (ASSETS_DIR / "login.html").read_text(encoding="utf-8").replace("{{hint}}", html.escape(hint))
+        response = Response(page, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-store"})
         _set_csrf_cookie(request, response)
         return response
 
@@ -906,8 +1014,9 @@ def mount_ui(
             return fail(409, "setup_done", "setup is already complete; sign in at /ui/login")
         if not runtime.origin_ok(request):
             return fail(403, "csrf_failed", "cross-origin request refused")
-        if runtime.setup_failures >= config.setup_lock_after:
-            return fail(423, "setup_locked", "too many wrong setup codes; restart the service for a new code")
+        if (wait := runtime.setup_locked_until - time.time()) > 0:
+            return fail(423, "setup_locked", "too many wrong setup codes; try again later or restart for a new code",
+                        {"Retry-After": str(int(wait) + 1)})
         key = client_key(request)
         if wait := runtime.setup_limiter.retry_after(key):
             return fail(429, "rate_limited", "too many attempts; try again later", {"Retry-After": str(wait)})
@@ -927,7 +1036,10 @@ def mount_ui(
             runtime.setup_failures += 1
             log.warning("admin UI setup: wrong setup code (%d/%d)", runtime.setup_failures, config.setup_lock_after)
             if runtime.setup_failures >= config.setup_lock_after:
-                log.error("admin UI setup LOCKED after too many wrong codes; restart the service for a new code")
+                runtime.setup_locked_until = time.time() + config.setup_lock_seconds
+                runtime.setup_failures = 0
+                log.error("admin UI setup locked for %ds after too many wrong codes (restart = new code)",
+                          int(config.setup_lock_seconds))
             return fail(401, "invalid_setup_code", "wrong setup code")
         password = data.get("password")
         if data.get("password2") is not None and data.get("password2") != password:
@@ -948,6 +1060,13 @@ def mount_ui(
     async def ui_root():
         return RedirectResponse("/ui/", status_code=307)
 
+    @app.get("/ui/_kit/auth-vars.css", include_in_schema=False)
+    async def auth_vars():
+        css = ":root{" + "".join(f"--kui-{name}:{value}px;" for name, value in
+                                 (("login-card-width", login_card_width), ("setup-card-width", setup_card_width))
+                                 if value) + "}"
+        return Response(css, media_type="text/css; charset=utf-8", headers={"Cache-Control": "no-cache"})
+
     @app.get("/ui/_kit/{path:path}", include_in_schema=False)
     async def kit_asset(path: str):
         # the shared design system is public (it is open source); pages and APIs are not
@@ -958,16 +1077,17 @@ def mount_ui(
         return _file_response(file)
 
     @app.api_route("/ui/api/{path:path}", methods=["POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
-    async def ui_api_unknown(path: str):
+    async def ui_api_unknown(path: str, request: Request):
+        await current_user(request)  # identity first: do not reveal which API routes exist
         # unknown (or switched-off, e.g. bridge_panel=False) API routes: 404, not 405
         return JSONResponse({"ok": False, "error": {"code": "not_found", "message": "not found"}}, status_code=404)
 
     @app.get("/ui/{path:path}", include_in_schema=False)
     async def ui_page(path: str, request: Request):
+        await current_user(request)  # identity first, also for unknown /ui/api/* routes
         if path.startswith("api/"):
             return JSONResponse({"ok": False, "error": {"code": "not_found", "message": "not found"}},
                                 status_code=404)
-        await current_user(request)
         file = _safe_file(root, path or index)
         if file is None:
             return _message_page(runtime.title, "Bulunamadı / Not found",

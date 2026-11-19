@@ -179,7 +179,18 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except BridgeError as exc:
         line("FAIL", f"BRIDGES: {exc.message}")
         problems += 1
-    line("ok", f"HTTP: {env_str('HTTP_HOST', '0.0.0.0')}:{env_str('HTTP_PORT', '8080')}")
+    http_host = env_str("HTTP_HOST", "0.0.0.0")
+    if http_host == "0.0.0.0":  # nosec B104 - reporting only
+        line("warn", f"HTTP: 0.0.0.0:{env_str('HTTP_PORT', '8080')} (all interfaces; fine in a container/Komuta, "
+                     "otherwise set HTTP_HOST=127.0.0.1)")
+    else:
+        line("ok", f"HTTP: {http_host}:{env_str('HTTP_PORT', '8080')}")
+    try:
+        line("ok", f"BRIDGE_ALLOW_ONESTEP_CONFIRM: {env_bool('BRIDGE_ALLOW_ONESTEP_CONFIRM', False)} "
+                   "(trade/admin confirm tools need two steps unless true)")
+    except ValueError as exc:
+        line("FAIL", str(exc))
+        problems += 1
 
     plugins_dir = Path(args.plugins_dir or env_str("PLUGINS_DIR", "plugins") or "plugins")
     try:

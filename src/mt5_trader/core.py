@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import math
 import time
 from typing import Any
 
@@ -29,6 +30,36 @@ TRADE_COMMANDS = ("OPEN", "CLOSE", "CLOSE_PARTIAL", "CLOSE_ALL", "MODIFY", "CANC
 CONTROL_COMMANDS = ("GET_BARS", "LIST_CHARTS", "DETACH_EA")
 RESULT_EVENTS = ("ea_attached", "ea_detached", "bars", "charts")
 WATCH_TTL_S = 600
+
+# Sanity bounds for numbers the EA reports. The EA is trusted (loopback + EA_TOKEN), but a bug or a forged sync
+# must not poison today's P/L, the daily loss limit or the event journal with 1e308 / NaN / inf.
+MONEY_MAX = 1e12          # balance, equity, margin, profit, swap, commission (absolute)
+PRICE_MAX = 1e9           # bid, ask, prices, sl, tp (0 allowed = "none")
+VOLUME_MAX = 1e6          # lots
+NUM_FIELDS = {
+    **{k: ("money", -MONEY_MAX, MONEY_MAX) for k in ("balance", "equity", "margin", "margin_free", "profit", "swap",
+                                                    "commission", "credit", "pnl")},
+    **{k: ("price", 0.0, PRICE_MAX) for k in ("bid", "ask", "price", "price_open", "price_current", "sl", "tp")},
+    **{k: ("volume", 0.0, VOLUME_MAX) for k in ("volume",)},
+}
+
+
+def check_number(key: str, value: Any) -> tuple[bool, Any]:
+    """``(ok, value)`` for one reported field: unknown keys and non-numbers pass through unchanged; a known numeric
+    field must be a finite number inside its bounds."""
+    rule = NUM_FIELDS.get(key)
+    if rule is None or value is None or isinstance(value, str) and not value.strip():
+        return True, value
+    if isinstance(value, bool):
+        return False, None
+    try:
+        num = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return False, None
+    _, lo, hi = rule
+    if not math.isfinite(num) or num < lo or num > hi:
+        return False, None
+    return True, value
 SNAPSHOT_SAVE_S = 30
 
 
@@ -51,6 +82,7 @@ class Trader:
         self.closed_hooks: list = []        # called for every new closed deal: hook(event)
         self.event_hooks: list = []         # called for bot chart events (ea_verified / ea_attach_failed): hook(event)
         self.extra_magics = lambda: []      # extra magic numbers the EA must report and may manage
+        self.alert_hooks: list = []         # operator alerts (e.g. EA dropped events): hook(text)
         self._snapshot_saved = 0.0
         saved = self.store.get_setting("snapshot")
         if isinstance(saved, dict):
@@ -346,24 +378,44 @@ class Trader:
             raise ValueError("unsupported protocol version")
         self.last_sync = now
         self.sync_count += 1
+        try:
+            dropped = int(body.get("events_dropped") or 0)
+        except (TypeError, ValueError):
+            dropped = 0
+        if dropped > 0:
+            dropped = min(dropped, 10**9)
+            log.warning("EA event queue overflowed: %d event(s) were dropped before delivery", dropped)
+            self.store.log_event("ea.events_dropped", {"count": dropped,
+                                                       "message": "EA olay kuyruğu doldu; olaylar kayboldu / events lost"})
+            for hook in list(self.alert_hooks):
+                try:
+                    hook(f"⚠️ EA olay kuyruğu doldu: {dropped} olay kayboldu. Pozisyonları ve kapanışları kontrol et.")
+                except Exception:
+                    log.exception("alert hook failed")
         self.ea_version = str(body.get("ea_version") or "")
         if isinstance(body.get("account"), dict):
-            self.account = body["account"]
+            acc = self._sanitize(body["account"], "account")
+            for key in ("balance", "equity"):  # an invalid balance keeps the last good one (daily loss base)
+                if not check_number(key, body["account"].get(key))[0] and self.account.get(key) is not None:
+                    acc[key] = self.account[key]
+            self.account = acc
         if isinstance(body.get("positions"), list):
-            self.positions = [p for p in body["positions"] if isinstance(p, dict)]
+            self.positions = [self._sanitize(p, "position") for p in body["positions"] if isinstance(p, dict)]
         if isinstance(body.get("orders"), list):
-            self.orders = [o for o in body["orders"] if isinstance(o, dict)]
+            self.orders = [self._sanitize(o, "order") for o in body["orders"] if isinstance(o, dict)]
         if isinstance(body.get("charts"), list):
             self.charts = [c for c in body["charts"] if isinstance(c, dict)]
         for q in body.get("quotes") or []:
             if isinstance(q, dict) and q.get("symbol"):
-                q = dict(q)
+                q = self._sanitize(q, "quote")
+                if q.get("bid") is None or q.get("ask") is None:
+                    continue  # never trade on a quote with an invalid price
                 q["_received"] = now
                 self.quotes[str(q["symbol"])] = q
         for ev in body.get("events") or []:
             if isinstance(ev, dict):
                 try:
-                    self._handle_event(ev)
+                    self._handle_event(self._sanitize(ev, "event"))
                 except Exception:
                     log.exception("EA event could not be processed: %s", str(ev)[:200])
         if now - self._snapshot_saved > SNAPSHOT_SAVE_S:
@@ -376,6 +428,25 @@ class Trader:
             except Exception:
                 log.exception("sync hook failed")
         return self._build_response(now)
+
+    def _sanitize(self, item: dict, where: str) -> dict:
+        """Copy of ``item`` with every out-of-range / non-finite known number replaced: money -> 0 (so P/L and the
+        daily loss limit are not poisoned), prices/volumes -> None. Each rejection is journaled as
+        ``ea.invalid_value`` (field name and kind only; the raw value is not stored)."""
+        out = dict(item)
+        bad = []
+        for key, value in item.items():
+            ok, _ = check_number(key, value)
+            if not ok:
+                kind = NUM_FIELDS[key][0]
+                out[key] = 0.0 if kind == "money" else None
+                bad.append(key)
+        if bad:
+            log.warning("EA reported invalid numbers in %s: %s (replaced)", where, ", ".join(bad))
+            self.store.log_event("ea.invalid_value", {"where": where, "fields": bad, "type": str(item.get("type") or "")[:40],
+                                                      "ticket": item.get("ticket") if isinstance(item.get("ticket"), int) else None,
+                                                      "message": "geçersiz değer / invalid value (sınır dışı, NaN veya sonsuz)"})
+        return out
 
     def _handle_event(self, ev: dict) -> None:
         etype = ev.get("type")
@@ -406,13 +477,21 @@ class Trader:
             if self.store.seen(f"closed:{ev.get('deal') or ev.get('ticket')}:{ev.get('volume')}"):
                 return
             self._emit("order.closed", {k: ev.get(k) for k in ("ticket", "deal", "symbol", "volume", "price",
-                                                               "profit", "swap", "commission", "reason", "magic")
+                                                               "profit", "swap", "commission", "reason", "magic",
+                                                               "position_magic")
                                         if k in ev})
             for hook in list(self.closed_hooks):
                 try:
                     hook(ev)
                 except Exception:
                     log.exception("closed hook failed")
+        elif etype == "bots_stopped":
+            self.store.log_event("ea.bots_stopped", ev)
+            for hook in list(self.event_hooks):
+                try:
+                    hook(ev)
+                except Exception:
+                    log.exception("event hook failed")
         elif etype in ("ea_verified", "ea_attach_failed"):
             if self.store.seen(f"{etype}:{ev.get('bot')}:{ev.get('chart_id')}"):
                 return
@@ -434,7 +513,7 @@ class Trader:
             self._emit("pending.filled", {k: ev.get(k) for k in ("order", "ticket", "deal", "symbol", "side",
                                                                  "volume", "price") if k in ev})
         elif etype == "error":
-            digest = hashlib.sha1(str(ev.get("message")).encode()).hexdigest()[:16]
+            digest = hashlib.sha1(str(ev.get("message")).encode(), usedforsecurity=False).hexdigest()[:16]
             key = f"error:{ev.get('cmd_id')}:{digest}:{ev.get('time', '')}"
             if self.store.seen(key):
                 return

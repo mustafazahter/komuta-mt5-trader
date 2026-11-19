@@ -121,12 +121,17 @@ Hatalar: `⚠️ bilinmeyen bot: …`, `⚠️ DRY modda EA botu başlatılamaz`
 **Otomasyon (n8n, TradingView, betik):** işlem araçlarına üst düzey `idempotency_key` ver; aynı anahtar + aynı argümanlar
 10 dk içinde yeniden gelirse emir **tekrar açılmaz** (`idempotent_replay: true` ile önceki sonuç döner):
 
+Para araçlarında **iki adım zorunludur** (kit varsayılanı): önce çağır, yanıttaki `confirm_id` ile aynı argümanları ikinci
+kez gönder; iki çağrıda da aynı anahtar:
+
 ```json
-{"args": {"symbol": "XAUUSD", "volume": 0.01, "sl": 1990}, "confirmed": true, "idempotency_key": "tv-alarm-20261119-0915"}
+{"args": {"symbol": "XAUUSD", "volume": 0.01, "sl": 1990}, "idempotency_key": "tv-alarm-20261119-0915"}
+{"args": {"symbol": "XAUUSD", "volume": 0.01, "sl": 1990}, "confirm_id": "cf_…", "idempotency_key": "tv-alarm-20261119-0915"}
 ```
 
-(`confirmed: true` yalnız `BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=false` iken; aksi halde önizleme + `confirm_id` ile iki adım,
-ikisinde de aynı anahtar.) Yanıtlar ve zaman aşımı (`outcome_unknown`) için: [KOPRULER.md](KOPRULER.md#otomasyonda-çift-emir-önleme-idempotency_key).
+`"confirmed": true` tek adım kısayolu `trade`/`admin` araçlarında **kapalıdır**; yalnız bilinçli bir otomasyon için
+`BRIDGE_ALLOW_ONESTEP_CONFIRM=1` ile açılır (risk: token'ı ele geçiren ya da hatalı bir alarm önizlemesiz emir açar).
+`BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true` bu ayarı da ezer ve kısayolu her durumda kapatır (dışa açık manifestlerde açık). Yanıtlar ve zaman aşımı (`outcome_unknown`) için: [KOPRULER.md](KOPRULER.md#otomasyonda-çift-emir-önleme-idempotency_key).
 Telegram komutlarında gerekmez: düzenlenen mesaj komut çalıştırmaz, onay düğmesine yalnız komutu yazan kişi basabilir.
 
 Olaylar: `order.opened`, `order.closed`, `order.error`, `pending.filled`, `bot.killed`, `strategy.error` (`GET /bridge/events`, `WEBHOOKS_OUT`).

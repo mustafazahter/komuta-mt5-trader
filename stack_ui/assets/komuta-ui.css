@@ -137,7 +137,7 @@ img, svg { display: block; max-width: 100%; }
 /* ------------------------------------------------------------------ app shell */
 .app { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); min-height: 100dvh; }
 .sidebar {
-  position: sticky; top: 0; height: 100dvh;
+  position: sticky; top: var(--kui-banner-offset, 0px); height: calc(100dvh - var(--kui-banner-offset, 0px));
   display: flex; flex-direction: column; gap: var(--s-5);
   padding: var(--s-5) var(--s-4);
   background: var(--bg-tint);
@@ -172,7 +172,7 @@ img, svg { display: block; max-width: 100%; }
 
 .main { min-width: 0; display: flex; flex-direction: column; }
 .topbar {
-  position: sticky; top: 0; z-index: 20;
+  position: sticky; top: var(--kui-banner-offset, 0px); z-index: 20;
   height: var(--topbar);
   display: flex; align-items: center; gap: var(--s-4);
   padding: 0 var(--s-6);
@@ -387,8 +387,8 @@ a.card:hover { text-decoration: none; transform: translateY(-2px); box-shadow: 0
 .modal-foot { display: flex; justify-content: flex-end; gap: var(--s-3); padding: var(--s-4) var(--s-6) var(--s-6); flex-wrap: wrap; }
 
 /* ------------------------------------------------------------------ protection-off banner */
+.kui-banners { position: sticky; top: 0; z-index: 70; }
 .protection-banner {
-  position: sticky; top: 0; z-index: 70;
   display: flex; align-items: center; justify-content: center; gap: var(--s-3); flex-wrap: wrap;
   padding: var(--s-2) var(--s-4);
   background: var(--danger); color: #fff;
@@ -398,12 +398,26 @@ a.card:hover { text-decoration: none; transform: translateY(-2px); box-shadow: 0
 :root[data-theme="dark"] .protection-banner { color: #1a0b0d; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .protection-banner { color: #1a0b0d; } }
 
+.config-banner { display: flex; align-items: center; justify-content: center; gap: var(--s-2); flex-wrap: wrap; padding: var(--s-2) var(--s-4); background: var(--accent-soft); color: var(--accent-soft-ink); font-size: var(--t-sm); font-weight: 520; text-align: center; border-bottom: 1px solid var(--line); }
+
 /* ------------------------------------------------------------------ one-time secret box */
 .secret-once { font-family: var(--mono); font-size: 0.875rem; word-break: break-all; padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-strong); user-select: all; }
 
+/* ------------------------------------------------------------------ quick connect */
+.qc-preview { margin: 0; max-height: 320px; overflow: auto; padding: var(--s-4); border-radius: var(--r-md); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); font-family: var(--mono); font-size: 0.8125rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); }
+.qc-tabs { max-width: 100%; overflow-x: auto; }
+.qc-actions { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: flex-start; }
+.qc-token { display: flex; flex-direction: column; gap: var(--s-1); max-width: 340px; }
+.qc-warn { font-size: var(--t-xs); color: var(--danger); font-weight: 540; }
+
 /* ------------------------------------------------------------------ auth page */
 .auth { min-height: 100dvh; display: grid; place-items: center; padding: var(--s-5) var(--s-4); background: radial-gradient(1200px 600px at 50% -10%, var(--accent-soft), transparent 70%), var(--bg); }
-.auth-card { width: min(400px, 100%); max-width: 100%; min-width: 0; padding: var(--s-7) var(--s-6) var(--s-6); border-radius: var(--r-xl); gap: var(--s-5); overflow-wrap: anywhere; }
+.auth-card { width: min(var(--kui-auth-card-width, 440px), 100%); max-width: 100%; min-width: 0; padding: var(--s-7) var(--s-6) var(--s-6); border-radius: var(--r-xl); gap: var(--s-5); overflow-wrap: anywhere; }
+.auth-card-login { width: min(var(--kui-login-card-width, var(--kui-auth-card-width, 440px)), 100%); }
+.auth-card-setup { width: min(var(--kui-setup-card-width, var(--kui-auth-card-width, 480px)), 100%); }
+.details { text-align: left; border-radius: var(--r-md); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); padding: var(--s-3) var(--s-4); }
+.details summary { cursor: pointer; font-size: var(--t-sm); font-weight: 560; color: var(--ink-2); min-height: 28px; }
+.details[open] summary { margin-bottom: var(--s-3); }
 .steps { margin: 0; padding-left: 1.25em; display: flex; flex-direction: column; gap: var(--s-2); color: var(--ink-2); font-size: var(--t-sm); text-align: left; }
 @media (max-width: 360px) {
   .auth { padding: var(--s-4) var(--s-3); }

@@ -53,6 +53,9 @@ class BridgeConfig:
     webhook_max_attempts: int = 5
     webhook_backoff: float = 1.0
     webhook_drain_timeout: float = 5.0
+    mcp_max_batch: int = 100
+    mcp_max_response_bytes: int = 1_048_576
+    allow_onestep_confirm: bool | None = None
     token_generated: bool = False
 
     @classmethod
@@ -74,6 +77,10 @@ class BridgeConfig:
             webhook_max_attempts=env_int("WEBHOOKS_MAX_ATTEMPTS", 5),
             webhook_backoff=env_float("WEBHOOKS_BACKOFF", 1.0),
             webhook_drain_timeout=env_float("WEBHOOKS_DRAIN_TIMEOUT", 5.0),
+            mcp_max_batch=env_int("MCP_MAX_BATCH", 100),
+            mcp_max_response_bytes=env_int("MCP_MAX_RESPONSE_BYTES", 1_048_576),
+            allow_onestep_confirm=None if env_str("BRIDGE_ALLOW_ONESTEP_CONFIRM") is None
+            else env_bool("BRIDGE_ALLOW_ONESTEP_CONFIRM"),
         )
 
 
@@ -245,6 +252,8 @@ def create_app(
     register_secret(config.hook_secret)
     if config.require_confirm_roundtrip is not None:
         stack.require_confirm_roundtrip = config.require_confirm_roundtrip
+    if config.allow_onestep_confirm is not None:
+        stack.allow_onestep_confirm = config.allow_onestep_confirm
     if config.webhooks_out:
         stack.webhooks.targets = list(config.webhooks_out)
     stack.webhooks.queue_size = config.webhook_queue_size
@@ -274,7 +283,7 @@ def create_app(
     limiter = FailLimiter(config.auth_fail_limit, config.auth_fail_window)
     hook_limiter = FailLimiter(config.auth_fail_limit, config.auth_fail_window)
     app_limiters = (limiter, hook_limiter)
-    mcp = McpServer(stack)
+    mcp = McpServer(stack, max_batch=config.mcp_max_batch, max_response_bytes=config.mcp_max_response_bytes)
 
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -481,5 +490,8 @@ def run(stack: Stack | None = None, *, host: str | None = None, port: int | None
     if not logging.getLogger().handlers:
         logging.basicConfig(level=level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     app = create_app(stack)
-    uvicorn.run(app, host=host or env_str("HTTP_HOST", "0.0.0.0") or "0.0.0.0",
+    bind = host or env_str("HTTP_HOST", "0.0.0.0") or "0.0.0.0"
+    if bind == "0.0.0.0":  # nosec B104 - containers (Komuta) need all interfaces
+        log.info("listening on 0.0.0.0 (all interfaces); outside a container set HTTP_HOST=127.0.0.1")
+    uvicorn.run(app, host=bind,
                 port=port or env_int("HTTP_PORT", 8080), log_level=level.lower(), **uvicorn_kwargs)

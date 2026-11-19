@@ -33,7 +33,7 @@ def load_plugins(stack: Stack | None = None, plugins_dir: str | Path | None = No
     if not directory.is_dir():
         log.info("plugins directory %s not found; no plugins loaded", directory)
         return []
-    dir_tag = hashlib.sha1(str(directory.resolve()).encode()).hexdigest()[:8]
+    dir_tag = hashlib.sha1(str(directory.resolve()).encode(), usedforsecurity=False).hexdigest()[:8]
     loaded: list[str] = []
     for path in sorted(directory.glob("*.py")):
         if path.name.startswith("_"):

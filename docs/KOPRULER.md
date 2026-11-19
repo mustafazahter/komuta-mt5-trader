@@ -59,7 +59,7 @@ Panelden kapı yönetimi (`/ui/api/bridge`) mt5-trader'da `mount_ui(bridge_panel
 | Komuta girişi (`access.signIn`) | açık | **yok** |
 | Köprü koruması | dışarıdan erişilemez | `BRIDGE_TOKEN` (Bearer, sabit zamanlı, hız sınırlı) |
 | Uzak ekran | Komuta girişi + VNC şifresi | **yok** (port yayınlanmaz) |
-| HTTP tek adım onay | açık (yalnız konteyner içi) | **kapalı** (`BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true`) |
+| HTTP tek adım onay (`confirmed:true`) | para araçlarında kapalı (kit varsayılanı; `BRIDGE_ALLOW_ONESTEP_CONFIRM=1` açar) | **kapalı**, her durumda (`BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true`) |
 | Dışarıdan erişilen yüzeyler | yok | `/health` (açık), `/bridge/*`, `/mcp`, `/hook/*` (token/HMAC), `/ui` (Komuta kimliği yoksa kapalı) — kullanılmayanı kapıyla kapatın |
 
 Neden `signIn` kalkıyor: Komuta oturum zorunluluğu tarayıcı oturumu ister, makineleri (ai-bot, n8n, MCP istemcisi) de
@@ -109,7 +109,10 @@ Tek servis (köprüsüz, `BRIDGE_MT5_URL=local`): [BIRLESIK.md](BIRLESIK.md).
 - **Araç çağırmak**: köprü açık olmalı. HTTP Request düğümü: `POST https://<servis>/bridge/call/mt5.buy`, başlık
   `Authorization: Bearer <BRIDGE_TOKEN>`, gövde `{"args": {...}, "idempotency_key": "<olay kimliği>"}` →
   `needs_confirmation` + `confirm_id`; onaydan sonra `{"args": {...aynısı}, "confirm_id": "cf_…", "idempotency_key": "<aynı>"}`.
-  n8n yeniden denese bile çift emir açılmaz (aşağıda).
+  n8n yeniden denese bile çift emir açılmaz (aşağıda). Akış: 1. düğüm çağırır, 2. düğüm yanıttaki `confirm_id` ile aynı
+  gövdeyi tekrar gönderir. `"confirmed": true` tek adım kısayolu para araçlarında **kapalıdır** (kit varsayılanı); yalnız
+  bilinçli bir otomasyon için `BRIDGE_ALLOW_ONESTEP_CONFIRM=1` açar — risk: token'ı bilen her çağıran ya da hatalı/yinelenen
+  bir alarm önizlemesiz emir açar. Dışa açık manifestlerde `BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true` kısayolu her durumda kapatır.
 - **Gelen webhook** (ör. TradingView): plugin'de `@hook("tv", body_secret_field="secret")` (beceri: `add-hook`); işlem
   açacaksa aracı yine `confirm` akışıyla çağır.
 

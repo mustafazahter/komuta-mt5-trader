@@ -8,6 +8,10 @@
 Uygulayanlar: çekirdek `src/mt5_trader/core.py` + `ea_app.py`, EA `mt5/KomutaBridgeEA.mq5`,
 simülatör `tests/ea_sim.py` (testler bu sözleşmeyi uçtan uca doğrular).
 
+> ⚠️ **EA bu makinede derlenmedi** (MetaEditor yok). EA tarafındaki kurallar simülatörde birebir yansıtılıp test edilir
+> (`tests/test_ea_review2.py` her kuralın MQL kaynağında da bulunduğunu denetler); ilk kurulumda derleme logunda
+> `Result: 0 errors` satırını kontrol et.
+
 ## Taşıma
 
 | | |
@@ -33,6 +37,7 @@ okur. Konteyner (`deploy/mt5/start-mt5.sh`) her açılışta `EA_TOKEN` değerin
   "protocol": 1,
   "ea_version": "1.00",
   "magic": 770088,
+  "events_dropped": 0,
   "account": {
     "login": 12345678, "server": "Exness-MT5Trial8", "currency": "USD",
     "balance": 10000.0, "equity": 10012.4, "margin": 40.1, "margin_free": 9972.3,
@@ -64,7 +69,8 @@ okur. Konteyner (`deploy/mt5/start-mt5.sh`) her açılışta `EA_TOKEN` değerin
     {"type": "pending_filled", "order": 100002, "ticket": 100002, "deal": 500010, "symbol": "XAUUSDm",
      "side": "buy", "volume": 0.01, "price": 1995.0},
     {"type": "closed", "ticket": 100001, "deal": 500011, "symbol": "XAUUSDm", "price": 2050.0,
-     "profit": 248.5, "swap": 0.0, "commission": 0.0, "reason": "tp", "volume": 0.05},
+     "profit": 248.5, "swap": 0.0, "commission": 0.0, "reason": "tp", "magic": 770088,
+     "position_magic": 770088, "volume": 0.05},
     {"type": "error", "cmd_id": 0, "message": "...", "time": 1795109500}
   ]
 }
@@ -80,6 +86,9 @@ okur. Konteyner (`deploy/mt5/start-mt5.sh`) her açılışta `EA_TOKEN` değerin
 | `events` | son başarılı senkrondan beri biriken olaylar (dosyada kalıcı). Yanıt 200 değilse aynı olaylar yeniden gönderilir |
 | `closed.reason` | `tp`, `sl`, `manual`, `command`, `stopout`, `unknown` (MT5 `DEAL_REASON`) |
 | `pending_filled` | bekleyen emir gerçekleşti (giriş anlaşması, emir tipi limit/stop) |
+| `closed.magic` / `closed.position_magic` | kapanış anlaşmasının magic'i / pozisyonun **açılış** magic'i (**isteğe bağlı**, EA 1.00+ revizyon). EA artık kapatırken pozisyonun kendi magic'ini kullanır; eski EA köprü magic'iyle kapatırdı. Çekirdek zararı sırayla `magic` → `position_magic` → daha önce görülen ticket→magic eşlemesiyle birime atfeder (bilinmeyen magic'li kapanış da bot pozisyonuysa günlük zarara girer) |
+| `events_dropped` | **isteğe bağlı**: kuyruk (1000) dolunca düşen olay sayısı. Çekirdek >0 ise uyarı yazar, `ea.events_dropped` kaydeder ve Telegram'a bildirir; EA bildirdiği kadarını sayaçtan düşer |
+| sayısal alanlar | çekirdek sınırlar: para mutlak ≤ 1e12, fiyat 0…1e9, hacim 0…1e6, NaN/sonsuz yok (`docs/GUVENLIK.md`) |
 
 ## Yanıt (çekirdek → EA)
 
@@ -112,13 +121,13 @@ okur. Konteyner (`deploy/mt5/start-mt5.sh`) her açılışta `EA_TOKEN` değerin
 
 | `type` | Alanlar | EA davranışı |
 |---|---|---|
-| `OPEN` | `symbol`, `direction` buy/sell, `order` market/limit/stop, `volume`, `price` (bekleyen), `sl`, `tp` (0 = yok), `max_deviation` (piyasa, fiyat cinsinden) | Hacim adıma **aşağı** yuvarlanır; min/max denetlenir. SL/TP doğru tarafta + stops level. `OrderCalcMargin` serbest marjinin %50'sini aşarsa reddeder. Piyasa emri requote'ta bir kez yeniden dener. Bekleyen: alış limit < ask < alış stop, satış stop < bid < satış limit; doldurma tipi önce RETURN, reddedilirse sembolün tipi. Yorum `kb:<cmd_id>` |
+| `OPEN` | `symbol`, `direction` buy/sell, `order` market/limit/stop, `volume`, `price` (bekleyen), `sl`, `tp` (0 = yok), `max_deviation` (piyasa, fiyat cinsinden; en çok **200 point**, fazlası ret; çekirdek `MAX_DEVIATION_POINTS` 1..200) | **Netting hesapta** sembolde başka magic'li (elle açılmış `0` dahil) pozisyon varsa ret (`netting_foreign_position: …`). Hacim adıma **aşağı** yuvarlanır; min/max denetlenir. SL/TP doğru tarafta + stops level. `OrderCalcMargin` serbest marjinin %50'sini aşarsa reddeder. Piyasa emri requote'ta bir kez yeniden dener. Bekleyen: alış limit < ask < alış stop, satış stop < bid < satış limit; doldurma tipi önce RETURN, reddedilirse sembolün tipi. Yorum `kb:<cmd_id>` |
 | `CLOSE` | `ticket` | yalnız bu EA'nın (magic) pozisyonu; zaten kapalıysa başarı |
-| `CLOSE_PARTIAL` | `ticket`, `volume` | hacim aşağı yuvarlanır; kalan min lotun altına düşecekse reddeder; hacim ≥ pozisyon ise tamamını kapatır |
+| `CLOSE_PARTIAL` | `ticket`, `volume` | hacim aşağı yuvarlanır; kalan min lotun altına düşecekse reddeder; hacim **pozisyondan büyükse ret**, eşitse tamamını kapatır. Kapanış pozisyonun kendi magic'iyle |
 | `CLOSE_ALL` | `symbol` ("" = hepsi) | magic'li pozisyonlar, 3 tur. Sembol verilip hiçbir pozisyon eşleşmezse `ok=false` ("no positions for symbol …"); sembolsüz ve pozisyon yoksa `ok=true` |
-| `MODIFY` | `ticket`, `sl`?, `tp`? | alan yoksa değişmez, `0` kaldırır. Pozisyon veya bekleyen emir |
+| `MODIFY` | `ticket`, `sl`?, `tp`? | alan yoksa değişmez, `0` kaldırır. Pozisyon veya bekleyen emir; **stop-limit emirler reddedilir** (OrderModify stoplimit fiyatını sıfırlar) |
 | `CANCEL_PENDING` | `ticket` | magic'li bekleyen emri siler |
-| `BREAKEVEN` | `ticket` (0 = hepsi), `buffer_points` | SL = giriş ± tampon; yalnız iyileştirir; fiyat girişi geçmemişse atlar |
+| `BREAKEVEN` | `ticket` (0 = hepsi), `buffer_points`, `magic`? | SL = giriş ± tampon; yalnız iyileştirir; fiyat girişi geçmemişse atlar. Hem tek ticket hem "hepsi" yalnız **açıkça verilen** `magic`'e (yoksa köprü magic'ine) dokunur; bot pozisyonu için `magic` gerekir |
 
 ### Kurallar
 
@@ -126,12 +135,16 @@ okur. Konteyner (`deploy/mt5/start-mt5.sh`) her açılışta `EA_TOKEN` değerin
    `mode == "live"` ve `live_ack == true` ise uygular. `dry`, `locked`, eksik/bilinmeyen mod → ack `ok=false`.
    Çekirdek `dry`'da hiç komut göndermez, `demo`'da hesap demo değilse komutları gönderilmeden `failed` yapar,
    `live`'da `live_ack` yalnız `LIVE_ACK=I-ACCEPT-THE-RISK` ise `true` olur (değilse mod `locked`).
-2. **Sıra ve ack.** Komutlar sırayla uygulanır; her biri için önce `ack` (ok/değil), sonra varsa `opened`/`placed` olayı.
+2. **Sıra ve ack.** Komutlar sırayla uygulanır; her biri için önce varsa sonuç olayı (`opened`/`placed`/`bars`/…) dosyaya
+   yazılır, sonra komut durumu ve `ack` (ok/değil). Arada çökme olursa sonuç kaybolmaz; komut "pending" kalır ve
+   tekrar gelirse "interrupted, check positions" ile ack edilir.
    Biri bozuk iskeletliyse (cmd_id/type yok) yanıttaki hiçbir komut uygulanmaz.
 3. **Tekrar engelleme (idempotency).** EA uyguladığı `cmd_id`'leri `MQL5\Files\komuta_<magic>_cmds.txt`'de tutar (son 200;
    uygulamadan önce "pending" yazılır). Aynı id tekrar gelirse uygulamaz, kayıtlı sonucu yeniden ack eder.
    Çekirdek ack almadığı komutu her senkronda yeniden gönderir.
-4. **Süre.** `expires_at` (Unix UTC) + 5 sn geçmişse EA reddeder (`command expired`). Çekirdek: hiç gönderilemeyen komut
+4. **Süre.** `expires_at` **zorunludur**: alanı olmayan ya da `<= 0` olan komut reddedilir (`command without expires_at
+   refused`); böylece son 200 kaydın dışına düşmüş eski bir `cmd_id` yeniden oynatılamaz. `expires_at` (Unix UTC) + 5 sn
+   geçmişse EA reddeder (`command expired`). Çekirdek: hiç gönderilemeyen komut
    `CMD_TTL_S` (30 sn) sonunda `expired`; gönderilip ack gelmeyen komut `expires_at + 300 sn` sonunda `unknown` olur ve
    `order.error` yayılır ("pozisyonları kontrol et").
 5. **`cmd_id`** zaman tabanlıdır (ms) ve hep büyür; veritabanı silinse bile EA'nın listesindeki eski bir id'ye denk gelmez.
@@ -140,8 +153,10 @@ okur. Konteyner (`deploy/mt5/start-mt5.sh`) her açılışta `EA_TOKEN` değerin
 7. **Tek kopya.** Aynı terminalde aynı magic ile ikinci EA `INIT_FAILED`. Kilit bayrağı `kb_lock_<magic>`
    `GlobalVariableSetOnCondition(0→1)` ile atomik alınır; sahip grafik kimliği `kb_lock_<magic>_hi` / `_lo` olarak **iki
    32 bitlik parçada** saklanır (grafik kimliği ~1.3e17, double'ın 53 bitine sığmaz; tek değişkende saklamak kilidi
-   bozuyordu). `OnDeinit` yalnız sahibiyse bırakır. Ölü grafiğe ait kilit devralınır. Mantık `tests/ea_sim.py`
-   `split_id/join_id` ile testlidir.
+   bozuyordu). `OnDeinit` yalnız sahibiyse bırakır. Ölü grafiğe ait kilit devralınır. **Yarış:** bayrağı alan kopya
+   `SetOnCondition` ile `WriteLockOwner` arasında iken ikinci kopya bayrağı 1, sahibi 0 görür; artık hemen devralmaz,
+   10 × 50 ms sahibin yazılmasını bekler, ancak hâlâ 0 ise (kazanan yazamadan öldü) devralır. Mantık `tests/ea_sim.py`
+   `split_id/join_id` ve `take_instance_lock` ile testlidir.
 8. **Gönderilmiş komut ve mod değişimi.** Çekirdek mod/hesap kontrolünü yalnız henüz gönderilmemiş (`queued`) komutlara
    uygular. Gönderilmiş (`sent`) bir komut mod değişse bile `failed` yapılmaz ve yeniden gönderilmez; sonucunu EA'nın ack'i
    (ya da ack bekleme süresi) belirler.
@@ -158,13 +173,19 @@ Hepsi **isteğe bağlı** alan/komut: eski EA bilinmeyen komutu `unknown command
 
 | Komut | Alanlar | EA | Olay |
 |---|---|---|---|
-| `ATTACH_EA` (işlem: mod koruması geçerli) | `bot`, `symbol`, `timeframe`, `magic` (bot_magics içinde), `expert` (beklenen EA adı), `template` (.tpl metni) | şablonu `MQL5\Files\kb_bot_<bot>.tpl`'e yazar (UTF-16), `ChartOpen`, `ChartApplyTemplate(id, "\Files\kb_bot_<bot>.tpl")`; bot→grafik eşlemesini `komuta_<magic>_charts.txt`'de tutar. **Şablon biçimi ve davranış doğrulanmadı** | `ea_attached {cmd_id, bot, chart_id, symbol, timeframe, magic}` |
-| `DETACH_EA` (kontrol) | `bot`, `chart_id` ("" = eşlemeden bul) | verilen grafiği **ve** botun eşlemedeki grafiğini (farklıysa) `ChartClose`; eşleme yalnız grafik gerçekten kapandıysa silinir; köprü EA'nın kendi grafiğini kapatmaz | `ea_detached {cmd_id, bot, chart_id, closed}` |
+| `ATTACH_EA` (işlem: mod koruması geçerli) | `bot`, `symbol`, `timeframe`, `magic` (bot_magics içinde), `expert` (**zorunlu**, beklenen EA adı), `template` (.tpl metni) | Yazmadan önce şablon doğrulanır: `name=<expert>` satırı olmalı ve `<inputs>` içinde adı "magic" içeren her girdi beyan edilen `magic`'e eşit olmalı (çekirdek aynı kuralı başlatmadan önce uygular). En çok **8** bot grafiği. Sonra şablonu `MQL5\Files\kb_bot_<bot>.tpl`'e yazar (UTF-16), `ChartOpen`, `ChartApplyTemplate(id, "\Files\kb_bot_<bot>.tpl")`; bot→grafik eşlemesini `komuta_<magic>_charts.txt`'de tutar. **Şablon biçimi ve davranış doğrulanmadı** | `ea_attached {cmd_id, bot, chart_id, symbol, timeframe, magic}` |
+| `DETACH_EA` (kontrol) | `bot`, `chart_id` ("" = eşlemeden bul) | `chart_id` yalnız **bu EA'nın açtığı** (eşlemedeki) bir grafik olabilir; değilse ret (kullanıcı grafikleri ve başka EA'lar kapatılamaz). Bekleyen doğrulama silinir (sahte `ea_attach_failed` olmaz). Verilen grafiği **ve** botun eşlemedeki grafiğini (farklıysa) `ChartClose`; eşleme yalnız grafik gerçekten kapandıysa silinir; köprü EA'nın kendi grafiğini kapatmaz | `ea_detached {cmd_id, bot, chart_id, closed}` |
 | `LIST_CHARTS` (kontrol) | — | açık grafikler | `charts {cmd_id, charts}` |
 | `GET_BARS` (kontrol) | `symbol`, `timeframe`, `count` (1–500) | `CopyRates`, eskiden yeniye | `bars {cmd_id, symbol, timeframe, bars: [[t, o, h, l, c, tick_volume], …]}` (t: Unix UTC) |
 | `OPEN` + `magic` | strateji emri | emir o magic ile açılır (yalnız bot_magics) | — |
 | `CLOSE_ALL` + `magic`, `cancel_pending`, `kill` | kill-switch | yalnız o magic'in pozisyonları; `cancel_pending` ile bekleyen emirleri de siler. `magic` alanı **varsa** pozitif olmalı (`0`/negatif → ret; köprü magic'ine düşmez); `kill:true` köprü magic'ini hedefleyemez | — |
-| (EA kendisi) | ATTACH sonrası 20 sn | grafikte `CHART_EXPERT_NAME` beklenen EA mı? | `ea_verified {bot, chart_id, expert}` ya da grafiği kapatıp `ea_attach_failed {bot, chart_id, reason}` |
+| (EA kendisi) | ATTACH sonrası 20 sn | grafikte `CHART_EXPERT_NAME` beklenen EA mı (boş ad hiçbir zaman doğrulanmaz)? Doğrulama listesi `komuta_<magic>_verify.txt`'de kalıcı | `ea_verified {bot, chart_id, expert}` ya da grafiği kapatıp `ea_attach_failed {bot, chart_id, reason}` |
+| (EA kendisi) bot politikası | açılışta ve her yanıtta | mod işleme izin vermiyorsa (mod bilinmiyor/`dry`/`locked`, demo modda gerçek hesap, live_ack yok) ya da hesap anahtarı (login\|sunucu\|hesap türü) değiştiyse **tüm bot grafiklerini kapatır**. Köprü EA'nın her başlangıcında mod bilinmediği için geri yüklenen bot grafikleri de kapatılır; yeniden başlatma Telegram onayı ister | `bots_stopped {reason, bots: [...]}` → çekirdek `running/starting` birimleri `stopped` yapar (kill-switch'te olan `killed` kalır), Telegram'a bildirir |
+
+**Bot politikası neden:** bot EA'lar kendi emirlerini köprü EA'nın `ModeAllows` kontrolünden geçmeden açar. Demo modda
+hesap gerçeğe dönerse bot gerçek parayla işlem yapabilirdi. Bu bir **sıkılaştırmadır** (MODE koruması gevşemez).
+Risk azaltan `CLOSE`/`CLOSE_ALL` için demo-hesap şartı bilerek değiştirilmedi: demo modda gerçek hesapta EA kapatma
+komutlarını da reddeder; bu durumda pozisyonlar MT5'ten elle kapatılmalıdır.
 
 **Kontrol komutları** (`GET_BARS`, `LIST_CHARTS`, `DETACH_EA`) salt okunur ya da riski azaltır: çekirdek bunları **her modda**
 (dry dahil) gönderir, EA mod korumasını uygulamaz (yalnız `expires_at`). `ATTACH_EA` bir işlem komutudur: demo modda DEMO hesap,

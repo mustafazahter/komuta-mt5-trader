@@ -35,8 +35,8 @@ def test_b1_kill_switch_never_sends_magicless_close_all():
     assert not [c for c in e.trader.store.open_commands() if c["type"] == "CLOSE_ALL"]
     # EA mirror (sim) and EA source refuse magic<=0 and a kill aimed at the bridge magic
     e.sim.handle_response({"mode": "demo", "commands": [
-        {"cmd_id": 1, "type": "CLOSE_ALL", "magic": 0},
-        {"cmd_id": 2, "type": "CLOSE_ALL", "magic": e.sim.magic, "kill": True}]})
+        {"expires_at": 9999999999, "cmd_id": 1, "type": "CLOSE_ALL", "magic": 0},
+        {"expires_at": 9999999999, "cmd_id": 2, "type": "CLOSE_ALL", "magic": e.sim.magic, "kill": True}]})
     assert [ev["ok"] for ev in e.sim.events if ev["type"] == "ack"] == [False, False]
     assert "CLOSE_ALL with magic <= 0 refused" in EA and "must not target the bridge/manual magic" in EA
 

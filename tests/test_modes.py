@@ -32,7 +32,7 @@ def test_demo_core_never_sends_to_real_account_even_if_queued():
 def test_ea_side_refuses_demo_mode_on_real_account():
     sim_env = Env(account="real")
     sim_env.sim.handle_response({"mode": "demo", "live_ack": False, "commands": [
-        {"cmd_id": 7, "type": "OPEN", "symbol": "XAUUSD", "direction": "buy", "order": "market",
+        {"expires_at": 9999999999, "cmd_id": 7, "type": "OPEN", "symbol": "XAUUSD", "direction": "buy", "order": "market",
          "volume": 0.01, "price": 0, "sl": 0, "tp": 0}]})
     assert sim_env.sim.positions == []
     assert sim_env.sim.events[-1]["ok"] is False and "refused" in sim_env.sim.events[-1]["message"]
@@ -43,7 +43,7 @@ def test_ea_side_refuses_live_without_ack_and_dry():
     for mode, ack in (("live", False), ("dry", False), ("locked", False), (None, False)):
         e.sim.events.clear()
         e.sim.handle_response({"mode": mode, "live_ack": ack, "commands": [
-            {"cmd_id": hash(str(mode)) & 0xFFFF, "type": "CLOSE_ALL"}]})
+            {"expires_at": 9999999999, "cmd_id": hash(str(mode)) & 0xFFFF, "type": "CLOSE_ALL"}]})
         assert e.sim.events[0]["ok"] is False
 
 

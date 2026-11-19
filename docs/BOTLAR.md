@@ -55,7 +55,12 @@ flowchart LR
    Koruma `starting` durumundaki botları da kapsar (şablon uygulandı ama doğrulama henüz gelmedi).
 6. **Watchdog:** EA sessiz kalırsa botlar **durmuş sayılır**; EA dönünce MT5'in geri yüklediği bot grafikleri kapatılır
    (onaysız yeniden çalışmasın diye). Strateji koşucusu EA bağlı değilken çalışmaz.
-7. **Strateji hatası** çekirdeği çökertmez: hata `strategy.error` olayı + Telegram bildirimi; 3 ardışık hatada strateji durur.
+7. **EA tarafı bot politikası (sıkılaştırma):** köprü EA, mod işleme izin vermiyorsa ya da hesap/sunucu/hesap türü
+   değiştiyse tüm bot grafiklerini kendisi kapatır (`bots_stopped` olayı); köprü EA her başladığında mod henüz bilinmediği
+   için geri yüklenen bot grafikleri de kapatılır. En çok 8 bot aynı anda çalışır. Şablon, `bot.yaml`'daki `ea_file` adlı
+   EA'yı yüklemeli ve adı "magic" içeren her girdi botun `magic`'ine eşit olmalı (çekirdek ve EA iki kez denetler).
+   Kapanışlar pozisyonun kendi magic'iyle yazılır; çekirdek zararı ayrıca ticket→magic eşlemesiyle de birime atfeder.
+8. **Strateji hatası** çekirdeği çökertmez: hata `strategy.error` olayı + Telegram bildirimi; 3 ardışık hatada strateji durur.
 
 Not: EA botunun emirleri MT5 içinde açılır; çekirdek onları **önceden** durduramaz. Koruma, her senkronda (≈1 sn)
 pozisyonları izleyip sınırı aşınca kill-switch'tir. Kendi EA'nın da kendi risk ayarları olsun.

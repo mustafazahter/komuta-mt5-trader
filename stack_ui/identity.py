@@ -34,6 +34,7 @@ except ImportError:  # pragma: no cover - exercised by monkeypatching HAVE_CRYPT
 DEFAULT_KEYS_URL = "https://api.komuta.io/api/devopszon/access-protection/identity-keys"
 ISSUER = "komuta-access"
 MAX_LIFETIME = 900  # seconds; Komuta issues 5-minute tokens, anything far longer is rejected
+MAX_REMAINING_WITHOUT_IAT = 600  # seconds; a token without iat may not be valid for longer than this from now
 MAX_TOKEN_BYTES = 8192
 
 
@@ -180,6 +181,8 @@ async def verify_identity(token: str | None, *, keys: KeySet, audiences: set[str
     start = iat if isinstance(iat, (int, float)) else nbf
     if isinstance(start, (int, float)) and exp - start > MAX_LIFETIME:
         raise IdentityError("lifetime too long")
+    if not isinstance(iat, (int, float)) and exp - current > MAX_REMAINING_WITHOUT_IAT + leeway:
+        raise IdentityError("lifetime too long")  # no iat: the remaining validity itself must be short
     sid, sub = claims.get("sid"), claims.get("sub")
     if not isinstance(sid, str) or not sid:
         raise IdentityError("sid missing")
