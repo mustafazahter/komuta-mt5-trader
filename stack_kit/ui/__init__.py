@@ -466,6 +466,7 @@ def mount_ui(
     index: str = "index.html",
     no_access_page: Any = None,
     setup_hint: str | None = None,
+    root_redirect: bool = True,
 ) -> UIRuntime:
     """Mount the admin UI on ``app`` (call once, after ``create_app``).
 
@@ -484,6 +485,8 @@ def mount_ui(
             HTML-escaped), or a callable ``(request, error) -> Response | str`` (sync or async;
             ``error`` has ``status``, ``code``, ``message``).
         setup_hint: one extra line shown on the default no-access page (e.g. how to enable this stack's UI).
+        root_redirect: answer ``GET``/``HEAD /`` with a 303 to ``/ui/`` (no auth needed; ``/ui/``
+            checks identity itself). A ``/`` route registered before ``mount_ui`` always wins.
     Returns the :class:`UIRuntime` (also ``app.state.ui``). Raises ``RuntimeError`` if the app
     already has a UI (mount once; see "birleşik servis" in docs/UI.md).
     """
@@ -668,6 +671,13 @@ def mount_ui(
         if file.suffix == ".html":
             _set_csrf_cookie(request, response)
         return response
+
+    if root_redirect:
+        # appended last: any "/" route the app already has keeps precedence
+        async def _root_to_ui():
+            return RedirectResponse("/ui/", status_code=303)
+
+        app.add_api_route("/", _root_to_ui, methods=["GET", "HEAD"], include_in_schema=False)
 
     log.info("admin UI mounted at /ui (auth=%s)", config.auth)
     return runtime
