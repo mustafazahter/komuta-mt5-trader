@@ -16,8 +16,18 @@
     input.focus();
     input.select();
   }
+  // Where to go after sign-in: ?next=/ui/... (same-origin /ui/ paths only) plus the original #route.
+  function nextTarget(params) {
+    var next = params.get("next") || "/ui/";
+    if (next.indexOf("/ui/") !== 0 || next.indexOf("//") === 0 || /[\\\s]/.test(next) || /^\/ui\/(login|logout|api\/)/.test(next)) next = "/ui/";
+    var hash = location.hash;
+    if (hash && hash.length < 256 && /^#[A-Za-z0-9\-._~!$&'()*+,;=:@\/?%]*$/.test(hash)) next = next.split("#")[0] + hash;
+    return next;
+  }
   document.addEventListener("DOMContentLoaded", function () {
     var params = new URLSearchParams(location.search);
+    var hidden = document.getElementById("login-next");
+    if (hidden) hidden.value = nextTarget(params);
     if (params.get("error")) show(params.get("error"));
     var form = document.getElementById("login-form");
     form.addEventListener("submit", function (e) {
@@ -28,10 +38,10 @@
       var req = fetch("/ui/login", {
         method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify({ password: password })
+        body: JSON.stringify({ password: password, next: nextTarget(params) })
       }).then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (data) {
-          if (res.ok && data.ok) { location.assign("/ui/"); return; }
+          if (res.ok && data.ok) { location.assign(data.next || "/ui/"); return; }
           show((data.error && data.error.code) || "invalid_password");
         });
       }).catch(function () { show("invalid_password"); });

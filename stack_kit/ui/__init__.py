@@ -30,7 +30,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, Request
@@ -64,7 +64,7 @@ SECURITY_HEADERS = {
 }
 
 __all__ = [
-    "mount_ui", "UIConfig", "UIUser", "UIRuntime", "current_user", "require_csrf", "settings_router",
+    "mount_ui", "UIConfig", "UIUser", "UIRuntime", "UIAuthError", "safe_next", "KOMUTA_SETUP_STEPS", "current_user", "require_csrf", "settings_router",
     "secrets_router", "SecretStore", "SettingsStore", "Setting", "secret_store", "settings_store", "mask",
     "data_dir", "KomutaIdentity", "IdentityError", "verify_identity", "KeySet", "DEFAULT_KEYS_URL",
 ]
@@ -419,11 +419,40 @@ def _file_response(path: Path) -> Response:
     return Response(path.read_bytes(), media_type=ctype, headers={"Cache-Control": "no-cache"})
 
 
-def _message_page(title: str, heading: str, message: str, status: int) -> Response:
+KOMUTA_SETUP_STEPS = [
+    "Komuta konsolunda (veya Komuta MCP ile) bu servis için girişi açın. / Turn on sign-in for this service.",
+    "Kimliği uygulamaya iletmeyi açın (x-komuta-identity). / Turn on identity forwarding.",
+    "Makine yollarını girişsiz açın: /health, /bridge/, /mcp, /hook/ (kendi token'ları sürer). "
+    "/ Exempt machine paths from sign-in; they keep their own tokens.",
+]
+
+
+def _message_page(title: str, heading: str, message: str, status: int, steps: list[str] | None = None,
+                  hint: str | None = None) -> Response:
     template = (ASSETS_DIR / "message.html").read_text(encoding="utf-8")
+    details = ""
+    if steps:
+        items = "".join(f"<li>{html.escape(step)}</li>" for step in steps)
+        details += f'<ol class="steps">{items}</ol>'
+    if hint:
+        details += f'<p class="hint t-center">{html.escape(hint)}</p>'
     body = (template.replace("{{title}}", html.escape(title)).replace("{{heading}}", html.escape(heading))
-            .replace("{{message}}", html.escape(message)))
+            .replace("{{message}}", html.escape(message)).replace("{{details}}", details))
     return Response(body, status_code=status, media_type="text/html; charset=utf-8")
+
+
+def safe_next(value: str | None) -> str:
+    """A post-login redirect target limited to this app's own ``/ui/`` paths (no open redirect)."""
+    if not value or not isinstance(value, str) or len(value) > 512:
+        return "/ui/"
+    if not value.startswith("/ui/") or value.startswith("//") or "\\" in value or any(ord(ch) < 32 for ch in value):
+        return "/ui/"
+    path = value.split("#", 1)[0].split("?", 1)[0]
+    if "/../" in path or path.endswith("/..") or "/./" in path or "%2e" in path.lower():
+        return "/ui/"
+    if value.startswith("/ui/login") or value.startswith("/ui/logout") or value.startswith("/ui/api/"):
+        return "/ui/"
+    return value
 
 
 def mount_ui(
@@ -435,6 +464,8 @@ def mount_ui(
     api_router: APIRouter | Iterable[APIRouter] | None = None,
     config: UIConfig | None = None,
     index: str = "index.html",
+    no_access_page: Any = None,
+    setup_hint: str | None = None,
 ) -> UIRuntime:
     """Mount the admin UI on ``app`` (call once, after ``create_app``).
 
@@ -448,20 +479,47 @@ def mount_ui(
             protection added automatically.
         config: :class:`UIConfig` (default :meth:`UIConfig.from_env`).
         index: file served for ``/ui/``.
-    Returns the :class:`UIRuntime` (also ``app.state.ui``).
+        no_access_page: replaces the 403 "no access" page. Either an HTML string with the
+            placeholders ``{{title}}``, ``{{message}}``, ``{{code}}`` and ``{{hint}}`` (values are
+            HTML-escaped), or a callable ``(request, error) -> Response | str`` (sync or async;
+            ``error`` has ``status``, ``code``, ``message``).
+        setup_hint: one extra line shown on the default no-access page (e.g. how to enable this stack's UI).
+    Returns the :class:`UIRuntime` (also ``app.state.ui``). Raises ``RuntimeError`` if the app
+    already has a UI (mount once; see "birleşik servis" in docs/UI.md).
     """
+    if getattr(app.state, "ui", None) is not None:
+        raise RuntimeError("mount_ui was already called for this app; mount once and pass every "
+                           "stack's router via api_router")
     stack = stack or get_stack()
     config = config or UIConfig.from_env()
     root = Path(static_dir).resolve() if static_dir else ASSETS_DIR / "example"
     runtime = UIRuntime(stack, config, title or stack.name, root, index)
     app.state.ui = runtime
 
+    async def _no_access(request: Request, exc: UIAuthError) -> Response:
+        if callable(no_access_page):
+            result = no_access_page(request, exc)
+            if hasattr(result, "__await__"):
+                result = await result
+            if isinstance(result, Response):
+                return result
+            return Response(str(result), status_code=exc.status, media_type="text/html; charset=utf-8")
+        if isinstance(no_access_page, str):
+            body = (no_access_page.replace("{{title}}", html.escape(runtime.title))
+                    .replace("{{message}}", html.escape(exc.message)).replace("{{code}}", html.escape(exc.code))
+                    .replace("{{hint}}", html.escape(setup_hint or "")))
+            return Response(body, status_code=exc.status, media_type="text/html; charset=utf-8")
+        steps = KOMUTA_SETUP_STEPS if config.auth == "komuta" and exc.code == "ui_unauthorized" else None
+        return _message_page(runtime.title, "Erişim yok / No access", exc.message, exc.status, steps, setup_hint)
+
     async def _ui_error(request: Request, exc: UIAuthError):
         wants_html = request.method == "GET" and not request.url.path.startswith("/ui/api/")
         if wants_html:
             if exc.code == "ui_login_required":
-                return RedirectResponse("/ui/login", status_code=303)
-            return _message_page(runtime.title, "Erişim yok / No access", exc.message, exc.status)
+                target = safe_next(request.url.path + (f"?{request.url.query}" if request.url.query else ""))
+                location = "/ui/login" if target == "/ui/" else f"/ui/login?next={quote(target, safe='/')}"
+                return RedirectResponse(location, status_code=303)
+            return await _no_access(request, exc)
         return JSONResponse({"ok": False, "error": {"code": exc.code, "message": exc.message}},
                             status_code=exc.status)
 
@@ -545,15 +603,19 @@ def mount_ui(
         raw = await request.body()
         if len(raw) > 4096:
             return fail(413, "payload_too_large", "body too large")
-        password = ""
+        password, next_url = "", None
         try:
             if is_json:
                 data = json.loads(raw or b"{}")
                 password = data.get("password", "") if isinstance(data, dict) else ""
+                next_url = data.get("next") if isinstance(data, dict) else None
             else:
-                password = (parse_qs(raw.decode("utf-8", "replace")).get("password") or [""])[0]
+                form = parse_qs(raw.decode("utf-8", "replace"))
+                password = (form.get("password") or [""])[0]
+                next_url = (form.get("next") or [None])[0]
         except (ValueError, RecursionError):
             password = ""
+        target = safe_next(next_url if isinstance(next_url, str) else None)
         if not isinstance(password, str) or not hmac.compare_digest(
             hashlib.sha256(password.encode()).digest(), hashlib.sha256((config.password or "").encode()).digest()
         ):
@@ -561,7 +623,8 @@ def mount_ui(
             log.info("UI login failed")
             return fail(401, "invalid_password", "wrong password")
         token, _sid, csrf = runtime.make_session()
-        response: Response = JSONResponse({"ok": True}) if is_json else RedirectResponse("/ui/", status_code=303)
+        response: Response = (JSONResponse({"ok": True, "next": target}) if is_json
+                              else RedirectResponse(target, status_code=303))
         response.set_cookie(SESSION_COOKIE, token, path="/ui", httponly=True, samesite="strict",
                             secure=runtime.secure_cookie(request), max_age=config.session_ttl)
         _set_csrf_cookie(request, response, csrf)
@@ -599,7 +662,8 @@ def mount_ui(
         await current_user(request)
         file = _safe_file(root, path or index)
         if file is None:
-            return _message_page(runtime.title, "Bulunamadı / Not found", "Bu sayfa yok. / This page does not exist.", 404)
+            return _message_page(runtime.title, "Bulunamadı / Not found",
+                                 "Bu sayfa yok. / This page does not exist.", 404)
         response = _file_response(file)
         if file.suffix == ".html":
             _set_csrf_cookie(request, response)

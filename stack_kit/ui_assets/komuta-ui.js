@@ -259,11 +259,28 @@
       if (use) use.setAttribute("href", ICONS + (dark ? "#sun" : "#moon"));
     });
   }
+  /** Marks the current menu item: by path, and on hash-routed pages also by location.hash.
+      Rules on the current path: links whose #route matches the hash (exactly or as a prefix
+      segment, "#/bots" matches "#/bots/42") win; otherwise links without a hash; otherwise, when
+      there is no hash at all, the first hash link (the default route). */
   function markNav() {
     var here = location.pathname.replace(/index\.html$/, "");
-    $all(".nav a, .bottombar a").forEach(function (a) {
-      var target = new URL(a.getAttribute("href"), location.href).pathname.replace(/index\.html$/, "");
-      if (target === here) a.setAttribute("aria-current", "page");
+    var hash = location.hash && location.hash !== "#" ? location.hash : "";
+    var links = $all(".nav a, .bottombar a").map(function (a) {
+      var url = new URL(a.getAttribute("href"), location.href);
+      return { a: a, path: url.pathname.replace(/index\.html$/, ""), hash: url.hash && url.hash !== "#" ? url.hash : "" };
+    });
+    var onPath = links.filter(function (l) { return l.path === here; });
+    function matches(l) { return !!hash && !!l.hash && (hash === l.hash || hash.indexOf(l.hash + "/") === 0); }
+    var active = onPath.filter(matches);
+    if (!active.length) active = onPath.filter(function (l) { return !l.hash; });
+    if (!active.length && !hash) {
+      var first = onPath.filter(function (l) { return l.hash; })[0];
+      if (first) active = onPath.filter(function (l) { return l.hash === first.hash; });
+    }
+    links.forEach(function (l) {
+      if (active.indexOf(l) >= 0) l.a.setAttribute("aria-current", "page");
+      else l.a.removeAttribute("aria-current");
     });
   }
   function wireLogout() {
@@ -291,6 +308,7 @@
       b.addEventListener("click", function () { setTheme(currentTheme() === "dark" ? "light" : "dark"); });
     });
     markNav();
+    window.addEventListener("hashchange", markNav);
     wireLogout();
   });
 
@@ -300,6 +318,6 @@
     formData: formData, setErrors: setErrors, busy: busy, poll: poll,
     el: el, icon: icon, $: $, $all: $all, clear: clear,
     number: number, duration: duration, timeAgo: timeAgo,
-    setTheme: setTheme, theme: currentTheme, loadMe: loadMe
+    setTheme: setTheme, theme: currentTheme, loadMe: loadMe, markNav: markNav
   };
 })();
