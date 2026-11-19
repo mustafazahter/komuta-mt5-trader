@@ -1,8 +1,8 @@
 # ============================================================================
 #  mt5-trader · Komuta Stack  (MetaTrader 5 + Telegram komut botu, AI yok)
 # ============================================================================
-#  Bu dosyayı console.komuta.io/stacks/new ekranındaki komuta.yaml kutusuna
-#  yapıştır: Kaynak -> komuta.yaml -> Planı incele -> Yayınla.
+#  Bu dosyayı console.komuta.io/stacks/new ekranında Kaynak adımında
+#  'YAML yapıştır' ile yapıştır (ya da dosyayı yükle): komuta.yaml -> Planı incele -> Yayınla.
 #
 #  Doldur: target.project, target.connections.git, source.repository (<...>).
 #  Yayınlamadan önce sorulan Secret'lar: bot-token, vnc-password, allowed-chat-ids.
