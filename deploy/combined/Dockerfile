@@ -58,6 +58,7 @@ RUN curl -fsSL -o /tmp/wine.tar.xz \
 COPY pyproject.toml README.en.md /tmp/app/
 COPY src /tmp/app/src
 COPY stack_kit /tmp/app/stack_kit
+COPY stack_ui /tmp/app/stack_ui
 RUN python3 -m venv /opt/mt5-trader \
     && /opt/mt5-trader/bin/python -m pip install /tmp/app \
     && rm -rf /tmp/app

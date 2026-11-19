@@ -24,7 +24,7 @@ uv pip install --python .venv/bin/python -e ".[dev]"
 | `tests/ea_sim.py` | EA'yı taklit eden simülatör (testler ve elle deneme) |
 | `komuta.yaml`, `examples/` | Komuta manifestleri |
 | `src/mt5_trader/ui_api.py`, `src/mt5_trader/ui/` | yönetim arayüzü `/ui` (okuma ağırlıklı; `docs/ARAYUZ.md`) |
-| `stack_kit/` | vendor edilmiş köprü kütüphanesi — düzenleme |
+| `stack_kit/`, `stack_ui/` | vendor edilmiş köprü kütüphanesi ve panel paketi — düzenleme |
 
 ## Beceriler (`.claude/skills/`)
 

@@ -46,3 +46,11 @@ Telegram'dan çağırırken onayı düğmeyle almak için: `await ctx.run_tool("
 ```bash
 BRIDGE_TOKEN=<uzak token> python -m stack_kit tools --url https://<uzak-servis>
 ```
+
+Yüzeyler kapalı olabilir (köprü kapısı; kapalı = 404). Kontrol ve açma:
+
+```bash
+python -m stack_kit gate status
+python -m stack_kit gate enable bridge
+```
+

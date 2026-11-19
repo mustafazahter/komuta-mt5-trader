@@ -19,8 +19,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..redact import register_secret
-from ..settings import env_str
+from stack_kit.redact import register_secret
+from stack_kit.settings import env_str
 
 NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 MAX_SECRET_LEN = 8192

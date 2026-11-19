@@ -95,6 +95,9 @@
           if (res.status === 401 && data && data.error && data.error.code === "ui_login_required") {
             window.location.assign("/ui/login");
           }
+          if (res.status === 401 && data && data.error && data.error.code === "ui_setup_required") {
+            window.location.assign("/ui/setup");
+          }
           if (!res.ok || (data && data.ok === false)) {
             var err = (data && data.error) || {};
             throw new ApiError(res.status, err.code || "http_" + res.status, err.message || res.statusText || "Request failed", data);
@@ -290,13 +293,35 @@
       });
     });
   }
+  var mePromise = null;
+  function me() {
+    if (!mePromise) mePromise = api("/me");
+    return mePromise;
+  }
+
+  /** Persistent red banner while the panel's protection is switched off, with one-click re-enable. */
+  function protectionBanner(info) {
+    var existing = $(".protection-banner");
+    if (info.protection !== false) { if (existing) existing.remove(); return; }
+    if (existing) return;
+    var button = el("button", { class: "btn btn-sm", type: "button", text: "Korumayı aç / Turn protection on" });
+    button.addEventListener("click", function () {
+      busy(button, api("/auth/protection", { method: "POST", body: { enabled: true } })
+        .then(function () { location.reload(); }).catch(errorToast));
+    });
+    document.body.insertBefore(el("div", { class: "protection-banner", role: "alert" }, icon("alert"),
+      el("span", { text: "Koruma kapalı: bu paneli linki bilen herkes açabilir. / Protection is off: anyone with the link can open this panel." }),
+      button), document.body.firstChild);
+  }
+
   /** Fills [data-user], [data-title], [data-stack] from /ui/api/me; hides [data-logout] unless password mode. */
   function loadMe() {
-    return api("/me").then(function (me) {
+    return me().then(function (me) {
       $all("[data-title]").forEach(function (n) { n.textContent = me.title; });
       $all("[data-stack-version]").forEach(function (n) { n.textContent = "v" + me.stack.version; });
       $all("[data-user]").forEach(function (n) { n.textContent = me.user.email || me.user.id; });
-      $all("[data-logout]").forEach(function (n) { n.hidden = me.auth !== "password"; });
+      $all("[data-logout]").forEach(function (n) { n.hidden = me.user.method !== "password"; });
+      protectionBanner(me);
       if (me.title) document.title = document.title.replace("{title}", me.title);
       return me;
     });
@@ -310,6 +335,8 @@
     markNav();
     window.addEventListener("hashchange", markNav);
     wireLogout();
+    // every signed-in page shows the protection-off banner, even pages that never call loadMe()
+    if (!document.body.hasAttribute("data-kui-public")) me().then(protectionBanner).catch(function () {});
   });
 
   window.KUI = {
@@ -318,6 +345,7 @@
     formData: formData, setErrors: setErrors, busy: busy, poll: poll,
     el: el, icon: icon, $: $, $all: $all, clear: clear,
     number: number, duration: duration, timeAgo: timeAgo,
-    setTheme: setTheme, theme: currentTheme, loadMe: loadMe, markNav: markNav
+    setTheme: setTheme, theme: currentTheme, loadMe: loadMe, me: me, markNav: markNav,
+    protectionBanner: protectionBanner
   };
 })();

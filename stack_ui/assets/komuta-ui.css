@@ -386,6 +386,21 @@ a.card:hover { text-decoration: none; transform: translateY(-2px); box-shadow: 0
 .modal-body p { color: var(--ink-2); }
 .modal-foot { display: flex; justify-content: flex-end; gap: var(--s-3); padding: var(--s-4) var(--s-6) var(--s-6); flex-wrap: wrap; }
 
+/* ------------------------------------------------------------------ protection-off banner */
+.protection-banner {
+  position: sticky; top: 0; z-index: 70;
+  display: flex; align-items: center; justify-content: center; gap: var(--s-3); flex-wrap: wrap;
+  padding: var(--s-2) var(--s-4);
+  background: var(--danger); color: #fff;
+  font-size: var(--t-sm); font-weight: 560; text-align: center;
+}
+.protection-banner .btn { min-height: 34px; --_bg: #fff; --_fg: var(--danger); --_ring: transparent; }
+:root[data-theme="dark"] .protection-banner { color: #1a0b0d; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .protection-banner { color: #1a0b0d; } }
+
+/* ------------------------------------------------------------------ one-time secret box */
+.secret-once { font-family: var(--mono); font-size: 0.875rem; word-break: break-all; padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-strong); user-select: all; }
+
 /* ------------------------------------------------------------------ auth page */
 .auth { min-height: 100dvh; display: grid; place-items: center; padding: var(--s-5) var(--s-4); background: radial-gradient(1200px 600px at 50% -10%, var(--accent-soft), transparent 70%), var(--bg); }
 .auth-card { width: min(400px, 100%); max-width: 100%; min-width: 0; padding: var(--s-7) var(--s-6) var(--s-6); border-radius: var(--r-xl); gap: var(--s-5); overflow-wrap: anywhere; }

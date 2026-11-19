@@ -11,7 +11,7 @@ from conftest import BRIDGE_TOKEN, EA_TOKEN, ROOT, Env, run
 from mt5_trader.algo import BotSpec, StrategyDef
 from mt5_trader.ui_api import UI_DIR, mount_admin_ui
 from stack_kit import register_secret
-from stack_kit.ui import UIConfig
+from stack_ui import UIConfig
 
 PASSWORD = "ui-test-password-123"
 TG_TOKEN = "123456789:AAFakeTelegramTokenForTests_abcdefWXYZ"
@@ -434,7 +434,57 @@ def test_main_mounts_ui_on_bridge_not_on_ea(monkeypatch, tmp_path):
 
 def test_package_ships_ui_files():
     text = (ROOT / "pyproject.toml").read_text()
-    assert 'mt5_trader = ["ui/*"' in text and 'stack_kit = ["ui_assets/*"' in text
+    assert 'mt5_trader = ["ui/*"' in text and 'stack_ui = ["assets/*"' in text
     assert "cryptography" in text and "cryptography" in (ROOT / "requirements.txt").read_text()
     for page in PAGES:
         assert (UI_DIR / page).is_file()
+
+
+def test_panel_cannot_touch_the_bridge_gate(tmp_path):
+    async def go():
+        ui = await UI(tmp_path).login()
+        assert ui.env.bridge_app.state.gate is not None  # the core gate stays in place
+        r = await ui.client.get("/ui/api/bridge")
+        assert r.status_code == 404
+        r = await ui.post("/ui/api/bridge", {"action": "rotate_token"})
+        assert r.status_code in (404, 405)
+        r = await ui.env.bridge.get("/bridge/manifest")
+        assert r.status_code == 200  # gate default: all surfaces open (backward compatible)
+        await ui.aclose()
+    run(go())
+
+
+def test_password_mode_first_setup_with_code(tmp_path):
+    async def go():
+        env = Env(algo_bots={}, strategies={})
+        cfg = UIConfig(auth="password", setup_code="ABCD-EFGH-JKLM", auth_path=str(tmp_path / "ui-auth.json"))
+        mount_admin_ui(env.bridge_app, env.stack, config=cfg, data_path=tmp_path / "ui")
+        c = httpx.AsyncClient(transport=httpx.ASGITransport(app=env.bridge_app), base_url="http://panel.test")
+        r = await c.get("/ui/api/overview")
+        assert r.status_code in (401, 403)
+        r = await c.post("/ui/setup", json={"code": "WRONG-CODE-XX", "password": "a-long-password-1"})
+        assert r.status_code == 401
+        r = await c.post("/ui/setup", json={"code": "abcd efgh jklm", "password": "a-long-password-1"})
+        assert r.status_code == 200, r.text
+        r = await c.get("/ui/api/overview")
+        assert r.status_code == 200 and r.json()["mode"]["effective"] == "demo"
+        r = await c.post("/ui/setup", json={"code": "ABCD-EFGH-JKLM", "password": "another-password-2"})
+        assert r.status_code == 409  # single use
+        await c.aclose()
+        await env.aclose()
+    run(go())
+
+
+def test_protection_cannot_be_turned_off(tmp_path):
+    async def go():
+        ui = await UI(tmp_path).login()  # no UI_FORCE_PROTECTION given: mt5 forces it anyway
+        r = await ui.post("/ui/api/auth/protection", {"enabled": False, "password": PASSWORD, "confirm": "KORUMAYI KAPAT"})
+        assert r.status_code in (403, 404)
+        r = await UI_anon(ui).get("/ui/api/overview")
+        assert r.status_code == 401
+        await ui.aclose()
+    run(go())
+
+
+def UI_anon(ui):
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=ui.env.bridge_app), base_url="http://panel.test")

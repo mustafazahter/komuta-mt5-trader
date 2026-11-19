@@ -50,6 +50,11 @@ Ek ortam değişkenleri/Secret'lar (ai-bot'un kendi belgesine bak): en az `LLM_A
 
 ## Durum (dürüst)
 
+- **Bilinen sınır: birleşik imaj yönetim arayüzünü (`/ui`) BAĞLAMAZ.** Arayüz yalnız bağımsız servisin giriş noktasında
+  (`mt5_trader.main.build_app` → `mount_admin_ui`) bağlanır; birleşik serviste `setup(stack, bot)` yalnız araçları,
+  komutları ve EA dinleyicisini kaydeder. Paneli kullanmak için bağımsız mt5-trader servisini çalıştırın
+  (bkz. [ARAYUZ.md](ARAYUZ.md)). İmaj `stack_ui/`'yi yine kopyalar (paket kurulumu için), ama `/ui` yoktur.
+
 - Birleşik imaj **build edilmedi**; ai-bot paketi bu repo yazılırken başka bir ajan tarafından aynı anda yazılıyordu.
 - Kabuğun sözleşmesi test edildi: `tests/test_repo.py::test_ai_bot_local_shell` sahte bir `ai_bot` modülüyle
   `setup(stack, bot)`'un doğru argümanlarla, yalnız `AI_BOT_ENABLED=true` iken çağrıldığını doğrular.

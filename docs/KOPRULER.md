@@ -24,6 +24,33 @@ flowchart LR
 `GET /health` (açık), `GET /bridge/manifest`, `POST /bridge/call/{ad}`, `GET /bridge/events`, `POST /hook/{ad}`,
 `POST /mcp` — hepsi `Authorization: Bearer <BRIDGE_TOKEN>`.
 
+## Köprü kapısı (`BridgeGate`)
+
+Kit'in çekirdeğinde `/bridge/*`, `/mcp` ve `/hook/*` yüzeylerini ayrı ayrı açıp kapatan bir kapı vardır. Kapalı yüzey,
+kimlik denetiminden önce **404** döner (bilinmeyen rota ile aynı gövde).
+
+- **mt5-trader varsayılanı: üçü de AÇIK** (`create_app(gates=None)`, geriye uyumlu). Köprü dinleyicisi zaten yalnız konteyner
+  içinde (`HTTP_HOST=127.0.0.1`) olduğundan bu iç kullanım içindir; dışarı açan manifestte (`examples/komuta-kopru-acik.yaml`)
+  kullanmadığınız yüzeyi kapatın.
+- Başlangıç değeri sırası: env (`BRIDGE_ENABLED`, `MCP_ENABLED`, `HOOKS_ENABLED`) → kalıcı durum
+  (`DATA_DIR/bridge-gate.json`, izin 600) → varsayılan (açık). Başka süreçteki değişiklik yeniden başlatmadan uygulanır.
+- Kapı token'ı (`gate rotate`) `BRIDGE_TOKEN`'a ek olarak geçerlidir ve yalnız bir kez yazdırılır; dosyada özeti tutulur.
+
+CLI (aynı `DATA_DIR` ile çalıştırın; imajda süreç `DATA_DIR=/config/mt5-trader` kullanır):
+
+```bash
+DATA_DIR=<veri-dizini> .venv/bin/python -m stack_kit gate status
+DATA_DIR=<veri-dizini> .venv/bin/python -m stack_kit gate disable mcp      # bridge | mcp | hook | all
+DATA_DIR=<veri-dizini> .venv/bin/python -m stack_kit gate enable all
+python -m stack_kit gate rotate                 # yeni köprü token'ı (bir kez yazdırılır)
+python -m stack_kit gate rotate hook-secret
+python -m stack_kit gate revoke token           # token | hook-secret
+```
+
+`status`, `disable` ve `enable all` bu repoda geçici bir `DATA_DIR` ile çalıştırıldı; konteyner içinde
+(`docker exec ... env DATA_DIR=/config/mt5-trader /opt/mt5-trader/bin/python -m stack_kit gate status`) denenmedi.
+Panelden kapı yönetimi (`/ui/api/bridge`) mt5-trader'da `mount_ui(bridge_panel=False)` ile **kapalıdır**: panel bilerek okuma ağırlıklıdır.
+
 ## Ödünleşim: köprüyü dışarı açmak
 
 | | Varsayılan `komuta.yaml` | `examples/komuta-kopru-acik.yaml` |
@@ -33,6 +60,7 @@ flowchart LR
 | Köprü koruması | dışarıdan erişilemez | `BRIDGE_TOKEN` (Bearer, sabit zamanlı, hız sınırlı) |
 | Uzak ekran | Komuta girişi + VNC şifresi | **yok** (port yayınlanmaz) |
 | HTTP tek adım onay | açık (yalnız konteyner içi) | **kapalı** (`BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true`) |
+| Dışarıdan erişilen yüzeyler | yok | `/health` (açık), `/bridge/*`, `/mcp`, `/hook/*` (token/HMAC), `/ui` (Komuta kimliği yoksa kapalı) — kullanılmayanı kapıyla kapatın |
 
 Neden `signIn` kalkıyor: Komuta oturum zorunluluğu tarayıcı oturumu ister, makineleri (ai-bot, n8n, MCP istemcisi) de
 engeller ve `access` yalnız **servis geneline** uygulanır, port bazında değil. Neden uzak ekran kapalı: Komuta girişi

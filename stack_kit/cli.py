@@ -139,8 +139,6 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             line("FAIL", f"{dep} is not installed")
             problems += 1
 
-    for name in ("UI_PASSWORD", "UI_SESSION_SECRET"):
-        register_secret(env_str(name))
     for name in ("BRIDGE_TOKEN", "HOOK_SECRET", "TELEGRAM_BOT_TOKEN"):
         value = env_str(name)
         register_secret(value)
@@ -182,31 +180,6 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         line("FAIL", f"BRIDGES: {exc.message}")
         problems += 1
     line("ok", f"HTTP: {env_str('HTTP_HOST', '0.0.0.0')}:{env_str('HTTP_PORT', '8080')}")
-    ui_auth = (env_str("UI_AUTH", "komuta") or "komuta").lower()
-    try:
-        import cryptography  # noqa: F401
-        have_crypto = True
-    except ImportError:
-        have_crypto = False
-    if ui_auth == "komuta":
-        line("ok" if have_crypto else "warn",
-             "UI_AUTH=komuta (admin UI needs the Komuta sign-in identity)"
-             + ("" if have_crypto else "; 'cryptography' missing, the UI stays closed"))
-        hosts = env_list("UI_ALLOWED_HOSTS")
-        line("ok" if hosts else "info", f"UI_ALLOWED_HOSTS: {', '.join(hosts) if hosts else 'not set (request host is used)'}")
-    elif ui_auth == "password":
-        pw = env_str("UI_PASSWORD")
-        line("ok" if pw and len(pw) >= 8 else "warn",
-             f"UI_AUTH=password, UI_PASSWORD: {'set, ' + str(len(pw)) + ' chars' if pw else 'not set (UI closed)'}")
-    elif ui_auth == "off":
-        insecure = env_bool("UI_ALLOW_INSECURE", False)
-        line("warn", "UI_AUTH=off: " + ("UI open WITHOUT authentication" if insecure else "refused without UI_ALLOW_INSECURE=1"))
-    else:
-        line("FAIL", "UI_AUTH must be komuta, password or off")
-        problems += 1
-    emails = env_list("UI_ALLOWED_EMAILS")
-    if emails:
-        line("ok", f"UI_ALLOWED_EMAILS: {len(emails)} address(es)")
 
     plugins_dir = Path(args.plugins_dir or env_str("PLUGINS_DIR", "plugins") or "plugins")
     try:
@@ -247,6 +220,60 @@ def cmd_new_plugin(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_gate(args: argparse.Namespace) -> int:
+    """Show or change the bridge gate (DATA_DIR/bridge-gate.json). Secrets are printed only when created."""
+    from .gate import SURFACES, BridgeGate
+
+    gate = BridgeGate(path=args.file)
+    actor = "cli"
+    if args.action == "status":
+        st = gate.status()
+        for name in SURFACES:
+            print(f"{name:<7} {'open' if st['surfaces'][name] else 'closed':<7} ({st['sources'][name]})")
+        print(f"env BRIDGE_TOKEN: {'set' if env_str('BRIDGE_TOKEN') else 'not set'}")
+        print(f"gate token: {'set' if st['panel_token']['set'] else 'not set'}")
+        print(f"env HOOK_SECRET: {'set' if env_str('HOOK_SECRET') else 'not set'}")
+        print(f"gate hook secret: {'set' if st['panel_hook_secret']['set'] else 'not set'}")
+        print(f"state file: {gate.path}")
+        return 0
+    if args.action in ("enable", "disable"):
+        targets = list(SURFACES) if args.target in (None, "all") else [args.target]
+        for name in targets:
+            if name not in SURFACES:
+                print(f"error: surface must be one of {', '.join(SURFACES)} or all", file=sys.stderr)
+                return 2
+            gate.set(name, args.action == "enable", actor=actor)
+        print(f"{args.action}d: {', '.join(targets)}")
+        if args.action == "enable" and not env_str("BRIDGE_TOKEN") and not gate.has_panel_token \
+                and any(t in ("bridge", "mcp") for t in targets):
+            print("no bridge token yet: create one with  python -m stack_kit gate rotate")
+        return 0
+    if args.action == "rotate":
+        if args.target == "hook-secret":
+            secret = gate.rotate_hook_secret(actor=actor)
+            print("new hook secret (shown once, store it now):")
+            print(secret)
+        elif args.target in (None, "token"):
+            token = gate.rotate_token(actor=actor)
+            print("new bridge token (shown once, store it now; the previous gate token stops working):")
+            print(token)
+        else:
+            print("error: rotate token|hook-secret", file=sys.stderr)
+            return 2
+        return 0
+    if args.action == "revoke":
+        if args.target == "hook-secret":
+            gate.revoke_hook_secret(actor=actor)
+        elif args.target in (None, "token"):
+            gate.revoke_token(actor=actor)
+        else:
+            print("error: revoke token|hook-secret", file=sys.stderr)
+            return 2
+        print("revoked")
+        return 0
+    return 2
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m stack_kit", description="stack_kit command line")
     p.add_argument("--env-file", default=".env", help="read this .env first if it exists (default .env)")
@@ -281,6 +308,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("doctor", help="check environment and plugins (never prints secrets)")
     local_opts(sp)
     sp.set_defaults(func=cmd_doctor)
+
+    sp = sub.add_parser("gate", help="open/close /bridge, /mcp, /hook; create the gate token (shown once)")
+    sp.add_argument("action", choices=["status", "enable", "disable", "rotate", "revoke"])
+    sp.add_argument("target", nargs="?", help="enable/disable: bridge|mcp|hook|all · rotate/revoke: token|hook-secret")
+    sp.add_argument("--file", help="state file (default DATA_DIR/bridge-gate.json)")
+    sp.set_defaults(func=cmd_gate)
 
     sp = sub.add_parser("new-plugin", help="create plugins/<name>.py from a template")
     sp.add_argument("name")

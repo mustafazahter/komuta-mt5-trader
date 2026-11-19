@@ -167,7 +167,7 @@ log. Light/dark theme, mobile friendly, no build step and no external requests.
   `SYMBOL_ALIASES`.
 - **Never:** open orders, start bots, change the mode, turn `CONFIRM_TRADES` off, or show a secret (only `…last4`).
 - **Auth:** default `UI_AUTH=komuta` (Komuta sign-in + identity forwarding; otherwise the UI is closed); self-hosters
-  use `UI_AUTH=password` + `UI_PASSWORD`.
+  use `UI_AUTH=password` (first-time setup with the setup code from the log, or `UI_PASSWORD`; set `UI_FORCE_PROTECTION=1`).
 - **Reach:** the default manifest keeps the bridge private, so the UI is not reachable from outside. To publish it use
   [`examples/komuta-arayuz.yaml`](examples/komuta-arayuz.yaml) (the remote screen is then not published).
 

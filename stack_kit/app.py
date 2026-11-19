@@ -22,6 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from .errors import ErrorCode, ToolError, error_body
 from .events import WebhookTarget, webhooks_out_from_env, verify_hook_signature, verify_signature
 from .mcp import SUPPORTED_PROTOCOL_VERSIONS, McpServer, _error as rpc_error, PARSE_ERROR, INVALID_REQUEST
+from .gate import BridgeGate
 from .plugins import load_plugins as _load_plugins
 from .redact import REVEAL_ATTR, install_log_redaction, redact, register_secret
 from .registry import Stack, _current, _maybe_await, get_stack
@@ -215,18 +216,24 @@ def create_app(
     config: BridgeConfig | None = None,
     load_plugins: bool = True,
     plugins_dir: str | None = None,
+    gates: BridgeGate | None = None,
 ) -> FastAPI:
     """Build the FastAPI app for ``stack`` (default: current stack).
 
     Loads plugins (unless ``load_plugins=False``), applies ``config`` (default
-    :meth:`BridgeConfig.from_env`), generates ``BRIDGE_TOKEN`` when missing (logged once),
-    and wires startup/shutdown hooks, background tasks and the webhook worker to the
-    app lifespan.
+    :meth:`BridgeConfig.from_env`), generates ``BRIDGE_TOKEN`` when missing (logged once; only while
+    a machine surface is open and no panel token exists), and wires startup/shutdown hooks,
+    background tasks and the webhook worker to the app lifespan.
+
+    ``gates``: :class:`stack_kit.gate.BridgeGate` switching ``/bridge/*``, ``/mcp`` and ``/hook/*`` on
+    and off (closed = 404). Default ``BridgeGate()``: everything open unless ``BRIDGE_ENABLED`` /
+    ``MCP_ENABLED`` / ``HOOKS_ENABLED`` or the persisted panel state say otherwise.
     """
     install_log_redaction()
     stack = stack or get_stack()
     config = config or BridgeConfig.from_env()
-    if not config.token:
+    gate = gates if gates is not None else BridgeGate()
+    if not config.token and gate.any_enabled() and not gate.has_panel_token:
         config.token = secrets.token_urlsafe(32)
         config.token_generated = True
         register_secret(config.token)
@@ -249,7 +256,20 @@ def create_app(
         _load_plugins(stack, plugins_dir)
         stack._plugins_loaded = True  # type: ignore[attr-defined]  # create_app twice must not re-import
 
-    token: str = config.token
+    def bridge_token_ok(supplied: str | None) -> bool:
+        """Env/config token or the panel token (both may be valid at the same time)."""
+        if not supplied:
+            return False
+        env_ok = False
+        if config.token and not (config.token_generated and gate.has_panel_token):
+            env_ok = _token_ok(supplied, config.token)
+        panel_ok = gate.verify_token(supplied)
+        return env_ok or panel_ok
+
+    def closed(surface: str) -> JSONResponse | None:
+        # a closed surface looks exactly like a route that does not exist
+        return None if gate.enabled(surface) else _json_error(404, ErrorCode.NOT_FOUND, "Not Found")
+
     # separate counters: failed webhook signatures must not lock out bridge/MCP callers (and vice versa)
     limiter = FailLimiter(config.auth_fail_limit, config.auth_fail_window)
     hook_limiter = FailLimiter(config.auth_fail_limit, config.auth_fail_window)
@@ -269,6 +289,7 @@ def create_app(
     app.state.stack = stack
     app.state.config = config
     app.state.limiters = app_limiters
+    app.state.gate = gate
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_exc(_request: Request, exc: StarletteHTTPException):
@@ -277,7 +298,7 @@ def create_app(
 
     def auth_failure(request: Request) -> JSONResponse | None:
         # a valid token always passes; the rate limit only applies to failed authentication
-        if _token_ok(_supplied_token(request), token):
+        if bridge_token_ok(_supplied_token(request)):
             return None
         key = _client_key(request)
         if wait := limiter.retry_after(key):
@@ -293,13 +314,13 @@ def create_app(
 
     @app.get("/bridge/manifest")
     async def manifest(request: Request):
-        if (denied := auth_failure(request)) is not None:
+        if (denied := closed("bridge") or auth_failure(request)) is not None:
             return denied
         return stack.manifest()
 
     @app.post("/bridge/call/{name}")
     async def call(name: str, request: Request):
-        if (denied := auth_failure(request)) is not None:
+        if (denied := closed("bridge") or auth_failure(request)) is not None:
             return denied
         try:
             raw = await _read_body(request, config.max_body)
@@ -329,13 +350,15 @@ def create_app(
 
     @app.get("/bridge/events")
     async def events(request: Request, since: int = 0, limit: int = 100):
-        if (denied := auth_failure(request)) is not None:
+        if (denied := closed("bridge") or auth_failure(request)) is not None:
             return denied
         limit = max(1, min(limit, 500))
         return {"ok": True, "events": stack.event_log.since(since, limit), "last_id": stack.event_log.last_id}
 
     @app.post("/hook/{name}")
     async def incoming_hook(name: str, request: Request):
+        if (denied := closed("hook")) is not None:
+            return denied
         key = _client_key(request)
         hook = stack.hooks.get(name)
         try:
@@ -344,32 +367,36 @@ def create_app(
             return _json_error(413, ErrorCode.PAYLOAD_TOO_LARGE, f"body larger than {config.hook_max_body} bytes")
 
         via = None
-        secret = config.hook_secret
+        hook_secrets = [x for x in (config.hook_secret, gate.hook_secret) if x]
         ts_header = request.headers.get("x-timestamp")
         sig_header = request.headers.get("x-signature")
         ts_fresh = ts_header is not None and _fresh(ts_header, config.hook_tolerance)
-        if secret and sig_header and ts_fresh and verify_signature(
-            secret, raw, ts_header, sig_header, tolerance=config.hook_tolerance
-        ):
-            via = "signature"  # replay-protected form: hmac(secret, timestamp + "." + body)
-        elif secret and not config.hook_require_timestamp and verify_hook_signature(secret, raw, sig_header):
-            via = "signature"  # v1 form: hmac(secret, body); replayable, see SECURITY.md
-        elif _token_ok(_supplied_token(request), token):
+        for secret in hook_secrets:
+            if sig_header and ts_fresh and verify_signature(
+                secret, raw, ts_header, sig_header, tolerance=config.hook_tolerance
+            ):
+                via = "signature"  # replay-protected form: hmac(secret, timestamp + "." + body)
+            elif not config.hook_require_timestamp and verify_hook_signature(secret, raw, sig_header):
+                via = "signature"  # v1 form: hmac(secret, body); replayable, see SECURITY.md
+            if via:
+                break
+        if via is None and bridge_token_ok(_supplied_token(request)):
             via = "token"
-        elif secret and request.headers.get("x-stack-signature") and verify_signature(
-            secret, raw, request.headers.get("x-stack-timestamp"), request.headers.get("x-stack-signature"),
-            tolerance=config.hook_tolerance,
-        ):
-            via = "stack-signature"
-        elif (secret and hook is not None and hook.body_secret_field and not config.hook_require_timestamp
-              and (ts_header is None or ts_fresh)):
+        if via is None and request.headers.get("x-stack-signature"):
+            for secret in hook_secrets:
+                if verify_signature(secret, raw, request.headers.get("x-stack-timestamp"),
+                                    request.headers.get("x-stack-signature"), tolerance=config.hook_tolerance):
+                    via = "stack-signature"
+                    break
+        if (via is None and hook_secrets and hook is not None and hook.body_secret_field
+                and not config.hook_require_timestamp and (ts_header is None or ts_fresh)):
             try:
                 parsed = json.loads(raw)
             except (ValueError, RecursionError):
                 parsed = None
             if isinstance(parsed, dict):
                 supplied = parsed.get(hook.body_secret_field)
-                if isinstance(supplied, str) and _token_ok(supplied, secret):
+                if isinstance(supplied, str) and any(_token_ok(supplied, x) for x in hook_secrets):
                     via = "body-secret"
                     parsed.pop(hook.body_secret_field, None)
                     raw = json.dumps(parsed, ensure_ascii=False).encode()
@@ -404,7 +431,7 @@ def create_app(
 
     @app.post("/mcp")
     async def mcp_post(request: Request):
-        if (denied := auth_failure(request)) is not None:
+        if (denied := closed("mcp") or auth_failure(request)) is not None:
             return denied
         version = request.headers.get("mcp-protocol-version")
         if version and version not in SUPPORTED_PROTOCOL_VERSIONS:
@@ -425,11 +452,15 @@ def create_app(
 
     @app.get("/mcp")
     async def mcp_get():
+        if (denied := closed("mcp")) is not None:
+            return denied
         return _json_error(405, "method_not_allowed", "this server does not offer an SSE stream; use POST",
                            {"Allow": "POST"})
 
     @app.delete("/mcp")
     async def mcp_delete():
+        if (denied := closed("mcp")) is not None:
+            return denied
         return _json_error(405, "method_not_allowed", "stateless server: no session to delete", {"Allow": "POST"})
 
     return app

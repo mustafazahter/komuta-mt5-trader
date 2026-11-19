@@ -21,6 +21,7 @@ from .events import (
     verify_hook_signature,
     verify_signature,
 )
+from .gate import SURFACES as GATE_SURFACES, BridgeGate
 from .plugins import load_plugins
 from .redact import redact, register_secret
 from .registry import (
@@ -54,6 +55,8 @@ __all__ = [
     # events
     "EventLog", "WebhookDispatcher", "WebhookTarget", "parse_webhooks_out", "webhooks_out_from_env", "sign",
     "verify_signature", "hook_signature", "verify_hook_signature",
+    # gate
+    "BridgeGate", "GATE_SURFACES",
     # bridges
     "Bridges", "Bridge", "parse_bridges", "bridges_from_env",
     # confirm

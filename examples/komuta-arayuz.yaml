@@ -19,6 +19,7 @@
 #    - muaf yollar açılmazsa ai-bot / n8n / MCP istemcileri köprüye ulaşamaz (Komuta girişi engeller).
 #    - arayüz emir AÇAMAZ, modu DEĞİŞTİREMEZ, CONFIRM_TRADES'i KAPATAMAZ; yalnız risk azaltır
 #      (kapat / iptal / durdur, her biri önizleme + onay) ve güvenli ayarları değiştirir.
+#    - köprü kapısı varsayılan açık: kullanılmayan /mcp, /hook yüzeyini MCP_ENABLED/HOOKS_ENABLED=false ile kapat.
 #    - /ea/sync yine dışarıda YOK (EA dinleyicisi yalnız 127.0.0.1).
 #  MODE yine demo. Doğrula: python <stack-spec>/tools/validate_stack.py examples/komuta-arayuz.yaml --allow-placeholders
 # ============================================================================
@@ -114,6 +115,8 @@ services:
       # --- yönetim arayüzü (docs/ARAYUZ.md)
       - name: UI_AUTH
         value: komuta             # Komuta kimliği (x-komuta-identity, ES256) doğrulanır; yoksa arayüz kapalı
+      - name: UI_FORCE_PROTECTION
+        value: "1"                # önerilen: panel korumasının (giriş zorunluluğu) kapatılmasını yasaklar
       - name: UI_ALLOWED_HOSTS
         value: <servis-host>      # servisin public host'u (ör. mt5-trader-xxxx.komuta.app); kimlik jetonu aud kontrolü
       - name: BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP

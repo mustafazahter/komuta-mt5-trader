@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>İlk kurulum · Yönetim</title>
+  <link rel="stylesheet" href="/ui/_kit/komuta-ui.css">
+  <script src="/ui/_kit/komuta-ui.js"></script>
+  <script src="/ui/_kit/setup.js" defer></script>
+</head>
+<body data-kui-public>
+  <main class="auth">
+    <form class="card auth-card form" method="post" action="/ui/setup" id="setup-form" novalidate>
+      <div class="brand">
+        <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#shield"/></svg></span>
+        <span>
+          <span class="brand-name brand-name-lg">İlk kurulum</span>
+          <span class="brand-sub">First-time setup · choose the admin password</span>
+        </span>
+      </div>
+      <div class="callout">
+        <svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#info"/></svg>
+        <span>Kurulum kodu servisin başlangıç günlüğündedir (Komuta konsolu → Loglar: <code>Kurulum kodu</code>). Kod tek kullanımlıktır, yeniden başlatınca değişir.</span>
+      </div>
+      <div class="callout callout-danger" id="setup-error" role="alert" hidden>
+        <svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#alert"/></svg>
+        <span id="setup-error-text"></span>
+      </div>
+      <input type="hidden" name="next" id="setup-next" value="/ui/">
+      <div class="field">
+        <label for="code">Kurulum kodu / Setup code</label>
+        <input class="input mono" id="code" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" required autofocus>
+      </div>
+      <div class="field">
+        <label for="password">Yeni parola / New password</label>
+        <input class="input" id="password" name="password" type="password" autocomplete="new-password" minlength="10" required>
+        <span class="hint">En az 10 karakter; yaygın parolalar kabul edilmez.</span>
+      </div>
+      <div class="field">
+        <label for="password2">Parola tekrar / Repeat</label>
+        <input class="input" id="password2" name="password2" type="password" autocomplete="new-password" required>
+      </div>
+      <button class="btn btn-primary btn-block" type="submit">
+        Parolayı kaydet / Save password
+        <span class="btn-trail" aria-hidden="true"><svg class="icon"><use href="/ui/_kit/icons.svg#arrow-right"/></svg></span>
+      </button>
+    </form>
+  </main>
+</body>
+</html>

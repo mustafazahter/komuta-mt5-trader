@@ -5,7 +5,7 @@ Rules (design §13): alg must be ES256, ``kid`` must be in the published key set
 ``komuta-access``, ``aud`` is the service's own host, ``exp``/``nbf`` valid, ``sid`` and ``sub``
 present. The convenience headers ``x-komuta-user-id`` / ``x-komuta-user-email`` are never trusted.
 
-Requires the optional ``cryptography`` package (``pip install "komuta-stack-kit[ui]"``).
+Requires the optional ``cryptography`` package (``pip install komuta-stack-ui``).
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from typing import Any
 
 import httpx
 
-log = logging.getLogger("stack_kit.ui")
+log = logging.getLogger("stack_ui")
 
 try:  # optional dependency
     from cryptography.exceptions import InvalidSignature

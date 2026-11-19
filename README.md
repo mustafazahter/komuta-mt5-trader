@@ -188,7 +188,7 @@ rehberi ve günlük. Açık/koyu tema, mobil uyumlu, derleme adımı ve dış is
   onay, çekirdeğin mod/hesap/kill-switch korumalarından geçer) ve yalnız `DEFAULT_SYMBOL`, `DEFAULT_LOT`, `SYMBOL_ALIASES`.
 - **Asla:** yeni emir, bot başlatma, mod değiştirme, `CONFIRM_TRADES`'i kapatma, sırrı gösterme (yalnız `…son4`).
 - **Kimlik:** varsayılan `UI_AUTH=komuta` (Komuta girişi + kimlik iletme; yoksa arayüz kapalı), kendi barındıranlar için
-  `UI_AUTH=password` + `UI_PASSWORD`.
+  `UI_AUTH=password` (ilk kurulum: günlükteki kurulum kodu ya da `UI_PASSWORD`; `UI_FORCE_PROTECTION=1` önerilir).
 - **Erişim:** varsayılan manifestte köprü dışarı açık olmadığı için arayüz de dışarıdan görünmez. Yayınlamak için
   [`examples/komuta-arayuz.yaml`](examples/komuta-arayuz.yaml) (bu durumda uzak ekran yayınlanmaz).
 

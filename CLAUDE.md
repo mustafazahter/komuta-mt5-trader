@@ -20,18 +20,19 @@ Tasarım: `../docs/superpowers/specs/2026-11-19-komuta-stack-design.md` §8.
 - `plugins/` geliştirici alanı · `experts/<ad>/` EA botları (`bot.yaml`) · `strategies/*.py` Python stratejileri
 - `tests/` pytest + `ea_sim.py` (EA simülatörü; bot/strateji komutları dahil)
 - `komuta.yaml` varsayılan manifest · `examples/` seçenekli manifestler · `docs/` belgeler
-- `stack_kit/` VENDOR (düzenleme; `scripts/sync-kit.sh`) · `.claude/skills/` beceriler
+- `stack_kit/` VENDOR (düzenleme; `scripts/sync-kit.sh`) · `stack_ui/` panel VENDOR (düzenleme; `../stack-ui/scripts/sync-ui.sh`) · `.claude/skills/` beceriler
 
 ## Komutlar (hepsi doğrulandı)
 
 - Kurulum: `uv venv --python 3.12 && uv pip install --python .venv/bin/python -e ".[dev]"`
 - Test: `.venv/bin/python -m pytest -q`
 - Çekirdek (MT5'siz): `MODE=dry .venv/bin/python -m mt5_trader.main` (köprü 127.0.0.1:8081, EA 127.0.0.1:8080)
-- Arayüz: `MODE=dry UI_AUTH=password UI_PASSWORD=<8+> EA_TOKEN=<8+> DATA_DIR=/tmp/mt5-ui .venv/bin/python -m mt5_trader.main` → `http://127.0.0.1:8081/ui/`
+- Arayüz: `MODE=dry UI_AUTH=password EA_TOKEN=<8+> DATA_DIR=/tmp/mt5-ui .venv/bin/python -m mt5_trader.main` → `http://127.0.0.1:8081/ui/setup` (kurulum kodu günlükte; ya da `UI_PASSWORD=<8+>`)
 - EA simülatörü: `.venv/bin/python tests/ea_sim.py --url http://127.0.0.1:8080/ea/sync --token <EA_TOKEN>`
 - Araçlar: `.venv/bin/python -m stack_kit tools --module mt5_trader.kit_module`
 - Manifest: `python ../stack-spec/tools/validate_stack.py komuta.yaml --allow-placeholders --strict`
-- Kit güncelle: `scripts/sync-kit.sh [../stack-kit]` · `.env`: `scripts/setup.sh`
+- Kit + panel güncelle: `scripts/sync-kit.sh` (`../stack-kit` ve `../stack-ui`) · `.env`: `scripts/setup.sh`
+- Köprü kapısı: `DATA_DIR=<veri> .venv/bin/python -m stack_kit gate status|enable|disable ...`
 
 ## Kurallar
 
@@ -49,5 +50,5 @@ Tasarım: `../docs/superpowers/specs/2026-11-19-komuta-stack-design.md` §8.
 - Repoya gerçek/lisanslı EA dosyası (`.ex5`) koyma (`experts/ornek` yalnız yer tutucu).
 - Yönetim arayüzüne emir açma, bot/strateji başlatma, mod değiştirme (`MODE`/`LIVE_ACK`), `CONFIRM_TRADES` kapatma, sınır yükseltme veya genel araç çağırma ucu ekleme; arayüzde yalnız risk azaltan `confirm=True` araçlar, iki adımla (`two_step`).
 - Sırrı arayüzde/API'de/hata mesajında geri gösterme (yalnız `…son4`); `/ui`'yi EA dinleyicisine bağlama.
-- `stack_kit/` içinde düzenleme (kit reposunda yap, sync et).
+- `stack_kit/` veya `stack_ui/` içinde düzenleme (kendi repolarında yap, sync et); `mount_ui`'de `bridge_panel=False` ve `allow_protection_off=False`'u değiştirme.
 - git commit/push (kullanıcı yapar).

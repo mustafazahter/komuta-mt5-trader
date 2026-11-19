@@ -103,6 +103,8 @@ services:
       #     DIŞARIDAN GÖRÜNMEZ. Açmak için examples/komuta-arayuz.yaml (docs/ARAYUZ.md).
       - name: UI_AUTH
         value: komuta             # Komuta kimliği yoksa arayüz kapalı (güvenli varsayılan)
+      - name: UI_FORCE_PROTECTION
+        value: "1"                # panel korumasının kapatılmasını yasaklar (önerilen)
       # - name: UI_ALLOWED_HOSTS  # arayüz yayınlanınca: servisin public host'u (kimlik jetonu aud kontrolü)
       #   value: <servis-host>
       - name: LOG_LEVEL

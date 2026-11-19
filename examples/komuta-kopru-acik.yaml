@@ -13,6 +13,14 @@
 #      burada HTTP kısayolu da kapalı: BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true)
 #    - uzak ekran: bu manifestte YAYINLANMAZ (VNC şifresi tek başına zayıf: ilk 8 karakter)
 #    - /ea/sync: dışarıda YOK (EA dinleyicisi yalnız 127.0.0.1)
+#  DIŞARIDAN ERİŞİLEN YÜZEYLER (bu manifestle, 8081 üzerinden, Komuta girişi olmadan):
+#    - /health              açık (yalnız durum, sır yok)
+#    - /bridge/*            BRIDGE_TOKEN (Bearer) — araç çağrıları, manifest, olaylar
+#    - /mcp                 BRIDGE_TOKEN (Bearer) — Claude vb. MCP istemcileri
+#    - /hook/<ad>           HOOK_SECRET (HMAC) — gelen webhook
+#    - /ui                  yönetim arayüzü; UI_AUTH=komuta ve Komuta kimliği gelmediği için KAPALI (403)
+#  Kullanmadığın yüzeyi köprü kapısıyla kapat (kapalı = 404): env MCP_ENABLED=false / HOOKS_ENABLED=false /
+#  BRIDGE_ENABLED=false ya da `python -m stack_kit gate disable mcp` (docs/KOPRULER.md).
 #  MODE yine demo. Doğrula: python <stack-spec>/tools/validate_stack.py examples/komuta-kopru-acik.yaml --allow-placeholders
 # ============================================================================
 version: 1
@@ -106,6 +114,16 @@ services:
         value: "8081"
       - name: EA_PORT
         value: "8080"
+      # --- köprü kapısı: kullanılmayan yüzeyi kapat (kapalı = 404). Varsayılan üçü de açık.
+      # - name: MCP_ENABLED
+      #   value: "false"
+      # - name: HOOKS_ENABLED
+      #   value: "false"
+      # --- yönetim arayüzü bu portta da görünür: Komuta kimliği yoksa kapalı kalır
+      - name: UI_AUTH
+        value: komuta
+      - name: UI_FORCE_PROTECTION
+        value: "1"                # panel korumasının kapatılmasını yasaklar
       - name: BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP
         value: "true"             # açık köprüde "confirmed:true" kısayolu KAPALI: her işlem önizleme + confirm_id
       - name: EXNESS_SERVERS

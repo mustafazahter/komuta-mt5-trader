@@ -1,7 +1,7 @@
 """Small admin UI for stacks, protected by Komuta sign-in (or a password when self-hosted).
 
     from stack_kit import create_app
-    from stack_kit.ui import mount_ui
+    from stack_ui import mount_ui
 
     app = create_app(stack)
     mount_ui(app, stack, title="My stack", static_dir="ui", api_router=my_router)
@@ -36,17 +36,22 @@ import httpx
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
-from ..app import FailLimiter
-from ..redact import register_secret
-from ..registry import Stack, get_stack
-from ..settings import env_bool, env_int, env_list, env_str
+from stack_kit.app import FailLimiter
+from stack_kit.redact import REVEAL_ATTR, register_secret
+from stack_kit.gate import SURFACES as GATE_SURFACES
+from stack_kit.registry import Stack, get_stack
+from stack_kit.settings import env_bool, env_int, env_list, env_str
 from . import identity as _identity
 from .identity import DEFAULT_KEYS_URL, IdentityError, KeySet, KomutaIdentity, verify_identity
+from .auth import (
+    DISABLE_PHRASE, MIN_PASSWORD, SCRYPT_N, SCRYPT_P, SCRYPT_R, AuthStore, new_setup_code, normalize_code,
+    password_problem,
+)
 from .stores import SecretStore, Setting, SettingsStore, data_dir, mask, secret_store, settings_store
 
-log = logging.getLogger("stack_kit.ui")
+log = logging.getLogger("stack_ui")
 
-ASSETS_DIR = Path(__file__).resolve().parent.parent / "ui_assets"
+ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 SESSION_COOKIE = "skui_session"
 CSRF_COOKIE = "skui_csrf"
 CSRF_HEADER = "x-csrf-token"
@@ -66,7 +71,7 @@ SECURITY_HEADERS = {
 __all__ = [
     "mount_ui", "UIConfig", "UIUser", "UIRuntime", "UIAuthError", "safe_next", "KOMUTA_SETUP_STEPS", "current_user", "require_csrf", "settings_router",
     "secrets_router", "SecretStore", "SettingsStore", "Setting", "secret_store", "settings_store", "mask",
-    "data_dir", "KomutaIdentity", "IdentityError", "verify_identity", "KeySet", "DEFAULT_KEYS_URL",
+    "data_dir", "AuthStore", "password_problem", "DISABLE_PHRASE", "KomutaIdentity", "IdentityError", "verify_identity", "KeySet", "DEFAULT_KEYS_URL",
 ]
 
 
@@ -75,9 +80,12 @@ __all__ = [
 
 @dataclass
 class UIConfig:
-    """UI settings. :meth:`from_env` reads the ``UI_*`` variables."""
+    """UI settings. :meth:`from_env` reads the ``UI_*`` variables.
 
-    auth: str = "komuta"  # komuta | password | off
+    ``auth=None`` means "not configured": ``mount_ui(default_auth=...)`` decides (default ``komuta``).
+    """
+
+    auth: str | None = None  # komuta | password | auto | off
     allow_insecure: bool = False
     identity_keys_url: str = DEFAULT_KEYS_URL
     allowed_hosts: list[str] = field(default_factory=list)
@@ -90,12 +98,19 @@ class UIConfig:
     login_fail_window: float = 300.0
     key_cache_ttl: float = 300.0
     leeway: int = 60
+    force_protection: bool = False
+    setup_code: str | None = None
+    setup_fail_limit: int = 5
+    setup_fail_window: float = 900.0
+    setup_lock_after: int = 20
+    auth_path: str | None = None  # default DATA_DIR/ui-auth.json
     keys_transport: httpx.AsyncBaseTransport | None = None  # tests
 
     @classmethod
     def from_env(cls) -> "UIConfig":
+        auth = env_str("UI_AUTH")
         return cls(
-            auth=(env_str("UI_AUTH", "komuta") or "komuta").lower(),
+            auth=auth.lower() if auth else None,
             allow_insecure=env_bool("UI_ALLOW_INSECURE", False),
             identity_keys_url=env_str("UI_IDENTITY_KEYS_URL", DEFAULT_KEYS_URL) or DEFAULT_KEYS_URL,
             allowed_hosts=env_list("UI_ALLOWED_HOSTS"),
@@ -104,12 +119,14 @@ class UIConfig:
             session_secret=env_str("UI_SESSION_SECRET"),
             session_ttl=env_int("UI_SESSION_TTL", 12 * 3600),
             cookie_secure=(env_str("UI_COOKIE_SECURE", "auto") or "auto").lower(),
+            force_protection=env_bool("UI_FORCE_PROTECTION", False),
+            setup_code=env_str("UI_SETUP_CODE"),
         )
 
 
 @dataclass(frozen=True)
 class UIUser:
-    """The signed-in UI user. ``method``: ``komuta`` | ``password`` | ``off``."""
+    """The UI user. ``method``: ``komuta`` | ``password`` | ``off`` | ``unprotected`` (protection switched off)."""
 
     id: str
     email: str | None
@@ -149,50 +166,74 @@ def _host_only(value: str | None) -> str | None:
     return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
 
 
+def _same(a: str, b: str) -> bool:
+    """Constant-time string comparison that does not leak length via early exit."""
+    return hmac.compare_digest(hashlib.sha256(a.encode()).digest(), hashlib.sha256(b.encode()).digest())
+
+
 # --------------------------------------------------------------------------- runtime
 
 
 class UIRuntime:
     """State of one mounted UI (``app.state.ui``)."""
 
-    def __init__(self, stack: Stack, config: UIConfig, title: str, static_dir: Path | None, index: str):
+    def __init__(self, stack: Stack, config: UIConfig, title: str, static_dir: Path | None, index: str,
+                 default_auth: str = "komuta"):
         self.stack = stack
         self.config = config
+        config.auth = (config.auth or default_auth or "komuta").lower()
         self.title = title
         self.static_dir = static_dir
         self.index = index
         self.disabled_reason: str | None = None
         self.keys = KeySet(config.identity_keys_url, ttl=config.key_cache_ttl, transport=config.keys_transport)
         self.login_limiter = FailLimiter(config.login_fail_limit, config.login_fail_window)
+        self.setup_limiter = FailLimiter(config.setup_fail_limit, config.setup_fail_window)
+        self.setup_failures = 0
         self.revoked: dict[str, float] = {}
         self.started = time.time()
-        self._warned_hosts = False
-        allowed = {e.strip().lower() for e in config.allowed_emails if e.strip()}
-        self.allowed_emails = allowed
-        self._check_config()
+        self.store = AuthStore(config.auth_path)
+        self.allowed_emails = {e.strip().lower() for e in config.allowed_emails if e.strip()}
         register_secret(config.password)
         register_secret(config.session_secret)
-        secret = config.session_secret or secrets.token_urlsafe(32)
-        fingerprint = hashlib.sha256((config.password or "").encode()).hexdigest()
-        # changing UI_PASSWORD (or UI_SESSION_SECRET) invalidates every session
-        self._session_key = hmac.new(secret.encode(), f"stack-kit-ui-session:{fingerprint}".encode(),
-                                     hashlib.sha256).digest()
+        self._secret = config.session_secret or secrets.token_urlsafe(32)
+        self.setup_code: str | None = None
+        self._check_config()
+
+    # -- configuration
+    @property
+    def password_source(self) -> str:
+        """``env`` (UI_PASSWORD), ``stored`` (set in the UI, scrypt hash) or ``none``."""
+        if self.config.password:
+            return "env"
+        return "stored" if self.store.has_password else "none"
+
+    @property
+    def uses_password(self) -> bool:
+        return self.config.auth in ("password", "auto")
+
+    @property
+    def setup_required(self) -> bool:
+        return self.uses_password and self.password_source == "none" and not self.disabled_reason
+
+    @property
+    def protection_enabled(self) -> bool:
+        return True if self.config.force_protection else self.store.protection
 
     def _check_config(self) -> None:
         cfg = self.config
-        if cfg.auth not in ("komuta", "password", "off"):
-            self.disabled_reason = "UI_AUTH must be komuta, password or off"
+        if cfg.auth not in ("komuta", "password", "auto", "off"):
+            self.disabled_reason = "UI_AUTH must be komuta, password, auto or off"
         elif cfg.auth == "komuta" and not _identity.HAVE_CRYPTOGRAPHY:
-            self.disabled_reason = "UI_AUTH=komuta needs the 'cryptography' package (pip install 'komuta-stack-kit[ui]')"
-        elif cfg.auth == "password" and not cfg.password:
-            self.disabled_reason = "UI_AUTH=password needs UI_PASSWORD"
-        elif cfg.auth == "password" and len(cfg.password or "") < 8:
+            self.disabled_reason = "UI_AUTH=komuta needs the 'cryptography' package (pip install 'komuta-stack-ui')"
+        elif self.uses_password and cfg.password is not None and len(cfg.password) < 8:
             self.disabled_reason = "UI_PASSWORD must be at least 8 characters"
         elif cfg.auth == "off" and not cfg.allow_insecure:
             self.disabled_reason = "UI_AUTH=off is refused unless UI_ALLOW_INSECURE=1"
         if self.disabled_reason:
             log.error("admin UI is CLOSED: %s", self.disabled_reason)
-        elif cfg.auth == "off":
+            return
+        if cfg.auth == "off":
             log.warning("!" * 72)
             log.warning("!!  ADMIN UI WITHOUT AUTHENTICATION (UI_AUTH=off, UI_ALLOW_INSECURE=1).")
             log.warning("!!  Anyone who can reach /ui can change settings and secrets.")
@@ -200,20 +241,60 @@ class UIRuntime:
             log.warning("!" * 72)
         elif cfg.auth == "komuta" and not cfg.allowed_hosts:
             log.info("UI_ALLOWED_HOSTS not set: the identity token audience is checked against the request host")
+        if not self.store.protection:
+            if cfg.force_protection:
+                log.warning("admin UI protection was switched off in the panel, but UI_FORCE_PROTECTION=1 keeps it ON")
+            else:
+                log.warning("!" * 72)
+                log.warning("!!  ADMIN UI PROTECTION IS OFF (switched off in the panel).")
+                log.warning("!!  Anyone who knows the link can open /ui. Turn it back on in the panel.")
+                log.warning("!" * 72)
+        if self.setup_required:
+            code = normalize_code(cfg.setup_code) if cfg.setup_code else ""
+            if len(code) >= 8:
+                self.setup_code = code
+                log.warning("admin UI first-time setup: use the setup code from UI_SETUP_CODE")
+            else:
+                self.setup_code = new_setup_code()
+                log.warning("admin UI first-time setup required. Kurulum kodu / setup code (one-time, changes on "
+                            "restart): %s", self.setup_code, extra={REVEAL_ATTR: True})
+            register_secret(self.setup_code)
 
-    # -- sessions (password mode)
+    # -- passwords
+    def check_password(self, password: Any) -> bool:
+        if not isinstance(password, str) or not password:
+            return False
+        if self.config.password:
+            return _same(password, self.config.password)
+        return self.store.verify(password)
+
+    def check_setup_code(self, code: Any) -> bool:
+        if not self.setup_code:
+            return False
+        return _same(normalize_code(code), normalize_code(self.setup_code))
+
+    # -- sessions
+    def _session_key(self) -> bytes:
+        if self.config.password:
+            fingerprint = hashlib.sha256(self.config.password.encode()).hexdigest()
+        else:
+            fingerprint = self.store.password_fingerprint
+        # changing the password (or UI_SESSION_SECRET) invalidates every session
+        return hmac.new(self._secret.encode(), f"stack-kit-ui-session:{fingerprint}".encode(), hashlib.sha256).digest()
+
     def make_session(self) -> tuple[str, str, str]:
         sid = secrets.token_urlsafe(16)
         csrf = secrets.token_urlsafe(24)
-        payload = _b64e(json.dumps({"sid": sid, "exp": int(time.time()) + self.config.session_ttl}).encode())
-        sig = _b64e(hmac.new(self._session_key, payload.encode(), hashlib.sha256).digest())
+        payload = _b64e(json.dumps({"sid": sid, "exp": int(time.time()) + self.config.session_ttl,
+                                    "v": self.store.session_version}).encode())
+        sig = _b64e(hmac.new(self._session_key(), payload.encode(), hashlib.sha256).digest())
         return f"{payload}.{sig}", sid, csrf
 
     def read_session(self, value: str | None) -> str | None:
         if not value or value.count(".") != 1 or len(value) > 1024:
             return None
         payload, sig = value.split(".")
-        expected = _b64e(hmac.new(self._session_key, payload.encode(), hashlib.sha256).digest())
+        expected = _b64e(hmac.new(self._session_key(), payload.encode(), hashlib.sha256).digest())
         if not hmac.compare_digest(expected.encode(), sig.encode()):
             return None
         try:
@@ -221,6 +302,8 @@ class UIRuntime:
         except (ValueError, RecursionError):
             return None
         if not isinstance(data, dict) or not isinstance(data.get("exp"), int) or data["exp"] < time.time():
+            return None
+        if data.get("v") != self.store.session_version:  # "sign out everywhere" / password change
             return None
         sid = data.get("sid")
         if not isinstance(sid, str) or sid in self.revoked:
@@ -260,28 +343,39 @@ class UIRuntime:
         return bool(host) and host in allowed
 
     # -- authentication
+    async def _komuta_user(self, request: Request) -> UIUser:
+        ident = await verify_identity(request.headers.get("x-komuta-identity"), keys=self.keys,
+                                      audiences=self.audiences(request), leeway=self.config.leeway)
+        if self.allowed_emails and (ident.email or "").lower() not in self.allowed_emails:
+            log.info("UI access denied: email not in UI_ALLOWED_EMAILS")
+            raise UIAuthError(403, "ui_forbidden", "this account is not allowed to use the admin UI")
+        return UIUser(id=ident.sub, email=ident.email, method="komuta", session=ident.sid)
+
     async def authenticate(self, request: Request) -> UIUser:
         if self.disabled_reason:
             raise UIAuthError(403, "ui_disabled", "admin UI is disabled: " + self.disabled_reason)
         mode = self.config.auth
         if mode == "off":
             return UIUser(id="local", email=None, method="off")
-        if mode == "password":
-            sid = self.read_session(request.cookies.get(SESSION_COOKIE))
-            if sid is None:
-                raise UIAuthError(401, "ui_login_required", "sign in at /ui/login")
-            return UIUser(id="admin", email=None, method="password", session=sid)
-        try:
-            ident = await verify_identity(request.headers.get("x-komuta-identity"), keys=self.keys,
-                                          audiences=self.audiences(request), leeway=self.config.leeway)
-        except IdentityError as exc:
-            log.info("UI access denied: %s", exc.reason)
-            raise UIAuthError(403, "ui_unauthorized",
-                              "Komuta sign-in required (no valid x-komuta-identity)") from None
-        if self.allowed_emails and (ident.email or "").lower() not in self.allowed_emails:
-            log.info("UI access denied: email not in UI_ALLOWED_EMAILS")
-            raise UIAuthError(403, "ui_forbidden", "this account is not allowed to use the admin UI")
-        return UIUser(id=ident.sub, email=ident.email, method="komuta", session=ident.sid)
+        has_identity = bool(request.headers.get("x-komuta-identity"))
+        if mode == "komuta" or (mode == "auto" and has_identity and _identity.HAVE_CRYPTOGRAPHY):
+            try:
+                return await self._komuta_user(request)
+            except IdentityError as exc:
+                log.info("UI access denied: %s", exc.reason)
+                if mode == "komuta" and self.protection_enabled:
+                    raise UIAuthError(403, "ui_unauthorized",
+                                      "Komuta sign-in required (no valid x-komuta-identity)") from None
+        if not self.protection_enabled:
+            return UIUser(id="anonymous", email=None, method="unprotected")
+        if mode == "komuta":
+            raise UIAuthError(403, "ui_unauthorized", "Komuta sign-in required (no valid x-komuta-identity)")
+        if self.setup_required:
+            raise UIAuthError(401, "ui_setup_required", "first-time setup: open /ui/setup")
+        sid = self.read_session(request.cookies.get(SESSION_COOKIE))
+        if sid is None:
+            raise UIAuthError(401, "ui_login_required", "sign in at /ui/login")
+        return UIUser(id="admin", email=None, method="password", session=sid)
 
 
 # --------------------------------------------------------------------------- dependencies
@@ -467,6 +561,9 @@ def mount_ui(
     no_access_page: Any = None,
     setup_hint: str | None = None,
     root_redirect: bool = True,
+    default_auth: str = "komuta",
+    bridge_panel: bool = True,
+    allow_protection_off: bool = True,
 ) -> UIRuntime:
     """Mount the admin UI on ``app`` (call once, after ``create_app``).
 
@@ -475,7 +572,7 @@ def mount_ui(
         stack: stack shown in ``/ui/api/status`` (default: current stack).
         title: product name shown in the UI (default: stack name).
         static_dir: folder with the stack's own pages, served at ``/ui/``. ``None`` serves the kit's
-            example page (``stack_kit/ui_assets/example``).
+            example page (``stack_ui/assets/example``).
         api_router: one or more ``APIRouter`` mounted under ``/ui/api`` with authentication and CSRF
             protection added automatically.
         config: :class:`UIConfig` (default :meth:`UIConfig.from_env`).
@@ -487,6 +584,14 @@ def mount_ui(
         setup_hint: one extra line shown on the default no-access page (e.g. how to enable this stack's UI).
         root_redirect: answer ``GET``/``HEAD /`` with a 303 to ``/ui/`` (no auth needed; ``/ui/``
             checks identity itself). A ``/`` route registered before ``mount_ui`` always wins.
+        default_auth: auth mode when ``UI_AUTH`` (``config.auth``) is not set: ``komuta`` (default),
+            ``password`` (first-time setup with a one-time setup code) or ``auto`` (Komuta identity if
+            present, else password session).
+        bridge_panel: mount ``/ui/api/bridge`` (bridge gate panel). ``False``: the endpoints do not exist
+            (404) and the example access page hides the section; use it where a panel-made bridge
+            token would be too powerful (e.g. trading stacks with the ``confirmed:true`` shortcut).
+        allow_protection_off: ``False`` removes the "turn protection off" flow entirely (same effect as
+            ``UI_FORCE_PROTECTION=1``).
     Returns the :class:`UIRuntime` (also ``app.state.ui``). Raises ``RuntimeError`` if the app
     already has a UI (mount once; see "birleşik servis" in docs/UI.md).
     """
@@ -495,8 +600,10 @@ def mount_ui(
                            "stack's router via api_router")
     stack = stack or get_stack()
     config = config or UIConfig.from_env()
+    if not allow_protection_off:
+        config.force_protection = True
     root = Path(static_dir).resolve() if static_dir else ASSETS_DIR / "example"
-    runtime = UIRuntime(stack, config, title or stack.name, root, index)
+    runtime = UIRuntime(stack, config, title or stack.name, root, index, default_auth=default_auth)
     app.state.ui = runtime
 
     async def _no_access(request: Request, exc: UIAuthError) -> Response:
@@ -518,9 +625,10 @@ def mount_ui(
     async def _ui_error(request: Request, exc: UIAuthError):
         wants_html = request.method == "GET" and not request.url.path.startswith("/ui/api/")
         if wants_html:
-            if exc.code == "ui_login_required":
+            if exc.code in ("ui_login_required", "ui_setup_required"):
+                page = "/ui/setup" if exc.code == "ui_setup_required" else "/ui/login"
                 target = safe_next(request.url.path + (f"?{request.url.query}" if request.url.query else ""))
-                location = "/ui/login" if target == "/ui/" else f"/ui/login?next={quote(target, safe='/')}"
+                location = page if target == "/ui/" else f"{page}?next={quote(target, safe='/')}"
                 return RedirectResponse(location, status_code=303)
             return await _no_access(request, exc)
         return JSONResponse({"ok": False, "error": {"code": exc.code, "message": exc.message}},
@@ -535,7 +643,7 @@ def mount_ui(
         if path == "/ui" or path.startswith("/ui/"):
             for key, value in SECURITY_HEADERS.items():
                 response.headers.setdefault(key, value)
-            if path.startswith("/ui/api/") or path.startswith("/ui/login") or path == "/ui/logout":
+            if path.startswith(("/ui/api/", "/ui/login", "/ui/setup")) or path == "/ui/logout":
                 response.headers["Cache-Control"] = "no-store"
                 response.headers["Pragma"] = "no-cache"
             if runtime.secure_cookie(request):
@@ -554,6 +662,7 @@ def mount_ui(
     @api.get("/me")
     async def me(user: UIUser = Depends(current_user)):
         return {"ok": True, "user": user.public(), "title": runtime.title, "auth": config.auth,
+                "protection": runtime.protection_enabled, "password": runtime.password_source,
                 "stack": {"name": stack.name, "version": stack.version}}
 
     @api.get("/status")
@@ -571,6 +680,135 @@ def mount_ui(
             "webhooks": {"targets": len(stack.webhooks.targets), **stack.webhooks.stats},
         }
 
+    def client_key(request: Request) -> str:
+        return request.client.host if request.client else "unknown"
+
+    def require_identified(user: UIUser) -> None:
+        if user.method == "unprotected":
+            raise UIAuthError(403, "ui_identity_required",
+                              "protection is off: turn it back on and sign in to change credentials")
+
+    def verify_password_or_fail(request: Request, password: Any) -> None:
+        key = client_key(request)
+        if wait := runtime.login_limiter.retry_after(key):
+            raise UIAuthError(429, "rate_limited", f"too many failed attempts; retry in {wait}s")
+        if not runtime.check_password(password):
+            runtime.login_limiter.fail(key)
+            raise UIAuthError(401, "invalid_password", "wrong password")
+
+    def session_cookie(request: Request, response: Response) -> None:
+        token, _sid, csrf = runtime.make_session()
+        response.set_cookie(SESSION_COOKIE, token, path="/ui", httponly=True, samesite="strict",
+                            secure=runtime.secure_cookie(request), max_age=config.session_ttl)
+        _set_csrf_cookie(request, response, csrf)
+
+    @api.get("/auth")
+    async def auth_status(user: UIUser = Depends(current_user)):
+        return {"ok": True, "mode": config.auth, "user": user.public(),
+                "password": {"source": runtime.password_source,
+                             "can_change": runtime.password_source != "env" and user.method != "unprotected",
+                             "min_length": MIN_PASSWORD},
+                "protection": {"enabled": runtime.protection_enabled, "forced": config.force_protection,
+                               "disable_phrase": DISABLE_PHRASE},
+                "scrypt": {"n": SCRYPT_N, "r": SCRYPT_R, "p": SCRYPT_P}}
+
+    @api.get("/auth/audit")
+    async def auth_audit(limit: int = 50, user: UIUser = Depends(current_user)):
+        return {"ok": True, "audit": runtime.store.audit(max(1, min(limit, 200)))}
+
+    @api.post("/auth/password")
+    async def change_password(request: Request, user: UIUser = Depends(current_user)):
+        require_identified(user)
+        if runtime.password_source == "env":
+            raise UIAuthError(409, "password_managed_by_env", "the password is set by UI_PASSWORD; change it there")
+        body = await _json_body(request)
+        if runtime.password_source == "stored":
+            verify_password_or_fail(request, body.get("current"))
+        new = body.get("new")
+        if (problem := password_problem(new)) is not None:
+            raise UIAuthError(422, "weak_password", problem)
+        runtime.store.set_password(new, actor=user.label)  # bumps the session version: everyone else is out
+        log.warning("admin UI password changed by %s; all sessions were signed out", user.label)
+        response = JSONResponse({"ok": True})
+        if user.method == "password":
+            session_cookie(request, response)
+        return response
+
+    @api.post("/auth/sessions/revoke")
+    async def revoke_sessions(request: Request, user: UIUser = Depends(current_user)):
+        require_identified(user)
+        runtime.store.revoke_sessions(actor=user.label)
+        log.warning("admin UI: all sessions signed out by %s", user.label)
+        response = JSONResponse({"ok": True})
+        response.delete_cookie(SESSION_COOKIE, path="/ui")
+        return response
+
+    @api.post("/auth/protection")
+    async def set_protection(request: Request, user: UIUser = Depends(current_user)):
+        body = await _json_body(request)
+        enabled = body.get("enabled")
+        if not isinstance(enabled, bool):
+            raise UIAuthError(400, "bad_request", "expected {enabled: bool}")
+        if enabled:
+            runtime.store.set_protection(True, actor=user.label)
+            log.warning("admin UI protection turned ON by %s", user.label)
+            return {"ok": True, "protection": True}
+        if config.force_protection:
+            raise UIAuthError(403, "protection_forced", "UI_FORCE_PROTECTION=1: protection cannot be turned off")
+        require_identified(user)
+        if runtime.password_source == "none":
+            raise UIAuthError(409, "password_required", "set a password first; it is needed to turn protection off")
+        verify_password_or_fail(request, body.get("password"))
+        if not isinstance(body.get("confirm"), str) or body["confirm"].strip() != DISABLE_PHRASE:
+            raise UIAuthError(422, "confirm_phrase", f"type exactly: {DISABLE_PHRASE}")
+        runtime.store.set_protection(False, actor=user.label)
+        log.warning("!!  admin UI protection turned OFF by %s: anyone with the link can open /ui", user.label)
+        return {"ok": True, "protection": False}
+
+    gate = getattr(app.state, "gate", None)
+    bridge_config = getattr(app.state, "config", None)
+    if gate is not None and bridge_panel:
+        @api.get("/bridge")
+        async def bridge_status(user: UIUser = Depends(current_user)):
+            env_token = bool(bridge_config and bridge_config.token and not bridge_config.token_generated)
+            generated = bool(bridge_config and bridge_config.token_generated and not gate.has_panel_token)
+            return {"ok": True, **gate.status(),
+                    "env_token": env_token, "generated_token": generated,
+                    "env_hook_secret": bool(bridge_config and bridge_config.hook_secret),
+                    "audit": gate.audit(20)}
+
+        @api.post("/bridge")
+        async def bridge_change(request: Request, user: UIUser = Depends(current_user)):
+            body = await _json_body(request)
+            action = body.get("action")
+            result: dict[str, Any] = {"ok": True}
+            env_token = bool(bridge_config and bridge_config.token and not bridge_config.token_generated)
+            if action in ("set", "set_all"):
+                enabled = body.get("enabled")
+                if not isinstance(enabled, bool):
+                    raise UIAuthError(400, "bad_request", "expected {enabled: bool}")
+                surfaces = list(GATE_SURFACES) if action == "set_all" else [body.get("surface")]
+                if any(name not in GATE_SURFACES for name in surfaces):
+                    raise UIAuthError(400, "bad_request", f"surface must be one of {', '.join(GATE_SURFACES)}")
+                for name in surfaces:
+                    gate.set(name, enabled, actor=user.label)
+                if enabled and not env_token and not gate.has_panel_token and {"bridge", "mcp"} & set(surfaces):
+                    result["token"] = gate.rotate_token(actor=user.label)  # shown once
+            elif action == "rotate_token":
+                result["token"] = gate.rotate_token(actor=user.label)
+            elif action == "revoke_token":
+                gate.revoke_token(actor=user.label)
+            elif action == "rotate_hook_secret":
+                result["hook_secret"] = gate.rotate_hook_secret(actor=user.label)
+            elif action == "revoke_hook_secret":
+                gate.revoke_hook_secret(actor=user.label)
+            else:
+                raise UIAuthError(400, "bad_request", "action: set | set_all | rotate_token | revoke_token | "
+                                                      "rotate_hook_secret | revoke_hook_secret")
+            log.info("bridge gate %s by %s", action, user.label)
+            result.update(gate.status())
+            return JSONResponse(result)
+
     routers = [api_router] if isinstance(api_router, APIRouter) else list(api_router or [])
     for router in routers:
         api.include_router(router)
@@ -579,8 +817,10 @@ def mount_ui(
     # -- login (password mode)
     @app.get("/ui/login", include_in_schema=False)
     async def login_page(request: Request):
-        if config.auth != "password" or runtime.disabled_reason:
+        if not runtime.uses_password or runtime.disabled_reason:
             return RedirectResponse("/ui/", status_code=303)
+        if runtime.setup_required:
+            return RedirectResponse("/ui/setup" + (f"?{request.url.query}" if request.url.query else ""), status_code=303)
         response = _file_response(ASSETS_DIR / "login.html")
         _set_csrf_cookie(request, response)
         return response
@@ -595,8 +835,10 @@ def mount_ui(
                                     status_code=status, headers=headers)
             return RedirectResponse(f"/ui/login?error={code}", status_code=303)
 
-        if config.auth != "password" or runtime.disabled_reason:
+        if not runtime.uses_password or runtime.disabled_reason:
             return fail(403, "ui_disabled", "password sign-in is not enabled")
+        if runtime.setup_required:
+            return fail(409, "ui_setup_required", "first-time setup: open /ui/setup")
         if not runtime.origin_ok(request):
             return fail(403, "csrf_failed", "cross-origin request refused")
         key = request.client.host if request.client else "unknown"
@@ -619,9 +861,7 @@ def mount_ui(
         except (ValueError, RecursionError):
             password = ""
         target = safe_next(next_url if isinstance(next_url, str) else None)
-        if not isinstance(password, str) or not hmac.compare_digest(
-            hashlib.sha256(password.encode()).digest(), hashlib.sha256((config.password or "").encode()).digest()
-        ):
+        if not runtime.check_password(password):
             runtime.login_limiter.fail(key)
             log.info("UI login failed")
             return fail(401, "invalid_password", "wrong password")
@@ -643,6 +883,66 @@ def mount_ui(
         response.delete_cookie(CSRF_COOKIE, path="/ui")
         return response
 
+    # -- first-time setup (password modes without UI_PASSWORD and without a stored password)
+    @app.get("/ui/setup", include_in_schema=False)
+    async def setup_page(request: Request):
+        if not runtime.setup_required:
+            return RedirectResponse("/ui/login" if runtime.uses_password else "/ui/", status_code=303)
+        response = _file_response(ASSETS_DIR / "setup.html")
+        _set_csrf_cookie(request, response)
+        return response
+
+    @app.post("/ui/setup", include_in_schema=False)
+    async def setup(request: Request):
+        is_json = (request.headers.get("content-type") or "").startswith("application/json")
+
+        def fail(status: int, code: str, message: str, headers: dict | None = None) -> Response:
+            if is_json:
+                return JSONResponse({"ok": False, "error": {"code": code, "message": message}},
+                                    status_code=status, headers=headers)
+            return RedirectResponse(f"/ui/setup?error={code}", status_code=303)
+
+        if not runtime.setup_required:
+            return fail(409, "setup_done", "setup is already complete; sign in at /ui/login")
+        if not runtime.origin_ok(request):
+            return fail(403, "csrf_failed", "cross-origin request refused")
+        if runtime.setup_failures >= config.setup_lock_after:
+            return fail(423, "setup_locked", "too many wrong setup codes; restart the service for a new code")
+        key = client_key(request)
+        if wait := runtime.setup_limiter.retry_after(key):
+            return fail(429, "rate_limited", "too many attempts; try again later", {"Retry-After": str(wait)})
+        raw = await request.body()
+        if len(raw) > 4096:
+            return fail(413, "payload_too_large", "body too large")
+        try:
+            if is_json:
+                data = json.loads(raw or b"{}")
+                data = data if isinstance(data, dict) else {}
+            else:
+                data = {k: v[0] for k, v in parse_qs(raw.decode("utf-8", "replace")).items()}
+        except (ValueError, RecursionError):
+            data = {}
+        if not runtime.check_setup_code(data.get("code")):
+            runtime.setup_limiter.fail(key)
+            runtime.setup_failures += 1
+            log.warning("admin UI setup: wrong setup code (%d/%d)", runtime.setup_failures, config.setup_lock_after)
+            if runtime.setup_failures >= config.setup_lock_after:
+                log.error("admin UI setup LOCKED after too many wrong codes; restart the service for a new code")
+            return fail(401, "invalid_setup_code", "wrong setup code")
+        password = data.get("password")
+        if data.get("password2") is not None and data.get("password2") != password:
+            return fail(422, "password_mismatch", "passwords do not match")
+        if (problem := password_problem(password)) is not None:
+            return fail(422, "weak_password", problem)
+        runtime.store.set_password(password, actor="setup")
+        runtime.setup_code = None  # single use
+        log.warning("admin UI first-time setup completed; the setup code is no longer valid")
+        target = safe_next(data.get("next") if isinstance(data.get("next"), str) else None)
+        response: Response = (JSONResponse({"ok": True, "next": target}) if is_json
+                              else RedirectResponse(target, status_code=303))
+        session_cookie(request, response)
+        return response
+
     # -- static files
     @app.get("/ui", include_in_schema=False)
     async def ui_root():
@@ -656,6 +956,11 @@ def mount_ui(
             return JSONResponse({"ok": False, "error": {"code": "not_found", "message": "not found"}},
                                 status_code=404)
         return _file_response(file)
+
+    @app.api_route("/ui/api/{path:path}", methods=["POST", "PUT", "PATCH", "DELETE"], include_in_schema=False)
+    async def ui_api_unknown(path: str):
+        # unknown (or switched-off, e.g. bridge_panel=False) API routes: 404, not 405
+        return JSONResponse({"ok": False, "error": {"code": "not_found", "message": "not found"}}, status_code=404)
 
     @app.get("/ui/{path:path}", include_in_schema=False)
     async def ui_page(path: str, request: Request):

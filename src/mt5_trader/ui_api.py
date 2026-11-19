@@ -1,4 +1,4 @@
-"""Admin UI (``/ui``) of mt5-trader: read-mostly panel on top of ``stack_kit.ui``.
+"""Admin UI (``/ui``) of mt5-trader: read-mostly panel on top of ``stack_ui``.
 
 What the panel CAN do (all behind sign-in + CSRF, all through the existing tools and their guards):
 
@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from stack_kit import env_bool, env_int, env_list, env_str, redact
-from stack_kit.ui import Setting, UIUser, current_user, mount_ui, secret_store, settings_store
+from stack_ui import Setting, UIUser, current_user, mount_ui, secret_store, settings_store
 
 from .config import parse_aliases
 
@@ -235,13 +235,9 @@ def build_router(stack, trader, algo, *, prefs, secrets) -> APIRouter:
                  "min": prefs.schema[n].min, "max": prefs.schema[n].max} for n in prefs.schema]
 
     @router.get("/config")
-    async def config(user: UIUser = Depends(current_user)):
-        ui_cfg = None
-        try:
-            from stack_kit.ui import UIConfig
-            ui_cfg = UIConfig.from_env()
-        except Exception:
-            pass
+    async def config(request: Request, user: UIUser = Depends(current_user)):
+        runtime = getattr(request.app.state, "ui", None)
+        ui_cfg = runtime.config if runtime is not None else None  # resolved mode (UI_AUTH or default_auth)
         locked = [
             {"name": "MODE", "value": s.mode, "note": "yalnız ortam değişkeni / env only; arayüzden değişmez"},
             {"name": "LIVE_ACK", "value": "verildi" if s.live_acknowledged else "yok", "note": "live için zorunlu ifade"},
@@ -460,7 +456,12 @@ def mount_admin_ui(app, stack, *, config=None, data_path: str | Path | None = No
             log.warning("stored UI preference %s ignored (invalid)", name)
     _install_ring()
     router = build_router(stack, trader, algo, prefs=prefs, secrets=secrets)
-    runtime = mount_ui(app, stack, title="mt5-trader", static_dir=UI_DIR, api_router=router, config=config)
+    # bridge_panel=False: the panel never mints bridge tokens or opens /bridge, /mcp, /hook (a bridge token can
+    # place orders). allow_protection_off=False: sign-in can never be switched off (money is at stake).
+    # default_auth stays "komuta": the panel is closed without a Komuta identity.
+    runtime = mount_ui(app, stack, title="mt5-trader", static_dir=UI_DIR, api_router=router, config=config,
+                       default_auth="komuta", bridge_panel=False, allow_protection_off=False,
+                       setup_hint="Kurulum: docs/ARAYUZ.md (Komuta girişi veya UI_AUTH=password)")
     app.state.ui_prefs = prefs
     app.state.ui_router = router  # tests list every panel endpoint from here
     return runtime

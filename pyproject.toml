@@ -26,12 +26,12 @@ mt5-trader = "mt5_trader.main:main"
 
 [tool.setuptools.packages.find]
 where = ["src", "."]
-include = ["mt5_trader*", "stack_kit*"]
+include = ["mt5_trader*", "stack_kit*", "stack_ui*"]
 
 [tool.setuptools.package-data]
 # admin UI static files (plain HTML/CSS/JS) must ship in the wheel / image
 mt5_trader = ["ui/*", "ui/**/*"]
-stack_kit = ["ui_assets/*", "ui_assets/**/*"]
+stack_ui = ["assets/*", "assets/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

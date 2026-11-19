@@ -2,7 +2,7 @@
 
 mt5-trader küçük, okuma ağırlıklı bir yönetim paneli taşır: mod, hesap, EA bağlantısı, pozisyonlar, botlar,
 komut kuyruğu, ayarlar, kurulum rehberi ve günlük. Düz HTML/CSS/JS'dir (derleme yok, dış CDN/yazı tipi yok),
-`stack_kit.ui` üzerine kuruludur ve **köprü portunda** (`HTTP_PORT`, varsayılan 8081) `/ui` altında çalışır.
+`stack_ui` (vendor edilmiş, isteğe bağlı komuta-stack-ui paketi; `stack-ui/scripts/sync-ui.sh` ile güncellenir) üzerine kuruludur ve **köprü portunda** (`HTTP_PORT`, varsayılan 8081) `/ui` altında çalışır.
 
 İçindekiler
 
@@ -51,7 +51,11 @@ Asla yapmaz (testler bu uçların **yokluğunu** doğrular, `tests/test_ui.py`):
 - modu değiştirme (`MODE`, `LIVE_ACK`), `CONFIRM_TRADES`'i kapatma, `MAX_LOT`/`BOT_*` gibi sınırları yükseltme;
 - herhangi bir aracı serbestçe çağıran genel bir uç;
 - sırrı geri gösterme: `TELEGRAM_BOT_TOKEN`, `BRIDGE_TOKEN`, `EA_TOKEN`, `HOOK_SECRET`, `PASSWORD` yalnız
-  "tanımlı/tanımsız" ve `…son4` olarak görünür; arayüzden sır yazılmaz.
+  "tanımlı/tanımsız" ve `…son4` olarak görünür; arayüzden sır yazılmaz;
+- köprü kapısını yönetme: `mount_ui(bridge_panel=False)` ile `/ui/api/bridge` (yüzey aç/kapat, köprü token'ı üretme)
+  **yoktur**, çünkü bir köprü token'ı emir açabilir. Kapı yalnız CLI ile yönetilir (`docs/KOPRULER.md`);
+- giriş korumasını kapatma: `mount_ui(allow_protection_off=False)` ile bu akış mt5-trader'da yoktur (`UI_FORCE_PROTECTION`
+  verilmese de koruma hep açık).
 
 ## 3. Kurulum
 
@@ -79,13 +83,30 @@ Doğrulama: `python ../stack-spec/tools/validate_stack.py examples/komuta-arayuz
 
 ### c) Kendi barındıran / docker compose (`UI_AUTH=password`)
 
-`.env`:
+Varsayılan `UI_AUTH=komuta` kalır (para riski); parola modunu bilerek seçin. `.env`:
 
 ```bash
 UI_AUTH=password
-UI_PASSWORD=<en az 8 karakter>
-UI_SESSION_SECRET=<isteğe bağlı; verilirse yeniden başlatmada oturum düşmez>
+UI_FORCE_PROTECTION=1          # önerilen: panel korumasının kapatılmasını yasaklar
+# UI_PASSWORD=<en az 8>        # verilirse ilk kurulum atlanır, parola yalnız env'den değişir
+# UI_SESSION_SECRET=<...>      # verilirse yeniden başlatmada oturum düşmez
 ```
+
+**İlk kurulum** (`UI_PASSWORD` boşsa): `/ui/` sizi `/ui/setup`'a yönlendirir. Form, sürecin günlüğüne açılışta
+bir kez yazılan **kurulum kodunu** ister:
+
+```
+Kurulum kodu / setup code (one-time, changes on restart): XXXX-XXXX-XXXX
+```
+
+Docker'da `docker compose logs mt5-trader`, Komuta'da servisin **Loglar** sekmesi. Kod tek kullanımlıktır, yeniden
+başlatınca değişir, büyük/küçük harf ve tire önemsizdir; IP başına 15 dk'da 5, toplam 20 yanlış denemede kurulum
+kilitlenir (yeniden başlatın). Parola en az 12 karakter, scrypt ile `DATA_DIR/ui-auth.json`'da (izin 600) saklanır.
+Parolayı unuttunuz: servisi durdurun, `ui-auth.json`'u silin, başlatın → yeni kod. Kendi kodunuz: `UI_SETUP_CODE`.
+
+Panelde parola değiştirme ve tüm oturumları kapatma vardır. `stack_ui`'nin **korumayı kapatma** akışı mt5-trader'da
+kapalıdır (`allow_protection_off=False`; testli). Manifestlerdeki `UI_FORCE_PROTECTION=1` aynı kuralı ortamda da
+belirtir (çift güvence).
 
 `docker compose up --build` sonrası `http://127.0.0.1:8081/ui/` (compose köprü portunu yalnız 127.0.0.1'e
 yayınlar). Dış ağa açacaksanız önüne TLS'li bir ters vekil koyun.
@@ -93,8 +114,9 @@ yayınlar). Dış ağa açacaksanız önüne TLS'li bir ters vekil koyun.
 ### d) MT5'siz yerel deneme (bu makinede çalıştırıldı)
 
 ```bash
-MODE=dry UI_AUTH=password UI_PASSWORD=<8+ karakter> EA_TOKEN=<8+ karakter> DATA_DIR=/tmp/mt5-ui \
-  .venv/bin/python -m mt5_trader.main
+MODE=dry UI_AUTH=password EA_TOKEN=<8+ karakter> DATA_DIR=/tmp/mt5-ui .venv/bin/python -m mt5_trader.main
+# günlükteki "Kurulum kodu / setup code" satırındaki kodla http://127.0.0.1:8081/ui/setup
+# (ya da UI_PASSWORD=<8+ karakter> vererek ilk kurulumu atlayın)
 # başka bir terminalde EA simülatörü (canlı veri):
 .venv/bin/python tests/ea_sim.py --url http://127.0.0.1:8080/ea/sync --token <aynı EA_TOKEN>
 # tarayıcı: http://127.0.0.1:8081/ui/
@@ -106,7 +128,8 @@ MODE=dry UI_AUTH=password UI_PASSWORD=<8+ karakter> EA_TOKEN=<8+ karakter> DATA_
 |---|---|
 | Yer | `/ui` yalnız köprü uygulamasına bağlanır; EA dinleyicisinde (127.0.0.1:8080, `/ea/sync`) `/ui` yoktur ve köprüde `/ea` yoktur (testli). |
 | Kimlik, `komuta` (varsayılan) | Yalnız `x-komuta-identity` JWT'si: ES256, yayımlanan anahtar kümesindeki `kid`, `iss=komuta-access`, `aud` = `UI_ALLOWED_HOSTS` (yoksa istek host'u), `exp`/`nbf`/`sid`/`sub`. `x-komuta-user-id`/`-email` başlıkları yok sayılır. Kimlik yoksa 403 + yönlendirme sayfası. `cryptography` paketi gerekir (bağımlılıklarda). |
-| Kimlik, `password` | `UI_PASSWORD` (≥ 8), imzalı HttpOnly + SameSite=Strict çerez (HTTPS'te Secure), IP başına 5 dk'da 5 hata → 429, parola değişince oturumlar düşer. |
+| Kimlik, `password` | İlk kurulum kodu (günlükte, tek kullanımlık) + scrypt parola ya da `UI_PASSWORD` (≥ 8); imzalı HttpOnly + SameSite=Strict çerez (HTTPS'te Secure), IP başına 5 dk'da 5 hata → 429, parola değişince oturumlar düşer. Koruma kapatılamaz (`allow_protection_off=False`, testli). |
+| Köprü kapısı | Panel kapıyı göremez/değiştiremez (`bridge_panel=False`, `/ui/api/bridge` 404, testli); kapı varsayılan açık, CLI ile yönetilir. |
 | Yanlış yapılandırma | Bilinmeyen `UI_AUTH`, eksik parola, `off` ama `UI_ALLOW_INSECURE` yok → arayüz kapalı (403). |
 | CSRF | Tüm yazma uçları (`POST/PUT/DELETE /ui/api/...`) `X-CSRF-Token` = `skui_csrf` çerezi ve aynı-host `Origin`/`Referer` ister (testli). |
 | Çekirdek korumaları | Risk azaltan eylemler aracın kendisini çağırır: mod, demo hesap, LIVE_ACK, EA çevrimdışı ve kill-switch kontrolleri atlanamaz; onay tek kullanımlık ve argümana bağlı (başka ticket için kullanılamaz, testli). |
@@ -138,7 +161,9 @@ MODE=dry UI_AUTH=password UI_PASSWORD=<8+ karakter> EA_TOKEN=<8+ karakter> DATA_
 | `UI_AUTH` | `komuta` | `komuta`, `password`, `off` (yalnız `UI_ALLOW_INSECURE=1` ile; önerilmez) |
 | `UI_ALLOWED_HOSTS` | — | kimlik jetonunun `aud`'u için kabul edilen host'lar (arayüz yayınlanınca doldurun) |
 | `UI_ALLOWED_EMAILS` | — | izinli e-postalar (boşsa Komuta'nın izin verdiği herkes) |
-| `UI_PASSWORD` | — | parola modu (≥ 8 karakter) |
+| `UI_PASSWORD` | — | parola modu (≥ 8 karakter); boşsa ilk kurulum |
+| `UI_SETUP_CODE` | rastgele (günlükte) | ilk kurulum kodu |
+| `UI_FORCE_PROTECTION` | manifestlerde `1` | korumayı kapatmayı yasaklar; mt5-trader kodda zaten yasaklar |
 | `UI_SESSION_SECRET` | rastgele | oturum imza anahtarı (kalıcı oturum için) |
 | `UI_SESSION_TTL` | `43200` | oturum süresi (sn) |
 | `UI_COOKIE_SECURE` | `auto` | `auto`, `true`, `false` |
