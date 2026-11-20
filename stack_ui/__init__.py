@@ -40,7 +40,7 @@ from stack_kit.app import FailLimiter
 from stack_kit.redact import REVEAL_ATTR, register_secret
 from stack_kit.gate import SURFACES as GATE_SURFACES
 from stack_kit.registry import Stack, get_stack
-from stack_kit.settings import env_bool, env_int, env_list, env_str
+from stack_kit.settings import env_bool, env_float, env_int, env_list, env_str
 from . import identity as _identity
 from .identity import DEFAULT_KEYS_URL, IdentityError, KeySet, KomutaIdentity, verify_identity
 from .auth import (
@@ -106,6 +106,7 @@ class UIConfig:
     setup_fail_window: float = 900.0
     setup_lock_after: int = 200
     setup_lock_seconds: float = 900.0
+    setup_code_relog_seconds: float = 300.0
     trust_forwarded_host: bool = False
     auth_path: str | None = None  # default DATA_DIR/ui-auth.json
     public_url: str | None = None  # UI_PUBLIC_URL: trusted public address (quick-connect prompt)
@@ -128,6 +129,7 @@ class UIConfig:
             setup_code=env_str("UI_SETUP_CODE"),
             public_url=env_str("UI_PUBLIC_URL"),
             trust_forwarded_host=env_bool("UI_TRUST_FORWARDED_HOST", False),
+            setup_code_relog_seconds=env_float("UI_SETUP_CODE_RELOG_SECONDS", 300.0),
         )
 
 
@@ -206,6 +208,8 @@ class UIRuntime:
         register_secret(config.session_secret)
         self._secret = config.session_secret or secrets.token_urlsafe(32)
         self.setup_code: str | None = None
+        self.setup_code_from_env = False
+        self.setup_code_logged_at = 0.0  # time.monotonic() of the last log line with the code
         self.fresh_tokens: dict[str, tuple[str, float]] = {}  # session -> (new bridge token, expiry), memory only
         self._check_config()
 
@@ -263,11 +267,13 @@ class UIRuntime:
             code = normalize_code(cfg.setup_code) if cfg.setup_code else ""
             if len(code) >= 8:
                 self.setup_code = code
+                self.setup_code_from_env = True
                 log.warning("admin UI first-time setup: use the setup code from UI_SETUP_CODE")
             else:
                 self.setup_code = new_setup_code()
                 log.warning("admin UI first-time setup required. Kurulum kodu / setup code (one-time, changes on "
                             "restart): %s", self.setup_code, extra={REVEAL_ATTR: True})
+                self.setup_code_logged_at = time.monotonic()
             register_secret(self.setup_code)
 
     # -- passwords
@@ -277,6 +283,19 @@ class UIRuntime:
         if self.config.password:
             return _same(password, self.config.password)
         return self.store.verify(password)
+
+    def relog_setup_code(self) -> bool:
+        """Write the setup code to the log again (setup page opened), at most once per
+        ``setup_code_relog_seconds`` for the whole process. Never for a UI_SETUP_CODE code. Returns True if logged."""
+        if not self.setup_required or not self.setup_code or self.setup_code_from_env:
+            return False
+        now = time.monotonic()
+        if now - self.setup_code_logged_at < self.config.setup_code_relog_seconds:
+            return False
+        self.setup_code_logged_at = now
+        log.warning("Kurulum kodu / setup code: %s (kurulum sayfası açıldı / setup page opened)",
+                    self.setup_code, extra={REVEAL_ATTR: True})
+        return True
 
     def check_setup_code(self, code: Any) -> bool:
         if not self.setup_code:
@@ -996,7 +1015,10 @@ def mount_ui(
     async def setup_page(request: Request):
         if not runtime.setup_required:
             return RedirectResponse("/ui/login" if runtime.uses_password else "/ui/", status_code=303)
-        response = _file_response(ASSETS_DIR / "setup.html")
+        runtime.relog_setup_code()  # the code goes to the log only, never into this page
+        extra = f'<p class="hint t-center">{html.escape(setup_hint)}</p>' if setup_hint else ""
+        page = (ASSETS_DIR / "setup.html").read_text(encoding="utf-8").replace("{{hint}}", extra)
+        response = Response(page, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-store"})
         _set_csrf_cookie(request, response)
         return response
 
