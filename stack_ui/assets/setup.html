@@ -17,13 +17,15 @@
         <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#shield"/></svg></span>
         <span>
           <span class="brand-name brand-name-lg">İlk kurulum</span>
-          <span class="brand-sub">First-time setup · choose the admin password</span>
+          <span class="brand-sub">Yönetici parolasını belirleyin · set the admin password</span>
         </span>
       </div>
-      <div class="callout">
-        <svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#info"/></svg>
-        <span>Kurulum kodu Komuta konsolunda servis &gt; Loglar'da: arama kutusuna <code>kod</code> yaz, zaman aralığını geniş seç; bulamazsan bu sayfayı yenile, kod log'a yeniden yazılır. Kod tek kullanımlıktır, servis yeniden başlayınca değişir.</span>
-      </div>
+      <ol class="auth-steps">
+        <li>Komuta konsolunda servisin <strong>Loglar</strong> sekmesini açın.</li>
+        <li>Arama kutusuna <code>kod</code> yazın ve <code>XXXX-XXXX-XXXX</code> biçimindeki kodu kopyalayın.</li>
+        <li>Kodu ve seçeceğiniz parolayı aşağıya girin.</li>
+      </ol>
+      <p class="hint">Kod görünmüyorsa zaman aralığını genişletin veya bu sayfayı yenileyin; kod günlüğe yeniden yazılır. Kod tek kullanımlıktır.</p>
       {{hint}}
       <div class="callout callout-danger" id="setup-error" role="alert" hidden>
         <svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#alert"/></svg>
@@ -31,20 +33,20 @@
       </div>
       <input type="hidden" name="next" id="setup-next" value="/ui/">
       <div class="field">
-        <label for="code">Kurulum kodu / Setup code</label>
+        <label for="code">Kurulum kodu</label>
         <input class="input mono" id="code" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" required autofocus>
       </div>
       <div class="field">
-        <label for="password">Yeni parola / New password</label>
+        <label for="password">Yeni parola</label>
         <input class="input" id="password" name="password" type="password" autocomplete="new-password" minlength="10" required>
         <span class="hint">En az 10 karakter; yaygın parolalar kabul edilmez.</span>
       </div>
       <div class="field">
-        <label for="password2">Parola tekrar / Repeat</label>
+        <label for="password2">Parola tekrar</label>
         <input class="input" id="password2" name="password2" type="password" autocomplete="new-password" required>
       </div>
       <button class="btn btn-primary btn-block" type="submit">
-        Parolayı kaydet / Save password
+        Parolayı kaydet
         <span class="btn-trail" aria-hidden="true"><svg class="icon"><use href="/ui/_kit/icons.svg#arrow-right"/></svg></span>
       </button>
     </form>
