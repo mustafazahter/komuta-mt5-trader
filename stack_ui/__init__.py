@@ -25,6 +25,7 @@ import html
 import json
 import logging
 import mimetypes
+import os
 import secrets
 import time
 from dataclasses import dataclass, field
@@ -206,7 +207,7 @@ class UIRuntime:
         self.allowed_emails = {e.strip().lower() for e in config.allowed_emails if e.strip()}
         register_secret(config.password)
         register_secret(config.session_secret)
-        self._secret = config.session_secret or secrets.token_urlsafe(32)
+        self._secret = config.session_secret or self._persisted_session_secret()
         self.setup_code: str | None = None
         self.setup_code_from_env = False
         self.setup_code_logged_at = 0.0  # time.monotonic() of the last log line with the code
@@ -303,6 +304,24 @@ class UIRuntime:
         return _same(normalize_code(code), normalize_code(self.setup_code))
 
     # -- sessions
+    def _persisted_session_secret(self) -> str:
+        """Random session key kept next to the auth file (mode 600), so a restart or a rolling update does not sign
+        everybody out. Without a writable data dir it falls back to a per-process key (sessions end on restart)."""
+        path = Path(self.store.path).with_name("ui-session.key")
+        try:
+            if path.exists():
+                value = path.read_text(encoding="utf-8").strip()
+                if len(value) >= 32:
+                    return value
+            value = secrets.token_urlsafe(32)
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(value)
+            return value
+        except OSError:
+            log.warning("session key could not be stored in %s; sessions will not survive a restart", path.parent)
+            return secrets.token_urlsafe(32)
+
     def _session_key(self) -> bytes:
         if self.config.password:
             fingerprint = hashlib.sha256(self.config.password.encode()).hexdigest()

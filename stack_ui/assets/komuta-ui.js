@@ -31,6 +31,55 @@
 
   // ------------------------------------------------------------- DOM helpers
   /** el("div", {class: "card", onclick: fn}, "text", childNode) */
+  // ------------------------------------------------------------- i18n
+  // Source text is Turkish. With lang "en" every visible string goes through a dictionary (exact match on the trimmed
+  // text, whitespace kept) and then regex rules; unknown text stays as is. Dictionary: window.AIB_I18N_EN / _RULES.
+  var LANG_KEY = "kui-lang";
+  var lang = (function () {
+    try { var v = localStorage.getItem(LANG_KEY); if (v === "tr" || v === "en") return v; } catch (e) { /* storage blocked */ }
+    return "tr";
+  })();
+  function langChosen() { try { return !!localStorage.getItem(LANG_KEY); } catch (e) { return false; } }
+  document.documentElement.setAttribute("lang", lang);
+  var ruleCache = null;
+  function tr(text) {
+    if (lang === "tr" || typeof text !== "string" || !text) return text;
+    var dict = window.AIB_I18N_EN || {};
+    if (dict[text] !== undefined) return dict[text];
+    var m = /^(\s*)([\s\S]*?)(\s*)$/.exec(text), core = m[2];
+    if (!core) return text;
+    if (dict[core] !== undefined) return m[1] + dict[core] + m[3];
+    if (!ruleCache) {
+      ruleCache = [];
+      (window.AIB_I18N_RULES || []).forEach(function (r) { try { ruleCache.push([new RegExp(r[0]), r[1]]); } catch (e) { /* bad rule */ } });
+    }
+    for (var i = 0; i < ruleCache.length; i++) {
+      if (ruleCache[i][0].test(core)) return m[1] + core.replace(ruleCache[i][0], ruleCache[i][1]) + m[3];
+    }
+    return text;
+  }
+  var TR_ATTRS = { placeholder: 1, "aria-label": 1, title: 1, alt: 1 };
+  /** Translate static markup (text nodes and a few attributes) once at start-up. */
+  function translateTree(root) {
+    if (lang === "tr" || !root) return;
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n, nodes = [];
+    while ((n = walker.nextNode())) {
+      var tag = n.parentNode && n.parentNode.nodeName;
+      if (tag !== "SCRIPT" && tag !== "STYLE" && n.nodeValue.trim()) nodes.push(n);
+    }
+    nodes.forEach(function (t) { t.nodeValue = tr(t.nodeValue); });
+    Array.prototype.forEach.call(root.querySelectorAll("[placeholder],[aria-label],[title],[alt]"), function (e) {
+      Object.keys(TR_ATTRS).forEach(function (a) { if (e.hasAttribute(a)) e.setAttribute(a, tr(e.getAttribute(a))); });
+    });
+    if (document.title) document.title = tr(document.title);
+  }
+  function setLang(next) {
+    if (next !== "tr" && next !== "en") return;
+    try { localStorage.setItem(LANG_KEY, next); } catch (e) { /* storage blocked: stays per page load */ }
+    window.location.reload();
+  }
+  function locale() { return lang === "en" ? "en-US" : "tr-TR"; }
+
   function el(tag, attrs) {
     var node = document.createElement(tag);
     if (attrs) {
@@ -38,8 +87,8 @@
         var v = attrs[k];
         if (v === null || v === undefined || v === false) return;
         if (k.slice(0, 2) === "on" && typeof v === "function") node.addEventListener(k.slice(2), v);
-        else if (k === "text") node.textContent = v;
-        else node.setAttribute(k, v === true ? "" : String(v));
+        else if (k === "text") node.textContent = tr(String(v));
+        else node.setAttribute(k, v === true ? "" : (TR_ATTRS[k] ? tr(String(v)) : String(v)));
       });
     }
     for (var i = 2; i < arguments.length; i++) append(node, arguments[i]);
@@ -48,7 +97,7 @@
   function append(node, child) {
     if (child === null || child === undefined || child === false) return;
     if (Array.isArray(child)) { child.forEach(function (c) { append(node, c); }); return; }
-    node.appendChild(child instanceof Node ? child : document.createTextNode(String(child)));
+    node.appendChild(child instanceof Node ? child : document.createTextNode(tr(String(child))));
   }
   function icon(name, cls) {
     var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -79,6 +128,58 @@
   ApiError.prototype = Object.create(Error.prototype);
 
   /** api("/status") or api("/settings/X", {method: "PUT", body: {value: 1}}) — path is under /ui/api. */
+  // ------------------------------------------------------------- "updating" screen
+  // When the service restarts for a new version, requests fail for a few seconds. Show a calm full-page notice,
+  // poll /health, and reload as soon as the server answers again.
+  var updating = (function () {
+    var node = null, timer = null, probing = false, attempts = 0;
+    function brand() { var t = (document.title || "").split("·"); return (t[t.length - 1] || "").trim() || "Panel"; }
+    function health() {
+      var ctl = window.AbortController ? new AbortController() : null;
+      var to = setTimeout(function () { if (ctl) ctl.abort(); }, 3000);
+      return fetch("/health", { cache: "no-store", credentials: "same-origin", signal: ctl ? ctl.signal : undefined })
+        .then(function (r) { clearTimeout(to); return r.ok; }, function () { clearTimeout(to); return false; });
+    }
+    function markCore() {                        // the page's own logo (its favicon) sits in the ring, else a neutral tile
+      var ic = document.querySelector('link[rel~="icon"]');
+      if (ic && ic.getAttribute("href")) return el("img", { class: "upd-logo", src: ic.getAttribute("href"), alt: "" });
+      return el("span", { class: "upd-core" });
+    }
+    function show() {
+      if (node) return;
+      var status = el("span", { class: "upd-status", text: "Yeniden bağlanılıyor…" });
+      node = el("div", { class: "upd-screen", role: "alert", "aria-live": "assertive" },
+        el("div", { class: "upd-card" },
+          el("span", { class: "upd-mark" }, el("span", { class: "upd-orbit" }), markCore()),
+          el("h2", { text: "Güncelleniyor" }),
+          el("p", { text: brand() + " yeni sürüme geçiyor. Birkaç saniye sürer; sayfa hazır olunca kendiliğinden yenilenir." }),
+          el("div", { class: "upd-bar", "aria-hidden": "true" }, el("span")),
+          status));
+      document.body.appendChild(node);
+      poll(status);
+    }
+    function poll(status) {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        attempts += 1;
+        health().then(function (ok) {
+          if (ok) { status.textContent = "Hazır, yenileniyor…"; setTimeout(function () { window.location.reload(); }, 500); return; }
+          status.textContent = "Yeniden bağlanılıyor… (deneme " + attempts + ")";
+          poll(status);
+        });
+      }, 2000);
+    }
+    return {
+      maybe: function () {
+        if (node || probing) return;
+        probing = true;
+        setTimeout(function () {                 // one confirmed failure is enough, but wait a beat: ignore single blips
+          health().then(function (ok) { probing = false; if (!ok) show(); });
+        }, 800);
+      }
+    };
+  })();
+
   function api(path, opts) {
     opts = opts || {};
     var method = (opts.method || "GET").toUpperCase();
@@ -88,6 +189,7 @@
     if (method !== "GET" && method !== "HEAD") headers["X-CSRF-Token"] = cookie("skui_csrf");
     var url = path.charAt(0) === "/" && path.indexOf("/ui/") !== 0 ? "/ui/api" + path : path;
     return fetch(url, { method: method, headers: headers, body: body, credentials: "same-origin", cache: "no-store" })
+      .catch(function (err) { updating.maybe(); throw err; })   // network down: maybe a new version is rolling out
       .then(function (res) {
         return res.text().then(function (text) {
           var data = null;
@@ -98,6 +200,7 @@
           if (res.status === 401 && data && data.error && data.error.code === "ui_setup_required") {
             window.location.assign("/ui/setup");
           }
+          if ((res.status === 502 || res.status === 503 || res.status === 504) && !(data && data.error)) updating.maybe();
           if (!res.ok || (data && data.ok === false)) {
             var err = (data && data.error) || {};
             throw new ApiError(res.status, err.code || "http_" + res.status, err.message || res.statusText || ("İstek başarısız (HTTP " + res.status + ")"), data);
@@ -290,7 +393,7 @@
   // ------------------------------------------------------------- formatting
   function number(n, digits) {
     if (n === null || n === undefined || isNaN(n)) return "—";
-    return Number(n).toLocaleString(document.documentElement.lang || undefined, { maximumFractionDigits: digits === undefined ? 2 : digits });
+    return Number(n).toLocaleString(locale(), { maximumFractionDigits: digits === undefined ? 2 : digits });
   }
   function duration(seconds) {
     seconds = Math.max(0, Math.floor(seconds || 0));
@@ -411,6 +514,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", function () {
+    translateTree(document.body);
     syncThemeButtons();
     $all("[data-theme-toggle]").forEach(function (b) {
       b.addEventListener("click", function () { setTheme(currentTheme() === "dark" ? "light" : "dark"); });
@@ -429,6 +533,7 @@
     el: el, icon: icon, $: $, $all: $all, clear: clear,
     number: number, duration: duration, timeAgo: timeAgo,
     setTheme: setTheme, theme: currentTheme, loadMe: loadMe, me: me, markNav: markNav,
-    protectionBanner: protectionBanner, copyText: copyText, copy: copyText, showOnce: showOnce
+    protectionBanner: protectionBanner, copyText: copyText, copy: copyText, showOnce: showOnce,
+    t: tr, lang: function () { return lang; }, setLang: setLang, langChosen: langChosen, translateTree: translateTree, locale: locale
   };
 })();

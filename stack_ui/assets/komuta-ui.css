@@ -38,6 +38,7 @@
   --shadow-1: 0 1px 2px rgba(14, 20, 27, 0.04);
   --shadow-2: 0 1px 2px rgba(14, 20, 27, 0.04), 0 10px 30px -14px rgba(14, 20, 27, 0.14);
   --shadow-3: 0 2px 6px rgba(14, 20, 27, 0.06), 0 30px 60px -20px rgba(14, 20, 27, 0.28);
+  --shadow-hover: 0 1px 2px rgba(14, 20, 27, 0.04), 0 10px 24px -16px rgba(14, 20, 27, 0.16);
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.7);
 
   --r-sm: 8px;
@@ -74,6 +75,7 @@
     --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
     --shadow-2: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 40px -18px rgba(0, 0, 0, 0.7);
     --shadow-3: 0 2px 8px rgba(0, 0, 0, 0.5), 0 40px 80px -24px rgba(0, 0, 0, 0.85);
+    --shadow-hover: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 24px -16px rgba(0, 0, 0, 0.6);
     --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   }
 }
@@ -89,13 +91,14 @@
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-2: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 40px -18px rgba(0, 0, 0, 0.7);
   --shadow-3: 0 2px 8px rgba(0, 0, 0, 0.5), 0 40px 80px -24px rgba(0, 0, 0, 0.85);
+  --shadow-hover: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 24px -16px rgba(0, 0, 0, 0.6);
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 /* ------------------------------------------------------------------ base */
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
 body {
   margin: 0;
   min-height: 100dvh;
@@ -131,7 +134,7 @@ img, svg { display: block; max-width: 100%; }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .skip-link { position: fixed; left: var(--s-4); top: -60px; z-index: 100; background: var(--ink); color: var(--surface); padding: var(--s-2) var(--s-4); border-radius: var(--r-sm); transition: top var(--dur-2) var(--ease); }
 .skip-link:focus-visible { top: var(--s-4); }
-.icon { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.icon { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .icon-lg { width: 22px; height: 22px; }
 
 /* ------------------------------------------------------------------ app shell */
@@ -217,7 +220,7 @@ img, svg { display: block; max-width: 100%; }
 .card-flush { padding: 0; overflow: hidden; }
 .card-flush > .card-head { padding: var(--s-5) var(--s-5) 0; }
 a.card { color: inherit; transition: transform var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease); }
-a.card:hover { text-decoration: none; transform: translateY(-2px); box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-3), var(--highlight); }
+a.card:hover { text-decoration: none; transform: translateY(-1px); box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-hover), var(--highlight); }
 
 .stat { gap: var(--s-2); }
 .stat-label { font-size: var(--t-sm); color: var(--muted); display: flex; align-items: center; gap: var(--s-2); }
@@ -323,7 +326,7 @@ a.card:hover { text-decoration: none; transform: translateY(-2px); box-shadow: 0
 .dot-danger { background: var(--danger); }
 .dot-accent { background: var(--accent); }
 .dot-live { position: relative; }
-.dot-live::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid currentColor; color: inherit; opacity: 0; animation: kui-pulse 2.4s var(--ease-out) infinite; }
+.dot-live::after { content: none; }  /* no pulsing: status dots stay calm */
 .dot-success.dot-live::after { color: var(--success); }
 
 /* ------------------------------------------------------------------ table */
@@ -426,6 +429,19 @@ a.card:hover { text-decoration: none; transform: translateY(-2px); box-shadow: 0
 .auth-steps li::marker { color: var(--muted); font-weight: 600; }
 .auth-card .brand { justify-content: center; flex-direction: column; text-align: center; gap: var(--s-3); }
 .auth-card .brand-mark { width: 44px; height: 44px; border-radius: 14px; }
+
+/* ------------------------------------------------------------------ updating screen */
+.upd-screen { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: var(--s-4); background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
+.upd-card { width: min(420px, 100%); text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--s-3); padding: var(--s-7) var(--s-6) var(--s-6); border-radius: var(--r-xl); background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--shadow-3), var(--highlight); }
+.upd-card p { color: var(--ink-2); max-width: 34ch; }
+.upd-mark { position: relative; width: 56px; height: 56px; margin-bottom: var(--s-2); }
+.upd-core { position: absolute; inset: 14px; border-radius: 14px; background: linear-gradient(145deg, #f3f5f8, #c9d1db); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), var(--shadow-1); }
+.upd-logo { position: absolute; inset: 9px; width: 38px; height: 38px; filter: drop-shadow(0 1px 3px rgba(14, 20, 27, 0.2)); }
+.upd-orbit { position: absolute; inset: 0; border-radius: 18px; border: 2px solid var(--accent-soft); border-top-color: var(--accent); animation: kui-spin 1.1s linear infinite; }
+.upd-bar { width: 100%; height: 4px; margin-top: var(--s-3); border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
+.upd-bar span { display: block; width: 38%; height: 100%; border-radius: inherit; background: var(--accent); animation: kui-slide 1.4s var(--ease) infinite; }
+.upd-status { font-size: var(--t-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+@keyframes kui-slide { from { transform: translateX(-110%); } to { transform: translateX(290%); } }
 
 /* ------------------------------------------------------------------ motion */
 @keyframes kui-spin { to { transform: rotate(360deg); } }
