@@ -100,7 +100,7 @@
           }
           if (!res.ok || (data && data.ok === false)) {
             var err = (data && data.error) || {};
-            throw new ApiError(res.status, err.code || "http_" + res.status, err.message || res.statusText || "Request failed", data);
+            throw new ApiError(res.status, err.code || "http_" + res.status, err.message || res.statusText || ("İstek başarısız (HTTP " + res.status + ")"), data);
           }
           return data;
         });
