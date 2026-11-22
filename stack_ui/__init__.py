@@ -73,7 +73,7 @@ SECURITY_HEADERS = {
 }
 
 __all__ = [
-    "mount_ui", "inline_icons", "UIConfig", "UIUser", "UIRuntime", "UIAuthError", "safe_next", "KOMUTA_SETUP_STEPS", "current_user", "require_csrf", "settings_router",
+    "mount_ui", "inline_icons", "build_id", "stamp_build", "UIConfig", "UIUser", "UIRuntime", "UIAuthError", "safe_next", "KOMUTA_SETUP_STEPS", "current_user", "require_csrf", "settings_router",
     "secrets_router", "SecretStore", "SettingsStore", "Setting", "secret_store", "settings_store", "mask",
     "data_dir", "build_prompt", "ASSETS_DIR", "KIT_URL", "assets_dir", "details_html", "AuthStore", "password_problem", "DISABLE_PHRASE", "KomutaIdentity", "IdentityError", "verify_identity", "KeySet", "DEFAULT_KEYS_URL",
 ]
@@ -607,6 +607,33 @@ def _file_response(path: Path) -> Response:
     return Response(path.read_bytes(), media_type=ctype, headers={"Cache-Control": "no-cache"})
 
 
+def build_id(*roots: Path) -> str:
+    """Short fingerprint of every UI file (kit assets and the app's own). Changes with each new version."""
+    h = hashlib.sha1()
+    for base in roots:
+        if not base.is_dir():
+            continue
+        for f in sorted(base.rglob("*")):
+            if f.is_file() and f.suffix in (".js", ".css", ".html", ".svg", ".json"):
+                try:
+                    h.update(f.relative_to(base).as_posix().encode())
+                    h.update(f.read_bytes())
+                except OSError:
+                    pass
+    return h.hexdigest()[:12]
+
+
+_HEAD_OPEN = re.compile(r"<head\b[^>]*>", re.I)
+
+
+def stamp_build(page: str, build: str) -> str:
+    """Put ``<meta name="kui-build">`` into a page so the open tab can tell when the server moved on."""
+    m = _HEAD_OPEN.search(page)
+    if not m or 'name="kui-build"' in page:
+        return page
+    return page[:m.end()] + f'<meta name="kui-build" content="{build}">' + page[m.end():]
+
+
 _SPRITE_CACHE: dict[str, tuple[float, str]] = {}
 _BODY_OPEN = re.compile(r"<body\b[^>]*>", re.I)
 _SPRITE_HREF = re.compile(r'href="(?:/ui/_kit/|/ui/|\./)?icons\.svg#')
@@ -799,6 +826,8 @@ def mount_ui(
 
     app.add_exception_handler(UIAuthError, _ui_error)  # type: ignore[arg-type]
 
+    ui_build = build_id(ASSETS_DIR, root)
+
     @app.middleware("http")
     async def _ui_headers(request: Request, call_next):
         response = await call_next(request)
@@ -806,6 +835,7 @@ def mount_ui(
         if path == "/ui" or path.startswith("/ui/"):
             for key, value in SECURITY_HEADERS.items():
                 response.headers.setdefault(key, value)
+            response.headers["X-UI-Build"] = ui_build
             if path.startswith(("/ui/api/", "/ui/login", "/ui/setup")) or path == "/ui/logout":
                 response.headers["Cache-Control"] = "no-store"
                 response.headers["Pragma"] = "no-cache"
@@ -1176,7 +1206,7 @@ def mount_ui(
             return _message_page(runtime.title, "Bulunamadı / Not found",
                                  "Bu sayfa yok. / This page does not exist.", 404)
         if file.suffix == ".html":
-            page = inline_icons(file.read_text(encoding="utf-8"), root)
+            page = stamp_build(inline_icons(file.read_text(encoding="utf-8"), root), ui_build)
             response = Response(page, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
             _set_csrf_cookie(request, response)
             return response

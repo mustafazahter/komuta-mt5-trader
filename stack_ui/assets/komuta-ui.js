@@ -188,6 +188,25 @@
     };
   })();
 
+  // ------------------------------------------------------------- new version while the tab is open
+  // A rolling update keeps the old version serving until the new one is ready, so an open tab never sees an outage
+  // and keeps running old scripts. The server stamps every response with a build id; when it differs from the id
+  // baked into this page, reload (at most once per 30 s so a mixed rollout cannot loop).
+  var newVersion = (function () {
+    var meta = document.querySelector('meta[name="kui-build"]');
+    var mine = meta ? meta.getAttribute("content") : null;
+    var KEY = "kui-reload-at";
+    function recent() { try { return Date.now() - Number(sessionStorage.getItem(KEY) || 0) < 30000; } catch (e) { return false; } }
+    return {
+      check: function (seen) {
+        if (!mine || !seen || seen === mine || recent()) return;
+        try { sessionStorage.setItem(KEY, String(Date.now())); } catch (e) { /* private mode: still reload once */ }
+        toast("Yeni sürüm hazır, sayfa yenileniyor…", { kind: "info", timeout: 1500 });
+        setTimeout(function () { window.location.reload(); }, 1200);
+      }
+    };
+  })();
+
   function api(path, opts) {
     opts = opts || {};
     var method = (opts.method || "GET").toUpperCase();
@@ -199,6 +218,7 @@
     return fetch(url, { method: method, headers: headers, body: body, credentials: "same-origin", cache: "no-store" })
       .catch(function (err) { updating.maybe(); throw err; })   // network down: maybe a new version is rolling out
       .then(function (res) {
+        newVersion.check(res.headers.get("X-UI-Build"));
         return res.text().then(function (text) {
           var data = null;
           try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
