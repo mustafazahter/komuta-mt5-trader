@@ -128,7 +128,7 @@ def test_parse_error_and_info_commands():
         fake = FakeTelegram()
         bot = make(e, fake)
         await bot.process_update(msg("/al lot abc"))
-        assert fake.texts()[-1].startswith("⚠️") and "lot" in fake.texts()[-1]
+        assert fake.texts()[-1].startswith("lot sayı") and "lot" in fake.texts()[-1]
         await bot.process_update(msg("/mod", 2))
         assert "DEMO" in fake.texts()[-1] and "EA: bağlı" in fake.texts()[-1]
         await bot.process_update(msg("/bakiye", 3))

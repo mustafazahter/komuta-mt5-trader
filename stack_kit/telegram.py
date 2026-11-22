@@ -210,7 +210,7 @@ class TelegramBot:
 
     # -- confirmations
     async def ask_confirm(self, chat_id: int, text: str, *, timeout: float | None = None,
-                          yes: str = "✅ Onayla / Confirm", no: str = "❌ İptal / Cancel",
+                          yes: str = "Onayla / Confirm", no: str = "İptal / Cancel",
                           user_id: int | None = None) -> bool:
         """Send ``text`` with Yes/No inline buttons; wait for a press from the same chat.
 
@@ -243,7 +243,7 @@ class TelegramBot:
                     await self.api("editMessageReplyMarkup", chat_id=chat_id, message_id=message_id,
                                    reply_markup={"inline_keyboard": []})
                 with _suppress():
-                    await self.send(chat_id, "⌛ Onay süresi doldu, işlem yapılmadı. / Confirmation expired.")
+                    await self.send(chat_id, "Onay süresi doldu, işlem yapılmadı. / Confirmation expired.")
             return False
         finally:
             self._pending.pop(nonce, None)
@@ -264,7 +264,7 @@ class TelegramBot:
         body = preview if isinstance(preview, str) else json.dumps(preview, ensure_ascii=False, indent=2)
         if len(body) > 3000:
             body = body[:3000] + "\n…"
-        approved = await self.ask_confirm(chat_id, f"⚠️ Onay gerekli / Confirmation required: {name}\n\n{body}",
+        approved = await self.ask_confirm(chat_id, f"Onay gerekli / Confirmation required: {name}\n\n{body}",
                                           user_id=user_id)
         if not approved:
             return {"ok": False, "error": {"code": "cancelled", "message": "cancelled by user"}}
@@ -337,12 +337,12 @@ class TelegramBot:
             if isinstance(result, str) and result:
                 await ctx.reply(result)
         except ToolError as exc:
-            await self._safe_reply(ctx, f"⚠️ {redact(exc.message)}")
+            await self._safe_reply(ctx, f"{redact(exc.message)}")
         except asyncio.CancelledError:
             raise
         except Exception:
             log.exception("handler for %s failed", f"/{ctx.command}" if ctx.command else "message")
-            await self._safe_reply(ctx, "⚠️ Komut çalışırken hata oluştu / The command failed.")
+            await self._safe_reply(ctx, "Komut çalışırken hata oluştu / The command failed.")
         finally:
             _current.reset(token)
 

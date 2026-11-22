@@ -581,11 +581,63 @@
     if (!document.body.hasAttribute("data-kui-public")) me().then(function (m) { protectionBanner(m); configBanner(m); }).catch(function () {});
   });
 
+  // ------------------------------------------------------------- password fields
+  /** passwordField(input) -> wrapper element: the input with an eye button inside the field (show / hide).
+   *  Every <input type="password"> gets one automatically; opt out with data-no-eye. */
+  function passwordField(input) {
+    var parent = input.parentNode;
+    if (parent && parent.classList && parent.classList.contains("pw-wrap")) return parent;
+    var wrap = el("span", { class: "pw-wrap" });
+    var btn = el("button", { class: "pw-eye", type: "button", "aria-pressed": "false",
+      "aria-label": "Parolayı göster", title: "Parolayı göster" }, icon("eye"));
+    function setShown(on) {
+      input.type = on ? "text" : "password";
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      var label = tr(on ? "Parolayı gizle" : "Parolayı göster");
+      btn.setAttribute("aria-label", label);
+      btn.setAttribute("title", label);
+      btn.replaceChild(icon(on ? "eye-off" : "eye"), btn.firstChild);
+    }
+    btn.addEventListener("mousedown", function (e) { e.preventDefault(); });   // keep focus and caret in the field
+    btn.addEventListener("click", function () {
+      var pos = [input.selectionStart, input.selectionEnd];
+      setShown(input.type === "password");
+      input.focus();
+      try { input.setSelectionRange(pos[0], pos[1]); } catch (e) { /* not selectable */ }
+    });
+    if (input.form) input.form.addEventListener("submit", function () { setShown(false); });
+    window.addEventListener("pagehide", function () { setShown(false); });
+    var focused = document.activeElement === input;
+    if (parent) parent.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    wrap.appendChild(btn);
+    if (focused) input.focus();   // moving a node drops focus
+    return wrap;
+  }
+  function enhancePasswords(root) {
+    $all('input[type="password"]:not([data-no-eye])', root || document).forEach(function (input) {
+      if (input.parentNode && !input.parentNode.classList.contains("pw-wrap")) passwordField(input);
+    });
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    enhancePasswords(document);
+    if (!window.MutationObserver) return;
+    new MutationObserver(function (list) {
+      list.forEach(function (m) {
+        Array.prototype.forEach.call(m.addedNodes, function (n) {
+          if (n.nodeType !== 1) return;
+          if (n.matches && n.matches('input[type="password"]')) enhancePasswords(n.parentNode);
+          else if (n.querySelector) enhancePasswords(n);
+        });
+      });
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+
   window.KUI = {
     api: api, ApiError: ApiError, cookie: cookie,
     toast: toast, errorToast: errorToast, confirm: confirmDialog,
     formData: formData, setErrors: setErrors, busy: busy, poll: poll,
-    el: el, icon: icon, iconHref: iconHref, $: $, $all: $all, clear: clear,
+    el: el, passwordField: passwordField, icon: icon, iconHref: iconHref, $: $, $all: $all, clear: clear,
     number: number, duration: duration, timeAgo: timeAgo,
     setTheme: setTheme, theme: currentTheme, loadMe: loadMe, me: me, markNav: markNav,
     protectionBanner: protectionBanner, copyText: copyText, copy: copyText, showOnce: showOnce,

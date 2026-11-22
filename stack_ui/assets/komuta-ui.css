@@ -296,6 +296,17 @@ a.card:hover { text-decoration: none; transform: translateY(-1px); box-shadow: 0
 .input:hover, .select:hover, .textarea:hover { box-shadow: inset 0 0 0 1px var(--muted), var(--shadow-1); }
 .input:focus-visible, .select:focus-visible, .textarea:focus-visible { box-shadow: inset 0 0 0 1px var(--accent), var(--focus); border-radius: var(--r-md); }
 .input[aria-invalid="true"], .select[aria-invalid="true"], .textarea[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--danger); }
+.pw-wrap { position: relative; display: block; width: 100%; }
+.pw-wrap > .input { padding-inline-end: 48px; }
+.pw-eye {
+  position: absolute; inset-block: 0; inset-inline-end: 0; width: 46px;
+  display: grid; place-items: center; border: 0; background: transparent; cursor: pointer;
+  color: var(--muted); border-radius: var(--r-md);
+  transition: color var(--dur-1) var(--ease);
+}
+.pw-eye:hover { color: var(--ink); }
+.pw-eye:focus-visible { outline: 0; color: var(--ink); box-shadow: inset 0 0 0 1px var(--accent), var(--focus); }
+.pw-eye .icon { width: 18px; height: 18px; }
 .input-group { display: flex; gap: var(--s-2); }
 .input-group .input, .input-group .select { flex: 1; min-width: 0; }
 .input-group .btn { min-height: 44px; }
