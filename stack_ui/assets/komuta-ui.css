@@ -503,3 +503,15 @@ a.card:hover { text-decoration: none; transform: translateY(-1px); box-shadow: 0
 /* visibility helpers: same 860px breakpoint as the sidebar/bottom bar */
 @media (max-width: 860px) { .hide-mobile { display: none !important; } }
 @media (min-width: 861px) { .show-mobile { display: none !important; } }
+
+/* ------------------------------------------------------------------ inline icon sprite, image placeholders */
+.kui-sprite { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+/* Logos and pictures: a quiet tile while loading, a fade-in when ready, and no broken-image glyph when they fail. */
+img.kui-img { background: var(--surface-3); border-radius: var(--r-md); }
+img.kui-img.is-loading, img.kui-img.is-failed { color: transparent; }
+img.kui-img.is-loading { opacity: 0; }
+img.kui-img.is-failed { opacity: 0; }
+img.kui-img.is-ready { background: none; }
+@media (prefers-reduced-motion: no-preference) {
+  img.kui-img { transition: opacity var(--dur-2, 0.2s) var(--ease, ease); }
+}

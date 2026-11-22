@@ -104,9 +104,17 @@
     svg.setAttribute("class", "icon" + (cls ? " " + cls : ""));
     svg.setAttribute("aria-hidden", "true");
     var use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    use.setAttribute("href", ICONS + "#" + name);
+    use.setAttribute("href", iconHref(name));
     svg.appendChild(use);
     return svg;
+  }
+  // The server inlines the sprites into the page (svg.kui-sprite): icons then never wait for a second request.
+  // Without that (login pages, old servers) the external file is used.
+  var spriteNode;
+  function iconHref(name, external) {
+    if (spriteNode === undefined) spriteNode = document.querySelector("svg.kui-sprite") || null;
+    if (spriteNode && spriteNode.querySelector('symbol[id="' + name + '"]')) return "#" + name;
+    return (external || ICONS) + "#" + name;
   }
   function $(sel, scope) { return (scope || document).querySelector(sel); }
   function $all(sel, scope) { return Array.prototype.slice.call((scope || document).querySelectorAll(sel)); }
@@ -419,7 +427,7 @@
       b.setAttribute("aria-pressed", dark ? "true" : "false");
       b.setAttribute("aria-label", dark ? "Açık temaya geç / Light theme" : "Koyu temaya geç / Dark theme");
       var use = b.querySelector("use");
-      if (use) use.setAttribute("href", ICONS + (dark ? "#sun" : "#moon"));
+      if (use) use.setAttribute("href", iconHref(dark ? "sun" : "moon"));
     });
   }
   /** Marks the current menu item: by path, and on hash-routed pages also by location.hash.
@@ -513,7 +521,34 @@
     });
   }
 
+  // ------------------------------------------------------------- images: calm placeholder instead of the browser's
+  // broken-image glyph. A tile shows while an image loads (slow network); a failed image stays an empty tile.
+  function watchImage(img) {
+    if (img.getAttribute("data-kui-img")) return;
+    img.setAttribute("data-kui-img", "1");
+    img.classList.add("kui-img");
+    function ok() { img.classList.remove("is-loading", "is-failed"); img.classList.add("is-ready"); }
+    function fail() { img.classList.remove("is-loading"); img.classList.add("is-failed"); }
+    if (img.complete && img.naturalWidth > 0) return ok();
+    if (img.complete && img.getAttribute("src")) return fail();
+    img.classList.add("is-loading");
+    img.addEventListener("load", ok, { once: true });
+    img.addEventListener("error", fail, { once: true });
+  }
+  function watchImages(scope) {
+    var list = (scope.tagName === "IMG") ? [scope] : (scope.querySelectorAll ? scope.querySelectorAll("img") : []);
+    Array.prototype.forEach.call(list, watchImage);
+  }
+  function startImageWatch() {
+    watchImages(document.body);
+    if (!window.MutationObserver) return;
+    new MutationObserver(function (records) {
+      records.forEach(function (r) { Array.prototype.forEach.call(r.addedNodes, function (n) { if (n.nodeType === 1) watchImages(n); }); });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
+    startImageWatch();
     translateTree(document.body);
     syncThemeButtons();
     $all("[data-theme-toggle]").forEach(function (b) {
@@ -530,7 +565,7 @@
     api: api, ApiError: ApiError, cookie: cookie,
     toast: toast, errorToast: errorToast, confirm: confirmDialog,
     formData: formData, setErrors: setErrors, busy: busy, poll: poll,
-    el: el, icon: icon, $: $, $all: $all, clear: clear,
+    el: el, icon: icon, iconHref: iconHref, $: $, $all: $all, clear: clear,
     number: number, duration: duration, timeAgo: timeAgo,
     setTheme: setTheme, theme: currentTheme, loadMe: loadMe, me: me, markNav: markNav,
     protectionBanner: protectionBanner, copyText: copyText, copy: copyText, showOnce: showOnce,

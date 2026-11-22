@@ -26,6 +26,7 @@ import json
 import logging
 import mimetypes
 import os
+import re
 import secrets
 import time
 from dataclasses import dataclass, field
@@ -72,7 +73,7 @@ SECURITY_HEADERS = {
 }
 
 __all__ = [
-    "mount_ui", "UIConfig", "UIUser", "UIRuntime", "UIAuthError", "safe_next", "KOMUTA_SETUP_STEPS", "current_user", "require_csrf", "settings_router",
+    "mount_ui", "inline_icons", "UIConfig", "UIUser", "UIRuntime", "UIAuthError", "safe_next", "KOMUTA_SETUP_STEPS", "current_user", "require_csrf", "settings_router",
     "secrets_router", "SecretStore", "SettingsStore", "Setting", "secret_store", "settings_store", "mask",
     "data_dir", "build_prompt", "ASSETS_DIR", "KIT_URL", "assets_dir", "details_html", "AuthStore", "password_problem", "DISABLE_PHRASE", "KomutaIdentity", "IdentityError", "verify_identity", "KeySet", "DEFAULT_KEYS_URL",
 ]
@@ -606,6 +607,47 @@ def _file_response(path: Path) -> Response:
     return Response(path.read_bytes(), media_type=ctype, headers={"Cache-Control": "no-cache"})
 
 
+_SPRITE_CACHE: dict[str, tuple[float, str]] = {}
+_BODY_OPEN = re.compile(r"<body\b[^>]*>", re.I)
+_SPRITE_HREF = re.compile(r'href="(?:/ui/_kit/|/ui/|\./)?icons\.svg#')
+
+
+def _sprite_symbols(path: Path) -> str:
+    """``<symbol>`` elements of an icon sprite file (comments and the outer ``<svg>`` removed); cached by mtime."""
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return ""
+    cached = _SPRITE_CACHE.get(str(path))
+    if cached and cached[0] == mtime:
+        return cached[1]
+    text = re.sub(r"<!--.*?-->", "", path.read_text(encoding="utf-8"), flags=re.S)
+    symbols = "".join(re.findall(r"<symbol\b.*?</symbol>", text, flags=re.S))
+    _SPRITE_CACHE[str(path)] = (mtime, symbols)
+    return symbols
+
+
+def inline_icons(page: str, root: Path | None = None) -> str:
+    """Embed the kit sprite (and the app's own ``icons.svg`` in ``root``) in an HTML page.
+
+    Icons then paint with the first frame instead of waiting for a second request (slow networks showed
+    blank icons). ``<use href=".../icons.svg#x">`` becomes ``<use href="#x">``. Pages without a
+    ``<body>`` are returned unchanged.
+    """
+    match = _BODY_OPEN.search(page)
+    if not match or "kui-sprite" in page:
+        return page
+    symbols = _sprite_symbols(ASSETS_DIR / "icons.svg")
+    if root is not None:
+        symbols += _sprite_symbols(Path(root) / "icons.svg")
+    if not symbols:
+        return page
+    sprite = f'<svg class="kui-sprite" width="0" height="0" aria-hidden="true" focusable="false">{symbols}</svg>'
+    page = _SPRITE_HREF.sub('href="#', page)
+    match = _BODY_OPEN.search(page)
+    return page[: match.end()] + sprite + page[match.end():]
+
+
 KOMUTA_SETUP_STEPS = [
     "Komuta konsolunda (veya Komuta MCP ile) bu servis için girişi açın. / Turn on sign-in for this service.",
     "Kimliği uygulamaya iletmeyi açın (x-komuta-identity). / Turn on identity forwarding.",
@@ -1133,10 +1175,12 @@ def mount_ui(
         if file is None:
             return _message_page(runtime.title, "Bulunamadı / Not found",
                                  "Bu sayfa yok. / This page does not exist.", 404)
-        response = _file_response(file)
         if file.suffix == ".html":
+            page = inline_icons(file.read_text(encoding="utf-8"), root)
+            response = Response(page, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
             _set_csrf_cookie(request, response)
-        return response
+            return response
+        return _file_response(file)
 
     if root_redirect:
         # appended last: any "/" route the app already has keeps precedence
