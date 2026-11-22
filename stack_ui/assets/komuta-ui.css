@@ -219,6 +219,8 @@ img, svg { display: block; max-width: 100%; }
 .card-inset { background: var(--surface-2); border-radius: var(--r-md); padding: var(--s-4); box-shadow: inset 0 0 0 1px var(--line); }
 .card-flush { padding: 0; overflow: hidden; }
 .card-flush > .card-head { padding: var(--s-5) var(--s-5) 0; }
+/* a flush card runs lists and tables edge to edge; loading skeletons, empty states and notices keep the card's inner gutter */
+.card-flush [aria-busy="true"], .card-flush .empty, .card-flush .callout, .card-flush > .hint { margin: 0 var(--s-5) var(--s-5); }
 a.card { color: inherit; transition: transform var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease); }
 a.card:hover { text-decoration: none; transform: translateY(-1px); box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-hover), var(--highlight); }
 
@@ -493,6 +495,7 @@ a.card:hover { text-decoration: none; transform: translateY(-1px); box-shadow: 0
   .card { padding: var(--s-4); }
   .card-flush { padding: 0; }
   .card-flush > .card-head { padding: var(--s-4) var(--s-4) 0; }
+  .card-flush [aria-busy="true"], .card-flush .empty, .card-flush .callout, .card-flush > .hint { margin: 0 var(--s-4) var(--s-4); }
 }
 @media (max-width: 480px) {
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
