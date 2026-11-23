@@ -6,9 +6,9 @@
 #
 # ai-bot kaynağı (ARG AI_BOT_SRC):
 #   - derleme bağlamındaki bir klasör (varsayılan: vendor/ai-bot), ya da
-#   - bir git adresi (https://.../komuta-ai-bot.git), AI_BOT_REF dalı/etiketi ile.
+#   - bir git adresi (https://.../km-ai.git), AI_BOT_REF dalı/etiketi ile.
 #   docker build -f deploy/combined/Dockerfile -t mt5-ai .
-#   docker build -f deploy/combined/Dockerfile --build-arg AI_BOT_SRC=https://github.com/<kullanici>/komuta-ai-bot.git -t mt5-ai .
+#   docker build -f deploy/combined/Dockerfile --build-arg AI_BOT_SRC=https://github.com/<kullanici>/km-ai.git -t mt5-ai .
 # DURUM: bu imaj henüz build EDİLMEDİ (ai-bot reposu yayında değil).
 
 FROM debian:trixie-slim AS aibot

@@ -57,7 +57,7 @@ services:
   - name: ai-bot
     workload: service
     source:
-      repository: https://github.com/<kullanici>/komuta-ai-bot.git
+      repository: https://github.com/<kullanici>/km-ai.git
       branch: main
     build:
       strategy: dockerfile

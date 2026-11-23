@@ -39,7 +39,7 @@ docker build -f deploy/combined/Dockerfile -t mt5-ai .
 
 # B) git adresi
 docker build -f deploy/combined/Dockerfile \
-  --build-arg AI_BOT_SRC=https://github.com/<kullanici>/komuta-ai-bot.git --build-arg AI_BOT_REF=main -t mt5-ai .
+  --build-arg AI_BOT_SRC=https://github.com/<kullanici>/km-ai.git --build-arg AI_BOT_REF=main -t mt5-ai .
 ```
 
 `vendor/ai-bot/` git dışındadır (`.gitignore`). Komuta'da: `komuta.yaml` → `build.dockerfile: deploy/combined/Dockerfile`;
