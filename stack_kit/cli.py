@@ -26,7 +26,7 @@ PLUGIN_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,40}$")
 
 PLUGIN_TEMPLATE = '''"""{name} plugin. Loaded automatically from PLUGINS_DIR at startup.
 
-Docs: stack_kit docs/API.md. Try it:  python -m stack_kit tools
+Docs: komuta-stack-kit repository, docs/API.md. Try it:  python -m stack_kit tools
 """
 
 from stack_kit import ToolError, emit, tool

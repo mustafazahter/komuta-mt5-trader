@@ -16,7 +16,7 @@ python <stack-spec>/tools/validate_stack.py . --format json  # makine okunur ç�
 ```
 
 - Çıktı sonunda `GECTI: 0 hata, ...` görmelisin; çıkış kodu 0.
-- `<...>` yer tutucuları yalnız şablon/örnek için `--template` (`--allow-placeholders`) ile kabul edilir; yayınlanacak repoda kullanma.
+- `<...>` yer tutucuları yalnız şablon/örnek için `--allow-placeholders` ile kabul edilir; yayınlanacak repoda kullanma.
 - Sır taraması bulgusu çıkarsa değeri dosyadan sil, Komuta'da `secrets` + `valueFrom.secret` ile ver; geçmişe commit edildiyse sırrı değiştir.
 - Ardından testler: `python -m pytest -q tests` ve köprü/plugin durumu: `python -m stack_kit doctor`.
 
