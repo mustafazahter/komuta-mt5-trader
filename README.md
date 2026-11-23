@@ -7,7 +7,7 @@
 **MetaTrader 5'i Telegram'dan yönet. Tek tıkla Komuta'da.**
 Türkçe komutlar, düğmeli onay, demo-öncelikli güvenlik; köprü, MCP ve webhook ile diğer stack'lere bağlanır. AI yok.
 
-[![Komuta Stack v1](https://img.shields.io/badge/Komuta-Stack%20v1-0A7EA4)](komuta.yaml)
+[![Komuta Stack](https://img.shields.io/badge/Komuta-Stack-0A7EA4)](komuta.yaml)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![MetaTrader 5](https://img.shields.io/badge/MetaTrader-5-1F6FEB)](mt5/KomutaBridgeEA.mq5)
 [![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-6E56CF)](docs/KOPRULER.md)

@@ -7,7 +7,7 @@
 **Drive MetaTrader 5 from Telegram. One-click on Komuta.**
 Turkish commands, button confirmations, demo-first safety; connects to other stacks over the bridge, MCP and webhooks. No AI.
 
-[![Komuta Stack v1](https://img.shields.io/badge/Komuta-Stack%20v1-0A7EA4)](komuta.yaml)
+[![Komuta Stack](https://img.shields.io/badge/Komuta-Stack-0A7EA4)](komuta.yaml)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![MetaTrader 5](https://img.shields.io/badge/MetaTrader-5-1F6FEB)](mt5/KomutaBridgeEA.mq5)
 [![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-6E56CF)](docs/KOPRULER.md)
