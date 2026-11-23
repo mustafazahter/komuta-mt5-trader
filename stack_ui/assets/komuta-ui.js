@@ -195,12 +195,17 @@
   var newVersion = (function () {
     var meta = document.querySelector('meta[name="kui-build"]');
     var mine = meta ? meta.getAttribute("content") : null;
-    var KEY = "kui-reload-at";
-    function recent() { try { return Date.now() - Number(sessionStorage.getItem(KEY) || 0) < 30000; } catch (e) { return false; } }
+    var KEY = "kui-reload";
+    function state() {
+      try { var v = JSON.parse(sessionStorage.getItem(KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; }
+    }
     return {
       check: function (seen) {
-        if (!mine || !seen || seen === mine || recent()) return;
-        try { sessionStorage.setItem(KEY, String(Date.now())); } catch (e) { /* private mode: still reload once */ }
+        if (!mine || !seen || seen === mine) return;
+        var st = state(), n = st.build === seen ? Number(st.n) || 0 : 0;
+        // at most 2 reloads per server build, 30 s apart: a mixed rollout (old and new pods answering) cannot loop
+        if (n >= 2 || Date.now() - (Number(st.at) || 0) < 30000) return;
+        try { sessionStorage.setItem(KEY, JSON.stringify({ build: seen, n: n + 1, at: Date.now() })); } catch (e) { /* private mode: still reload once */ }
         toast("Yeni sürüm hazır, sayfa yenileniyor…", { kind: "info", timeout: 1500 });
         setTimeout(function () { window.location.reload(); }, 1200);
       }
@@ -584,29 +589,41 @@
   // ------------------------------------------------------------- password fields
   /** passwordField(input) -> wrapper element: the input with an eye button inside the field (show / hide).
    *  Every <input type="password"> gets one automatically; opt out with data-no-eye. */
+  function eyeState(wrap, on) {
+    var input = wrap.querySelector("input"), btn = wrap.querySelector(".pw-eye");
+    if (!input || !btn) return;
+    input.type = on ? "text" : "password";
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    var label = tr(on ? "Parolayı gizle" : "Parolayı göster");
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("title", label);
+    btn.replaceChild(icon(on ? "eye-off" : "eye"), btn.firstChild);
+  }
+  function hideAllEyes(scope) {
+    $all(".pw-wrap", scope || document).forEach(function (w) {
+      var b = w.querySelector(".pw-eye");
+      if (b && b.getAttribute("aria-pressed") === "true") eyeState(w, false);
+    });
+  }
+  var eyesBound = false;
   function passwordField(input) {
     var parent = input.parentNode;
     if (parent && parent.classList && parent.classList.contains("pw-wrap")) return parent;
     var wrap = el("span", { class: "pw-wrap" });
     var btn = el("button", { class: "pw-eye", type: "button", "aria-pressed": "false",
       "aria-label": "Parolayı göster", title: "Parolayı göster" }, icon("eye"));
-    function setShown(on) {
-      input.type = on ? "text" : "password";
-      btn.setAttribute("aria-pressed", on ? "true" : "false");
-      var label = tr(on ? "Parolayı gizle" : "Parolayı göster");
-      btn.setAttribute("aria-label", label);
-      btn.setAttribute("title", label);
-      btn.replaceChild(icon(on ? "eye-off" : "eye"), btn.firstChild);
-    }
     btn.addEventListener("mousedown", function (e) { e.preventDefault(); });   // keep focus and caret in the field
     btn.addEventListener("click", function () {
       var pos = [input.selectionStart, input.selectionEnd];
-      setShown(input.type === "password");
+      eyeState(wrap, input.type === "password");
       input.focus();
       try { input.setSelectionRange(pos[0], pos[1]); } catch (e) { /* not selectable */ }
     });
-    if (input.form) input.form.addEventListener("submit", function () { setShown(false); });
-    window.addEventListener("pagehide", function () { setShown(false); });
+    if (!eyesBound) {   // one listener for the whole page: hide every revealed field on submit and when leaving
+      eyesBound = true;
+      document.addEventListener("submit", function (e) { hideAllEyes(e.target); }, true);
+      window.addEventListener("pagehide", function () { hideAllEyes(); });
+    }
     var focused = document.activeElement === input;
     if (parent) parent.insertBefore(wrap, input);
     wrap.appendChild(input);
