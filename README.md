@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/komuta-stack-banner.svg" alt="Komuta Stack" width="100%">
+
 # 📈 mt5-trader
 
 **MetaTrader 5'i Telegram'dan yönet. Tek tıkla Komuta'da.**

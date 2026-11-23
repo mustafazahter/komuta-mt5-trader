@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/komuta-stack-banner.svg" alt="Komuta Stack" width="100%">
+
 # 📈 mt5-trader
 
 **Drive MetaTrader 5 from Telegram. One-click on Komuta.**
