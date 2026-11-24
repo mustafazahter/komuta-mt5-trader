@@ -1,3 +1,5 @@
+[English](../BOTS.md) · Türkçe
+
 # Algo trading: EA botları ve Python stratejileri
 
 > EN: Two ways to trade automatically, both behind the same guard (MODE, per-unit magic, max lot, max positions,
@@ -17,7 +19,7 @@
 | Hız | tick düzeyi | kapanan mum (varsayılan 10 sn'de bir kontrol) |
 | Gereken bilgi | MQL5 / hazır EA | Python |
 | Dry mod | **başlatılamaz** | emirler kaydedilir, gönderilmez |
-| Rehber | [EA-EKLEME.md](EA-EKLEME.md) | [STRATEJI-YAZMA.md](STRATEJI-YAZMA.md) |
+| Rehber | [ADD-EA.md](ADD-EA.md) | [WRITE-A-STRATEGY.md](WRITE-A-STRATEGY.md) |
 
 Kısaca: elinde çalışan bir EA varsa birinci; MQL bilmiyorsan veya her emrin çekirdeğin korumasından geçmesini istiyorsan ikinci.
 
@@ -83,10 +85,10 @@ Araçlar (köprü/MCP): `mt5.bots`, `mt5.bot_status`, `mt5.bot_start`, `mt5.bot_
 
 MQL5 terminalin "Algo Trading" düğmesini açıp kapatamaz. Konteyner açılışta `common.ini` (`[Experts] Enabled=1`,
 `deploy/mt5/mt5-settings.py`) ve başlangıç ayarıyla (`AllowLiveTrading=1`) açar. `/otoislem` kapalı derse uzak ekrandan
-düğmeye bas. Bot şablonu `expertmode=5` ile EA'ya algo izni verir (**doğrulanmadı**, bkz. EA-EKLEME.md).
+düğmeye bas. Bot şablonu `expertmode=5` ile EA'ya algo izni verir (**doğrulanmadı**, bkz. ADD-EA.md).
 
 ## Doğrulanmayanlar (dürüst)
 
 - Şablon (`.tpl`) biçimi ve `ChartApplyTemplate`'in `\Files\` yolundan yükleme davranışı canlı MT5'te denenmedi.
-  İlk kurulumda kontrol: [EA-EKLEME.md → İlk kurulum kontrolü](EA-EKLEME.md#ilk-kurulum-kontrolü).
+  İlk kurulumda kontrol: [ADD-EA.md → İlk kurulum kontrolü](ADD-EA.md#ilk-kurulum-kontrolü).
 - KomutaBridgeEA'nın yeni komutları (ATTACH_EA, DETACH_EA, LIST_CHARTS, GET_BARS) derlenmedi; davranış EA simülatörüyle test edildi.

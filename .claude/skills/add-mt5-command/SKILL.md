@@ -1,14 +1,14 @@
 ---
 name: add-mt5-command
-description: Add a Telegram command to mt5-trader (Turkish, no AI) as a plugin that calls an mt5 tool, with confirm buttons for anything that moves money, plus a pytest test. Use when the user wants a new /komut in the bot.
+description: Add a Telegram command to mt5-trader (Turkish, no AI) as a plugin that calls an mt5 tool, with confirm buttons for anything that moves money, plus a pytest test. Use when the user wants a new /command in the bot.
 ---
 
-# Telegram komutu ekle (mt5-trader)
+# Add a Telegram command (mt5-trader)
 
-Komutlar **araç çağırır**; iş mantığı araçta durur. Para hareketi yapan araç `confirm=True`'dur ve
-komut onu `ctx.run_tool(...)` ile çağırır: kit önizlemeyi **Onayla / İptal** düğmeleriyle gösterir.
+Commands **call tools**; the business logic stays in the tool. A tool that moves money is `confirm=True` and
+the command calls it with `ctx.run_tool(...)`: the kit shows the preview with **Onayla / İptal** (Confirm / Cancel) buttons.
 
-1. `plugins/<ad>.py` (örnek: `plugins/ornek_komut.py`):
+1. `plugins/<name>.py` (example: `plugins/ornek_komut.py`):
    ```python
    from stack_kit.telegram import command
 
@@ -20,10 +20,10 @@ komut onu `ctx.run_tool(...)` ile çağırır: kit önizlemeyi **Onayla / İptal
        total = sum(float(p.get("profit") or 0) for p in r["result"]["positions"])
        return f"Toplam K/Z: {total:.2f}"
    ```
-   - Ad `^[a-z0-9_]{1,32}$`; çekirdeğin komutlarıyla (`al`, `sat`, `kapat`, `mod` …) çakışmasın — çakışma plugin'i yüklemez (`plugin_errors`).
-   - Emir açan/kapatan komut **daima** `ctx.run_tool("mt5.buy" | "mt5.close" ...)`; `stack.call(..., confirmed=True)` YAZMA (onayı atlar). `CONFIRM_TRADES=false` kararını çekirdek verir.
-   - Argüman ayrıştırma için `mt5_trader.parser` (`parse_open`, `parse_ticket`, `parse_percent`) kullan; hatalı girdide `ToolError("…")` fırlat, kullanıcıya `⚠️` ile gider.
-2. Test — `tests/test_<ad>.py` (sahte Telegram + EA simülatörü, `tests/test_telegram.py` kalıbı):
+   - The name matches `^[a-z0-9_]{1,32}$`; it must not clash with the core's commands (`al`, `sat`, `kapat`, `mod` …) — a clash prevents the plugin from loading (`plugin_errors`).
+   - A command that opens/closes orders **always** uses `ctx.run_tool("mt5.buy" | "mt5.close" ...)`; do NOT write `stack.call(..., confirmed=True)` (it skips the confirmation). The core decides on `CONFIRM_TRADES=false`.
+   - For argument parsing use `mt5_trader.parser` (`parse_open`, `parse_ticket`, `parse_percent`); on bad input raise `ToolError("…")`, which goes to the user with `⚠️`.
+2. Test — `tests/test_<name>.py` (fake Telegram + EA simulator, the `tests/test_telegram.py` pattern):
    ```python
    from conftest import ROOT, Env, run
    from stack_kit import load_plugins
@@ -41,10 +41,10 @@ komut onu `ctx.run_tool(...)` ile çağırır: kit önizlemeyi **Onayla / İptal
            await bot.aclose()
        run(go())
    ```
-3. Çalıştır:
+3. Run:
    ```bash
    .venv/bin/python -m pytest -q
    ```
-4. `docs/KOMUTLAR.md` tablosuna komutu ekle.
+4. Add the command to the table in `docs/COMMANDS.md`.
 
-Asla: onay düğmesini atlayan komut, MODE'u değiştiren komut, token/chat id yazdıran komut.
+Never: a command that skips the confirm button, a command that changes the MODE, a command that prints the token/chat id.

@@ -1,0 +1,57 @@
+English · [Türkçe](tr/FAQ.md)
+
+# Frequently asked questions
+
+> FAQ — modes, safety, brokers, costs, bridges, known limits.
+
+**Can it open trades with real money?**
+Not by default. With `MODE=demo` both the core and the EA refuse every trade if the MT5 account is not DEMO. For live you need
+`MODE=live` **and** `LIVE_ACK=I-ACCEPT-THE-RISK`; if either is missing the mode locks and no trade goes through.
+
+**Is there AI?**
+No. Commands are parsed with a fixed grammar. Someone who wants AI connects the ai-bot stack over the bridge or in the combined service
+([COMBINED.md](COMBINED.md)); the AI too must go through the Telegram confirmation to trade.
+
+**Why did `/al 2004` not open a market order?**
+A bare number is a **price**: a pending order is placed at 2004 (a limit if it is below the market, a stop if above). To give a lot
+write `lot 0.1` or `0.1x`.
+
+**Can I turn off the confirm button?**
+With `CONFIRM_TRADES=false` Telegram does not ask for the button; the MODE guards and risk rules still apply. MCP is always two-step.
+
+**Which brokers?**
+Any broker that offers MT5. For Exness the server list is imported automatically (`EXNESS_SERVERS=1`). Mind the symbol suffix
+(`XAUUSDm`, `XAUUSDc`): set `DEFAULT_SYMBOL` and `SYMBOL_ALIASES`.
+
+**Why `dz-premium`?**
+MT5 runs under Wine and needs 2 CPU / 4 GiB (the package tradegram uses on Komuta). About 36 USD per month; the disk is
+`Small` (10 GB; catalogue code `storage-small`).
+
+**Does the bot close trades I opened by hand?**
+No. The EA sees and manages only positions and orders with its own magic number (default 770088, `EA_MAGIC`).
+
+**What happens to the next order if MT5 closes?**
+An order that cannot be sent drops after 30 s (`CMD_TTL_S`), and `order.error` (`expired`) is emitted. When the EA comes back it does not
+execute an old order (`expires_at`).
+
+**Can the EA open the same order twice?**
+No: the `cmd_id` list is kept on disk, a repeated id is not executed again; a second EA copy with the same magic does not start.
+The tests verify the lost-response and lost-ack cases with the simulator.
+
+**Why is the bridge port closed, and how do I open it?**
+It is the safe default. `examples/komuta-kopru-acik.yaml` opens the bridge; the price is that Komuta sign-in goes away ([BRIDGES.md](BRIDGES.md)).
+
+**Multiple replicas?**
+No: confirmation ids are in memory and the EA is single; run a single replica.
+
+**Was the EA compiled?**
+It was **not compiled** in this repo (no MetaEditor on the development machine). It is built from TradegramEA's compiled and deployed transport/sync/
+order code; on first install check the `metaeditor: … Result: 0 errors` line in the log.
+
+**Was the Docker image tested?**
+It was not built in this repo. The base is tradegram's image that works on Komuta. The Python core was tested end to end with a real uvicorn and the EA
+simulator.
+
+**Where is the data?**
+On Komuta the `/config` disk: the Wine prefix + MT5 + `mt5-trader/mt5-trader.db` (the command queue, the event log, settings).
+Locally `DATA_DIR` (default `./data`).

@@ -11,4 +11,4 @@ tests
 docs
 examples
 *.md
-!README.en.md
+!README.md

@@ -1,0 +1,120 @@
+English · [Türkçe](tr/SETUP.md)
+
+# Setup
+
+> Deploy on Komuta by pasting `komuta.yaml` (fill the `<...>` placeholders, enter 3 secrets), then log in
+> to your MT5 account once through the browser VNC screen. Local alternative: `scripts/setup.sh` +
+> `docker compose up --build`. The first start installs Wine + MT5 (several minutes).
+
+Contents: [On Komuta](#1-step-by-step-on-komuta) · [Logging in to the MT5 account (VNC)](#2-logging-in-to-the-mt5-account-vnc) ·
+[Verify the EA is connected](#3-verify-the-ea-is-connected) · [Docker compose](#4-locally-docker-compose) ·
+[Core only (no MT5)](#5-core-only-no-mt5) · [Exness notes](#6-exness-and-the-server-list) ·
+[Troubleshooting](#7-troubleshooting)
+
+## 1. Step by step on Komuta
+
+Prerequisites: a Komuta account, a project **already created** in the panel, a Git connection linked to GitHub,
+a bot token created with [@BotFather](https://t.me/BotFather) in Telegram, an MT5 **demo** account.
+
+1. Fork this repo.
+2. In `komuta.yaml` fill in the three placeholders:
+   - `target.project` → the project name in your panel
+   - `target.connections.git` → the name of your Git connection in Komuta
+   - `services[0].source.repository` → the address of your fork
+   - (If you use Exness, set `DEFAULT_SYMBOL` and `SYMBOL_ALIASES` to `XAUUSDm`.)
+3. Optionally validate locally (if the stack-spec repo is in the neighbouring folder):
+   ```bash
+   python ../stack-spec/tools/validate_stack.py komuta.yaml --allow-placeholders --strict
+   ```
+4. `console.komuta.io/stacks/new` → **Source** → **komuta.yaml** → paste the contents of the file → **Review the plan**.
+5. Enter the Secrets it asks for:
+   | Secret | What |
+   |---|---|
+   | `bot-token` | the BotFather token |
+   | `vnc-password` | the password it will ask for when you open the MT5 screen from the browser. **Warning:** only the first 8 characters of a classic VNC password count; the real protection is Komuta sign-in (`access.signIn: true`), so do not publish the remote screen without Komuta sign-in |
+   | `allowed-chat-ids` | the chat ids allowed to use the bot, comma-separated. If you do not know it, first enter any number, send `/id` once the bot is up and update the Secret |
+
+   Komuta generates `bridge-token` and `ea-token`.
+6. **Publish.** The first start takes long: the image build + in the container the Wine prefix, the MT5 install, (for Exness) the server list,
+   the EA compile. Follow the `[mt5]`, `[komuta-ea]` lines in the service log.
+
+Package: `dz-premium` (2 CPU / 4 GiB, ~36 USD per month) — needed for Wine + MT5. Disk: `Small` (10 GB, catalogue code `storage-small`) `/config`.
+
+## 2. Logging in to the MT5 account (VNC)
+
+1. Open the service's public address (port 3000, noVNC). It asks for Komuta sign-in, then the VNC password (`vnc-password`).
+2. In the MT5 window **File → Login to Trade Account**: the account number, password, server (e.g. `Exness-MT5Trial8`).
+   Keep "Save password" ticked.
+3. The **Algo Trading** button at the top must be green (the startup setting turns it on; if it is off, click it).
+4. The EA attaches to a chart by itself (the `DEFAULT_SYMBOL` chart, H1). On the first install, because the EA is compiled **after**
+   MT5 is installed, it may not be on the chart at the first start: the watchdog (`ea-once.sh`) restarts MT5 if the EA has not synced
+   for 3 minutes while MT5 has been open for 5 minutes, and the EA connects. If you do not want to wait: drag **Navigator → Expert Advisors →
+   Komuta → KomutaBridgeEA** onto the chart, with "Allow Algo Trading" and "Allow DLL imports" ticked.
+
+> Note (from the tradegram experience): MT5 stores the saved account password bound to the machine; if the service moves to another server
+> it deletes it with "Accounts deleted due security reason". Then log in again over VNC, or for automatic login on every start give the
+> `MT5_LOGIN`, `MT5_PASSWORD`, `MT5_SERVER` variables (bind the password with `secrets` + `valueFrom.secret`).
+
+## 3. Verify the EA is connected
+
+- In Telegram `/mod` → `EA: bağlı` (connected), `Hesap türü: demo` (account type).
+- Service log: `[mt5-experts] … KomutaBridgeEA 1.00 started …` and `core mode: demo`.
+- EA build log: `[komuta-ea] … metaeditor: … Result: 0 errors …` and `compile OK`.
+  **KomutaBridgeEA was published in this repo without being compiled**; check these lines on first install. If there is an error,
+  open the `metaeditor:` lines in the log as an issue; a workaround: VNC → MetaEditor (F4) → `Experts/Komuta/KomutaBridgeEA.mq5` → Compile (F7).
+- If `/fiyat` returns a bid/ask price, the sync works.
+
+## 4. Locally: docker compose
+
+```bash
+scripts/setup.sh                 # interactive; writes .env, generates secrets locally, sends nothing
+docker compose up --build        # the image is linux/amd64 only
+```
+
+Remote screen: `http://127.0.0.1:3000` (password in `.env` → `PASSWORD`). Bridge/MCP: `http://127.0.0.1:8081` (only from this machine).
+
+> The Docker build was **not tried** in this repo (the development machine did not run amd64 Docker). The image is built on exactly the same
+> image as tradegram's working one on Komuta; the differences: package names, the core, the EA and the names in the scripts.
+
+## 5. Core only (no MT5)
+
+To try the bridge, MCP and Telegram commands without MT5:
+
+```bash
+uv venv --python 3.12
+uv pip install --python .venv/bin/python -e ".[dev]"
+MODE=dry EA_TOKEN=yerel-ea-token-123 BRIDGE_TOKEN=yerel-kopru-token-123 .venv/bin/python -m mt5_trader.main
+```
+
+In another terminal the EA simulator (it speaks the real EA's protocol):
+
+```bash
+.venv/bin/python tests/ea_sim.py --url http://127.0.0.1:8080/ea/sync --token yerel-ea-token-123
+```
+
+Then `curl -s 127.0.0.1:8081/health`. To try demo mode start with `MODE=demo` (the simulator reports a demo account;
+if you pass `--real` the core refuses trades).
+
+## 6. Exness and the server list
+
+A problem solved in tradegram: on a clean MT5 install the Exness servers are **missing**, the server name is not recognised and no login is attempted.
+With `EXNESS_SERVERS=1` (the default) this image downloads Exness's own MT5 installer once, copies the resulting `servers.dat` into this
+terminal's settings folder and keeps it as `/config/mt5-trader/exness-servers.dat` (at most 3 attempts; if the list
+disappears it is restored from the kept copy). If you use another broker set `EXNESS_SERVERS=0` and search for the company in VNC on the
+**File → Open an Account** screen.
+
+Symbol names vary by broker: on Exness gold is usually `XAUUSDm` (standard account) or `XAUUSDc` (cent).
+Set `DEFAULT_SYMBOL` and `SYMBOL_ALIASES` accordingly; with a wrong name `/al` is refused with "no price".
+
+## 7. Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| `/mod` → EA NOT CONNECTED (`EA BAĞLI DEĞİL`) | The EA is not on a chart or Algo Trading is off. Log: `[komuta-ea]` compile, `[mt5-experts]` EA output. The watchdog restarts MT5 after 3 min of silence |
+| `4014 WebRequest is not allowed` in the EA log | The allow-list is empty; if the DLL permission is on the EA falls back to WinINet (`switching to WinINet`). If neither is on, turn on "Allow DLL imports" in the EA properties |
+| `HTTP 401` in the EA log | The EA token does not match the core. Leave the `EaToken` input empty (it reads from the file) and restart MT5 |
+| `MODE=demo ama MT5 hesabı DEMO değil` (MODE=demo but the MT5 account is not DEMO) | You logged in to a real account; this is the guard in demo mode. Switch to a demo account (for live see [SECURITY.md](SECURITY.md)) |
+| `A debugger has been found` | An old Wine. This image uses Wine 11.21 + the Windows 11 registry; if you use your own base it must be Wine ≥ 11.6 |
+| MT5 keeps closing quickly | The log's `[mt5] teşhis` (diagnosis) lines (disk, Wine processes, journal). If the disk is full, enlarge the plan |
+| Login/company search broken after the service moved | Reset the settings folder once with `MT5_RESET_CONFIG=1`; if that does not work, rebuild the prefix once from scratch with `MT5_REINSTALL=1` (the database is kept). Then remove the variables |
+| No price (`/fiyat`) | The symbol name is wrong (suffix) or the EA is not connected |

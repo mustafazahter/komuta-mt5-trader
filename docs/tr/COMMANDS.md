@@ -1,3 +1,5 @@
+[English](../COMMANDS.md) · Türkçe
+
 # Telegram komutları ve araçlar
 
 > EN: Turkish Telegram commands (no AI) and the bridge/MCP tools they call. Money-moving commands always
@@ -68,7 +70,7 @@ Mod Telegram'dan **değiştirilemez**; yalnız `MODE` ortam değişkeniyle.
 
 ## Algo trading (botlar ve stratejiler)
 
-Ayrıntı: [BOTLAR.md](BOTLAR.md). Başlatma **her zaman** onay düğmesi ister (`CONFIRM_TRADES=false` olsa bile) ve sınırları gösterir.
+Ayrıntı: [BOTS.md](BOTS.md). Başlatma **her zaman** onay düğmesi ister (`CONFIRM_TRADES=false` olsa bile) ve sınırları gösterir.
 
 | Komut | Örnek | Araç |
 |---|---|---|
@@ -131,7 +133,7 @@ kez gönder; iki çağrıda da aynı anahtar:
 
 `"confirmed": true` tek adım kısayolu `trade`/`admin` araçlarında **kapalıdır**; yalnız bilinçli bir otomasyon için
 `BRIDGE_ALLOW_ONESTEP_CONFIRM=1` ile açılır (risk: token'ı ele geçiren ya da hatalı bir alarm önizlemesiz emir açar).
-`BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true` bu ayarı da ezer ve kısayolu her durumda kapatır (dışa açık manifestlerde açık). Yanıtlar ve zaman aşımı (`outcome_unknown`) için: [KOPRULER.md](KOPRULER.md#otomasyonda-çift-emir-önleme-idempotency_key).
+`BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true` bu ayarı da ezer ve kısayolu her durumda kapatır (dışa açık manifestlerde açık). Yanıtlar ve zaman aşımı (`outcome_unknown`) için: [BRIDGES.md](BRIDGES.md#otomasyonda-çift-emir-önleme-idempotency_key).
 Telegram komutlarında gerekmez: düzenlenen mesaj komut çalıştırmaz, onay düğmesine yalnız komutu yazan kişi basabilir.
 
 Olaylar: `order.opened`, `order.closed`, `order.error`, `pending.filled`, `bot.killed`, `strategy.error` (`GET /bridge/events`, `WEBHOOKS_OUT`).

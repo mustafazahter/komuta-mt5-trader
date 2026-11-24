@@ -3,35 +3,35 @@ name: add-order-type
 description: Add a new order kind or option to mt5-trader end to end (parser, core planning, EA command field, simulator, tests, docs) without breaking EA protocol v1. Use when the user wants e.g. stop-limit orders, order expiry or trailing parameters.
 ---
 
-# Yeni emir türü / seçeneği ekle
+# Add a new order type / option
 
-Bir emir türü dört yerde yaşar; hepsini birlikte değiştir ve sırayla test et:
+An order type lives in four places; change them all together and test in order:
 
-| Katman | Dosya | Ne |
+| Layer | File | What |
 |---|---|---|
-| Dilbilgisi | `src/mt5_trader/parser.py` | `/al … <yeni anahtar kelime>` → `OpenRequest` alanı |
-| Planlama | `src/mt5_trader/core.py` → `plan_open()` | doğrulama, `payload` alanı, önizleme metni (`describe_open`) |
-| Araç | `src/mt5_trader/tools.py` → `mt5.buy` / `mt5.sell` | yeni parametre (tip ipucu = JSON şeması); `buy_preview`/`sell_preview` imzasına da ekle |
-| EA | `mt5/KomutaBridgeEA.mq5` → `ExecOpen()` | komuttaki yeni alanı oku ve uygula |
-| Simülatör | `tests/ea_sim.py` → `execute()` | EA davranışını taklit et |
+| Grammar | `src/mt5_trader/parser.py` | `/al … <new keyword>` → an `OpenRequest` field |
+| Planning | `src/mt5_trader/core.py` → `plan_open()` | validation, a `payload` field, the preview text (`describe_open`) |
+| Tool | `src/mt5_trader/tools.py` → `mt5.buy` / `mt5.sell` | new parameter (type hint = JSON schema); also add it to the `buy_preview`/`sell_preview` signature |
+| EA | `mt5/KomutaBridgeEA.mq5` → `ExecOpen()` | read and apply the new field in the command |
+| Simulator | `tests/ea_sim.py` → `execute()` | imitate the EA behaviour |
 
-Kurallar (protokol v1, `docs/EA-PROTOKOLU.md`):
-- Yeni alan **isteğe bağlı** olmalı; yoksa EA eski davranışı sürdürür. Var olan alanın anlamını değiştirme, alan silme.
-- `order` için yeni değer (ör. `"stop_limit"`) eklersen eski EA bunu `invalid order type` ile **reddeder** (güvenli). Önce EA'yı güncelle, sonra çekirdeği.
-- `confirm=True` ve MODE korumaları dokunulmaz kalır.
+Rules (protocol v1, `docs/EA-PROTOCOL.md`):
+- The new field must be **optional**; without it the EA keeps the old behaviour. Do not change the meaning of an existing field or remove a field.
+- If you add a new value for `order` (e.g. `"stop_limit"`), an old EA **rejects** it with `invalid order type` (safe). Update the EA first, then the core.
+- `confirm=True` and the MODE guards stay untouched.
 
-Adımlar:
-1. Parser + testi (`tests/test_parser.py`):
+Steps:
+1. Parser + its test (`tests/test_parser.py`):
    ```bash
    .venv/bin/python -m pytest -q tests/test_parser.py
    ```
-2. Çekirdek + simülatör + uçtan uca test (`tests/test_protocol.py` kalıbı: `await e.call("mt5.buy", {...})`, sonra `e.sim.orders` / `e.sim.positions` kontrolü):
+2. Core + simulator + end-to-end test (the `tests/test_protocol.py` pattern: `await e.call("mt5.buy", {...})`, then check `e.sim.orders` / `e.sim.positions`):
    ```bash
    .venv/bin/python -m pytest -q tests/test_protocol.py
    ```
-3. EA'yı düzenle. Bu makinede derlenemez: `tests/test_repo.py::test_ea_source_covers_protocol` yalnız kaba denetim yapar. Gerçek derleme konteynerde `install-ea.sh` ile olur; logda `metaeditor: … Result: 0 errors` satırını ara.
-4. Tüm testler:
+3. Edit the EA. It cannot be compiled on this machine: `tests/test_repo.py::test_ea_source_covers_protocol` only does a rough check. Real compilation happens in the container through `install-ea.sh`; look for the `metaeditor: … Result: 0 errors` line in the log.
+4. All tests:
    ```bash
    .venv/bin/python -m pytest -q
    ```
-5. `docs/EA-PROTOKOLU.md` (alan tablosu) ve `docs/KOMUTLAR.md` güncelle.
+5. Update `docs/EA-PROTOCOL.md` (field table) and `docs/COMMANDS.md`.

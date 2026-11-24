@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "komuta-mt5-trader"
 version = "0.1.0"
 description = "MetaTrader 5 + Telegram command bot (no AI) as a Komuta stack: bridge, MCP, webhooks, EA."
-readme = "README.en.md"
+readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.12"
 dependencies = [

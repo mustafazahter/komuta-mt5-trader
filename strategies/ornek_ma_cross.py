@@ -2,7 +2,7 @@
 
 !!! YATIRIM TAVSİYESİ DEĞİLDİR. Bu dosya yalnız strateji API'sini göstermek içindir; kârlı olduğu iddia
 edilmez. Varsayılan KAPALIDIR: Telegram'da `/strateji ac ornek_ma_cross` + onay düğmesiyle açılır, demo
-hesapta dene. Ayrıntı: docs/STRATEJI-YAZMA.md
+hesapta dene. Ayrıntı: docs/WRITE-A-STRATEGY.md
 """
 from mt5_trader.algo import strategy
 

@@ -1,3 +1,5 @@
+[English](../EA-PROTOCOL.md) · Türkçe
+
 # EA ↔ çekirdek protokolü (v1)
 
 > EN: The EA polls `POST /ea/sync` on the loopback-only EA listener every second with its account,
@@ -88,7 +90,7 @@ okur. Konteyner (`deploy/mt5/start-mt5.sh`) her açılışta `EA_TOKEN` değerin
 | `pending_filled` | bekleyen emir gerçekleşti (giriş anlaşması, emir tipi limit/stop) |
 | `closed.magic` / `closed.position_magic` | kapanış anlaşmasının magic'i / pozisyonun **açılış** magic'i (**isteğe bağlı**, EA 1.00+ revizyon). EA artık kapatırken pozisyonun kendi magic'ini kullanır; eski EA köprü magic'iyle kapatırdı. Çekirdek zararı sırayla `magic` → `position_magic` → daha önce görülen ticket→magic eşlemesiyle birime atfeder (bilinmeyen magic'li kapanış da bot pozisyonuysa günlük zarara girer) |
 | `events_dropped` | **isteğe bağlı**: kuyruk (1000) dolunca düşen olay sayısı. Çekirdek >0 ise uyarı yazar, `ea.events_dropped` kaydeder ve Telegram'a bildirir; EA bildirdiği kadarını sayaçtan düşer |
-| sayısal alanlar | çekirdek sınırlar: para mutlak ≤ 1e12, fiyat 0…1e9, hacim 0…1e6, NaN/sonsuz yok (`docs/GUVENLIK.md`) |
+| sayısal alanlar | çekirdek sınırlar: para mutlak ≤ 1e12, fiyat 0…1e9, hacim 0…1e6, NaN/sonsuz yok (`docs/tr/SECURITY.md`) |
 
 ## Yanıt (çekirdek → EA)
 
@@ -161,7 +163,7 @@ okur. Konteyner (`deploy/mt5/start-mt5.sh`) her açılışta `EA_TOKEN` değerin
    uygular. Gönderilmiş (`sent`) bir komut mod değişse bile `failed` yapılmaz ve yeniden gönderilmez; sonucunu EA'nın ack'i
    (ya da ack bekleme süresi) belirler.
 
-## Algo katmanı eklemeleri (geriye uyumlu, docs/BOTLAR.md)
+## Algo katmanı eklemeleri (geriye uyumlu, docs/tr/BOTS.md)
 
 Hepsi **isteğe bağlı** alan/komut: eski EA bilinmeyen komutu `unknown command type` ile reddeder (güvenli), bilinmeyen alanı yok sayar.
 

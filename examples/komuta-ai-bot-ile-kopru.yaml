@@ -17,7 +17,7 @@
 #   3. mt5-trader'ın bridge-token değerini panelden al; bu Stack'i yayınlarken
 #      `mt5-bridge-token` Secret'ı olarak gir.
 #  Kit BRIDGE_MT5_URL + BRIDGE_MT5_TOKEN parçalarını kendisi birleştirir.
-#  Tek servis (köprüsüz) seçenek: docs/BIRLESIK.md. ai-bot'un diğer ayarları için
+#  Tek servis (köprüsüz) seçenek: docs/COMBINED.md. ai-bot'un diğer ayarları için
 #  ai-bot reposunun kendi komuta.yaml'ına bak; burada asgari alanlar var.
 # ============================================================================
 version: 1

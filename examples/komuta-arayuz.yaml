@@ -3,7 +3,7 @@
 # ============================================================================
 #  Varsayılan komuta.yaml'dan farkı: köprü portu (8081) dışarı açık ve BİRİNCİL; aynı port
 #  üzerinden yönetim arayüzü /ui de yayınlanır ve servis Komuta girişi (access.signIn) ister.
-#  Ayrıntı ve ödünleşimler: docs/ARAYUZ.md
+#  Ayrıntı ve ödünleşimler: docs/ADMIN-UI.md
 #
 #  AKIŞ: 1) varsayılan komuta.yaml ile kur, uzak ekrandan MT5 hesabına gir (oturum /config'te kalır);
 #  2) bu manifesti aynı Stack adıyla revizyon olarak uygula; 3) Komuta konsolu / MCP'den:
@@ -77,11 +77,11 @@ services:
         primary: true
       # noVNC (3000) bu manifestte YAYINLANMAZ: birincil port arayüz/köprü portudur. MT5 girişini önce
       # varsayılan komuta.yaml ile (Komuta girişi + VNC) yap; oturum /config diskinde kalır. VNC'ye yeniden
-      # ihtiyaç olursa varsayılan manifeste dön (docs/ARAYUZ.md, docs/KOPRULER.md).
+      # ihtiyaç olursa varsayılan manifeste dön (docs/ADMIN-UI.md, docs/BRIDGES.md).
     network:
       public: true
     access:
-      signIn: true                # /ui Komuta girişi ister; kimlik iletme + makine yolu muafiyeti konsoldan (docs/ARAYUZ.md)
+      signIn: true                # /ui Komuta girişi ister; kimlik iletme + makine yolu muafiyeti konsoldan (docs/ADMIN-UI.md)
     env:
       # --- işlem modu (güvenli varsayılan)
       - name: MODE
@@ -112,7 +112,7 @@ services:
         value: "8081"
       - name: EA_PORT
         value: "8080"
-      # --- yönetim arayüzü (docs/ARAYUZ.md)
+      # --- yönetim arayüzü (docs/ADMIN-UI.md)
       - name: UI_AUTH
         value: komuta             # Komuta kimliği (x-komuta-identity, ES256) doğrulanır; yoksa arayüz kapalı
       - name: UI_FORCE_PROTECTION

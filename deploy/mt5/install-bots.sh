@@ -1,5 +1,5 @@
 #!/bin/bash
-# Barındırılan EA botlarını MT5'e kurar (algo katmanı, docs/EA-EKLEME.md).
+# Barındırılan EA botlarını MT5'e kurar (algo katmanı, docs/ADD-EA.md).
 #   Kaynaklar: /app/experts/<ad>/ (imaj) ve $HOME/mt5-trader/experts/<ad>/ (kalıcı disk; elle yükleme)
 #   Hedef:     MQL5/Experts/KomutaBots/<ad>/   (.set ön ayarları MQL5/Presets/)
 #   .mq5 dosyaları MetaEditor ile başsız derlenir; sonuç logda "[komuta-bots]" satırları.

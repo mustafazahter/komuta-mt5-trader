@@ -6,7 +6,7 @@
 #  AKIŞ: 1) varsayılan komuta.yaml ile kur, uzak ekrandan MT5 hesabına gir (oturum /config'te kalır);
 #  2) bu manifesti aynı Stack adıyla revizyon olarak uygula; 3) VNC gerekirse varsayılana dön.
 #
-#  ÖDÜNLEŞİM (docs/KOPRULER.md): Komuta oturum zorunluluğu (access.signIn) makineleri de
+#  ÖDÜNLEŞİM (docs/BRIDGES.md): Komuta oturum zorunluluğu (access.signIn) makineleri de
 #  engellediği ve servis geneline uygulandığı için bu manifestte YOK. Koruma:
 #    - köprü / MCP / hook: BRIDGE_TOKEN (Bearer, sabit zamanlı, IP başına hız sınırı)
 #    - para hareketi: her zaman önizleme + tek kullanımlık confirm_id (MCP'de kısayol yok;
@@ -20,7 +20,7 @@
 #    - /hook/<ad>           HOOK_SECRET (HMAC) — gelen webhook
 #    - /ui                  yönetim arayüzü; UI_AUTH=komuta ve Komuta kimliği gelmediği için KAPALI (403)
 #  Kullanmadığın yüzeyi köprü kapısıyla kapat (kapalı = 404): env MCP_ENABLED=false / HOOKS_ENABLED=false /
-#  BRIDGE_ENABLED=false ya da `python -m stack_kit gate disable mcp` (docs/KOPRULER.md).
+#  BRIDGE_ENABLED=false ya da `python -m stack_kit gate disable mcp` (docs/BRIDGES.md).
 #  MODE yine demo. Doğrula: python <stack-spec>/tools/validate_stack.py examples/komuta-kopru-acik.yaml --allow-placeholders
 # ============================================================================
 version: 1
@@ -78,12 +78,12 @@ services:
       # noVNC (3000) bu manifestte BİLEREK YAYINLANMAZ: Komuta girişi olmadan uzak ekranı yalnız klasik
       # VNC şifresi korurdu ve o şifrenin yalnız ilk 8 karakteri geçerlidir. MT5 girişini önce varsayılan
       # komuta.yaml ile (Komuta girişi + VNC) yap; oturum /config diskinde kalır. VNC'ye yeniden ihtiyaç
-      # olursa varsayılan manifeste dön (docs/KOPRULER.md).
+      # olursa varsayılan manifeste dön (docs/BRIDGES.md).
     network:
       public: true
     # BİLİNÇLİ OLARAK `access.signIn` YOK: Komuta girişi makineleri (ai-bot, n8n, MCP istemcisi)
     # de engeller ve `access` servisin tamamına uygulanır. Koruma: köprü/MCP BRIDGE_TOKEN (Bearer,
-    # hız sınırlı), uzak ekran VNC şifresi, /ea/sync zaten dışarıda YOK. Bkz. docs/KOPRULER.md.
+    # hız sınırlı), uzak ekran VNC şifresi, /ea/sync zaten dışarıda YOK. Bkz. docs/BRIDGES.md.
     env:
       # --- işlem modu (güvenli varsayılan)
       - name: MODE

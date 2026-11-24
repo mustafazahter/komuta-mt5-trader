@@ -4,116 +4,117 @@
 
 # 📈 mt5-trader
 
-**MetaTrader 5'i Telegram'dan yönet. Tek tıkla Komuta'da.**
-Türkçe komutlar, düğmeli onay, demo-öncelikli güvenlik; köprü, MCP ve webhook ile diğer stack'lere bağlanır. AI yok.
+**Drive MetaTrader 5 from Telegram. One-click on Komuta.**
+Turkish commands, button confirmations, demo-first safety; connects to other stacks over the bridge, MCP and webhooks. No AI.
 
 [![Komuta Stack](https://img.shields.io/badge/Komuta-Stack-0A7EA4)](komuta.yaml)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![MetaTrader 5](https://img.shields.io/badge/MetaTrader-5-1F6FEB)](mt5/KomutaBridgeEA.mq5)
-[![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-6E56CF)](docs/KOPRULER.md)
+[![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-6E56CF)](docs/BRIDGES.md)
 [![Tests](https://img.shields.io/badge/tests-pytest-success)](tests/)
-[![Varsayılan: DEMO](https://img.shields.io/badge/varsay%C4%B1lan-DEMO-brightgreen)](docs/GUVENLIK.md)
+[![Default: DEMO](https://img.shields.io/badge/default-DEMO-brightgreen)](docs/SECURITY.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[English](README.en.md) · [Kurulum](docs/KURULUM.md) · [Komutlar](docs/KOMUTLAR.md) · [Güvenlik](docs/GUVENLIK.md) · [Köprüler](docs/KOPRULER.md) · [EA protokolü](docs/EA-PROTOKOLU.md) · [SSS](docs/SSS.md)
+English · [Türkçe](README.tr.md) · [Setup](docs/SETUP.md) · [Commands](docs/COMMANDS.md) · [Security](docs/SECURITY.md) · [Bridges](docs/BRIDGES.md) · [EA protocol](docs/EA-PROTOCOL.md) · [FAQ](docs/FAQ.md)
 
 </div>
 
 ---
 
-> ⚠️ **Risk uyarısı.** Bu yazılım yatırım tavsiyesi değildir. Varsayılan kurulum yalnız **DEMO** hesapta işlem yapar;
-> canlıya geçmek bilinçli iki ayar ister ve sorumluluk tamamen sendedir.
+> ⚠️ **Risk warning.** This software is not investment advice. The default install trades **DEMO accounts only**; going live takes two
+> deliberate settings and is entirely your responsibility.
 
-## İçindekiler
+## Contents
 
-- [Nedir?](#nedir)
-- [Mimari](#mimari)
-- [5 dakikada kur](#5-dakikada-kur)
-- [Telegram'da nasıl görünür](#telegramda-nasıl-görünür)
+- [What is it?](#what-is-it)
+- [Architecture](#architecture)
+- [Install in 5 minutes](#install-in-5-minutes)
+- [What it looks like in Telegram](#what-it-looks-like-in-telegram)
 - [Algo trading](#algo-trading)
-- [Seçenekler](#seçenekler)
-- [Yönetim arayüzü](#yönetim-arayüzü)
-- [Güvenlik](#güvenlik)
-- [Geliştirici alanı](#geliştirici-alanı)
-- [Köprüler: MCP, ai-bot, n8n](#köprüler-mcp-ai-bot-n8n)
-- [Bilinen sınırlar](#bilinen-sınırlar)
-- [SSS](#sss)
-- [Lisans](#lisans)
+- [Options](#options)
+- [Admin UI](#admin-ui)
+- [Security](#security)
+- [Developer area](#developer-area)
+- [Bridges: MCP, ai-bot, n8n](#bridges-mcp-ai-bot-n8n)
+- [Known limits](#known-limits)
+- [FAQ](#faq)
+- [License](#license)
 
-## Nedir?
+## What is it?
 
-Tek bir Komuta servisi: içinde Wine üzerinde **MetaTrader 5**, MT5'e bağlı **KomutaBridgeEA** ve Python **çekirdeği**.
-Telegram'dan `/al altin lot 0.02 sl 1990` yazarsın, bot önizlemeyi **Onayla / İptal** düğmeleriyle gösterir, onaylayınca
-EA emri MT5'te açar ve sonucu bildirir. Aynı işlemler köprü (HTTP), MCP (Claude) ve diğer stack'ler için araçtır (`mt5.buy` …).
+One Komuta service containing **MetaTrader 5** on Wine, the **KomutaBridgeEA** expert advisor and a Python **core**.
+Type `/al altin lot 0.02 sl 1990` in Telegram; the bot shows a preview with **Confirm / Cancel** buttons, the EA places
+the order in MT5 and the bot reports the result. The same actions are tools for the HTTP bridge, MCP (Claude) and other
+stacks (`mt5.buy`, `mt5.close`, …).
 
-| Özellik | Kısaca |
+| Feature | In short |
 |---|---|
-| 💬 Türkçe komutlar | `/al`, `/sat`, `/kapat 50%`, `/sl`, `/tp`, `/be`, `/iptal`, `/pozisyonlar`, `/bakiye`, `/fiyat`, `/risk`, `/mod` |
-| 🎯 Akıllı emir | çıplak sayı = fiyat; limit/stop otomatik; lot veya `risk 1%` + SL'den lot hesabı; takma adlar (`altin`) |
-| ✅ Onay | para hareketi yapan her şey önizleme + tek kullanımlık onay (Telegram düğmesi, MCP iki adım) |
-| 🛡️ Mod korumaları | `demo` (yalnız DEMO hesap), `dry` (gönderim yok), `live` (yalnız `LIVE_ACK` ile) — çekirdek **ve** EA uygular |
-| 🔌 Köprü + MCP | kit protokolü v1: `/bridge/*`, `/mcp`, `/hook/*`; varsayılan **kapalı** |
-| 📣 Olaylar | `order.opened`, `order.closed`, `order.error`, `pending.filled` → imzalı webhook (n8n) |
-| 🧩 Plugin | `plugins/*.py`: kendi aracın, komutun, risk kuralın |
-| 🔧 Çözülmüş MT5 sorunları | Wine 11.21 + Win11 kaydı, Exness sunucu listesi, WinINet yedeği, EA bekçisi (tradegram'dan) |
+| 💬 Turkish commands | `/al` (buy), `/sat` (sell), `/kapat 50%` (close), `/sl`, `/tp`, `/be` (breakeven), `/iptal` (cancel), `/pozisyonlar`, `/bakiye`, `/fiyat`, `/risk`, `/mod` |
+| 🎯 Smart orders | a bare number is a price; limit/stop picked automatically; lot or `risk 1%` + SL sizing; aliases (`altin`) |
+| ✅ Confirmation | every money-moving action: preview + one-time confirmation (Telegram buttons, MCP two steps) |
+| 🛡️ Mode guards | `demo` (DEMO accounts only), `dry` (nothing sent), `live` (only with `LIVE_ACK`) — enforced by the core **and** the EA |
+| 🔌 Bridge + MCP | kit protocol v1: `/bridge/*`, `/mcp`, `/hook/*`; **closed** by default |
+| 📣 Events | `order.opened`, `order.closed`, `order.error`, `pending.filled` → signed webhooks (n8n) |
+| 🧩 Plugins | `plugins/*.py`: your own tools, commands, risk rules |
+| 🔧 Solved MT5 problems | Wine 11.21 + Win11 registry, Exness server list, WinINet fallback, EA watchdog (from tradegram) |
 
-## Mimari
+## Architecture
 
 ```mermaid
 flowchart LR
-    U[Sen<br/>Telegram] -- "/al altin sl 1990" --> BOT
-    subgraph S["Komuta servisi (tek imaj, dz-premium)"]
+    U[You<br/>Telegram] -- "/al altin sl 1990" --> BOT
+    subgraph S["Komuta service (one image, dz-premium)"]
         direction LR
-        BOT[Telegram botu<br/>onay düğmeleri] --> CORE
-        BR[Köprü / MCP / hook<br/>:8081 · varsayılan kapalı] --> CORE
-        CORE[(mt5_trader çekirdeği<br/>kuyruk · mod korumaları · SQLite)]
-        EAL[EA dinleyicisi<br/>127.0.0.1:8080 /ea/sync] --> CORE
+        BOT[Telegram bot<br/>confirm buttons] --> CORE
+        BR[Bridge / MCP / hooks<br/>:8081 · closed by default] --> CORE
+        CORE[(mt5_trader core<br/>queue · mode guards · SQLite)]
+        EAL[EA listener<br/>127.0.0.1:8080 /ea/sync] --> CORE
         subgraph W[Wine]
             MT5[MetaTrader 5] --- EA[KomutaBridgeEA]
         end
-        EA -- "her saniye senkron<br/>X-EA-Token" --> EAL
-        VNC[noVNC :3000<br/>Komuta girişi + şifre] --- MT5
+        EA -- "sync every second<br/>X-EA-Token" --> EAL
+        VNC[noVNC :3000<br/>Komuta sign-in + password] --- MT5
     end
-    MT5 <--> BRK[(Aracı kurum<br/>ör. Exness)]
-    CORE -- "imzalı webhook" --> N8N[n8n / başka sistem]
-    CL[Claude / ai-bot] -. "köprü açıksa" .-> BR
+    MT5 <--> BRK[(Broker<br/>e.g. Exness)]
+    CORE -- "signed webhook" --> N8N[n8n / other systems]
+    CL[Claude / ai-bot] -. "if the bridge is open" .-> BR
 ```
 
-Akış: komut → çekirdek doğrular (mod, risk, SL/TP tarafı, lot) → önizleme + onay → kuyruk → EA bir sonraki senkronda alır,
-uygular, `ack` + `opened` olaylarını yollar → bot sonucu yazar, olay webhook'a gider. Ayrıntı: [EA-PROTOKOLU.md](docs/EA-PROTOKOLU.md).
+Flow: command → the core validates (mode, risk, SL/TP side, lot) → preview + confirmation → queue → the EA picks it up on the next sync,
+executes it, sends the `ack` + `opened` events → the bot writes the result and the event goes to the webhook. Details: [EA-PROTOCOL.md](docs/EA-PROTOCOL.md).
 
-## 5 dakikada kur
+## Install in 5 minutes
 
-### A) Komuta'da (önerilen)
+### A) On Komuta (recommended)
 
-1. Repoyu **fork'la**; `komuta.yaml`'da `<proje-adi>`, `<git-baglantin>` ve repo adresini doldur.
-2. `console.komuta.io/stacks/new` → **Kaynak** → **komuta.yaml** → dosyayı yapıştır → **Planı incele**.
-3. Secret'ları gir: `bot-token` (BotFather), `vnc-password`, `allowed-chat-ids` (bilmiyorsan sonra `/id` ile öğren).
-4. **Yayınla.** İlk açılışta MT5 kurulur (birkaç dakika).
-5. Servis adresini aç (uzak ekran) → MT5'te **demo** hesabına gir → Telegram'da `/mod` yaz: `EA: bağlı`.
+1. **Fork** this repo; fill `<proje-adi>` (project), `<git-baglantin>` (git connection) and the repository URL in `komuta.yaml`.
+2. `console.komuta.io/stacks/new` → **Source** → **komuta.yaml** → paste the file → **Review the plan**.
+3. Enter the secrets: `bot-token` (BotFather), `vnc-password`, `allowed-chat-ids` (if you do not know yours, send `/id` to the bot later).
+4. **Publish.** The first start installs MT5 (a few minutes).
+5. Open the service URL (remote screen) → log in to your **demo** account in MT5 → send `/mod` in Telegram: `EA: bağlı` (connected).
 
-Adım adım, ekran ve sorun giderme: [docs/KURULUM.md](docs/KURULUM.md). MCP ile kurulum: `.claude/skills/deploy-to-komuta`.
+Step by step, screens and troubleshooting: [docs/SETUP.md](docs/SETUP.md). Installing with MCP: `.claude/skills/deploy-to-komuta`.
 
-### B) Yerelde docker compose
+### B) Locally with docker compose
 
 ```bash
-scripts/setup.sh            # .env'i sorarak oluşturur, sırları yerelde üretir, hiçbir şey göndermez
-docker compose up --build   # uzak ekran http://127.0.0.1:3000 · köprü http://127.0.0.1:8081
+scripts/setup.sh            # interactive; writes .env, generates secrets locally, sends nothing
+docker compose up --build   # remote screen http://127.0.0.1:3000 · bridge http://127.0.0.1:8081
 ```
 
-### C) Yalnız çekirdek (MT5'siz deneme)
+### C) Core only (no MT5)
 
 ```bash
 uv venv --python 3.12 && uv pip install --python .venv/bin/python -e ".[dev]"
 MODE=dry EA_TOKEN=yerel-ea-token-123 BRIDGE_TOKEN=yerel-kopru-token-123 .venv/bin/python -m mt5_trader.main
-.venv/bin/python tests/ea_sim.py --url http://127.0.0.1:8080/ea/sync --token yerel-ea-token-123   # ikinci terminal
+.venv/bin/python tests/ea_sim.py --url http://127.0.0.1:8080/ea/sync --token yerel-ea-token-123   # second terminal
 curl -s 127.0.0.1:8081/health
 ```
 
-## Telegram'da nasıl görünür
+## What it looks like in Telegram
 
 ```
-Sen:  /al altin lot 0.02 sl 1990 tp 2050
+You:  /al altin lot 0.02 sl 1990 tp 2050
 Bot:  ⚠️ Onay gerekli / Confirmation required: mt5.buy
       AL / BUY XAUUSD 0.02 lot — piyasa / market
       Yaklaşık giriş / approx. entry: 2000.3
@@ -121,155 +122,156 @@ Bot:  ⚠️ Onay gerekli / Confirmation required: mt5.buy
       TP: 2050
       Mod / mode: demo
       [ ✅ Onayla / Confirm ]  [ ❌ İptal / Cancel ]
-Sen:  (Onayla)
+You:  (Confirm)
 Bot:  ✅ Açıldı (pozisyon) #100001 XAUUSD 0.02 lot @ 2000.3
 
-Sen:  /al 1995
+You:  /al 1995
 Bot:  … BUY XAUUSD 0.01 lot — limit (bekleyen)  Fiyat: 1995 …
 ```
 
-Tüm komutlar, örnekler ve hata mesajları: [docs/KOMUTLAR.md](docs/KOMUTLAR.md).
+Grammar: `/al [symbol] [@price|price] [lot 0.1|0.1x] [sl N] [tp N] [risk 1%]`. All commands, examples and error messages: [docs/COMMANDS.md](docs/COMMANDS.md).
 
 ## Algo trading
 
-MT5'in algo trading özelliğini Telegram'dan yönet. İki katman, ikisi de aynı korumanın arkasında:
+Run MT5's algo trading from Telegram, in two layers behind one guard:
 
-| | EA botu | Python stratejisi |
+| | EA bot | Python strategy |
 |---|---|---|
-| Nereye | `experts/<ad>/` (`.ex5`/`.mq5` + `bot.yaml`) | `strategies/*.py` (`@strategy` + `async def on_bar`) |
-| Başlat | `/botbaslat <ad> [sembol] [tf]` | `/strateji ac <ad>` |
-| Nasıl çalışır | köprü EA yeni grafik açar, şablonla EA'nı yükler | çekirdek mumları ister (`GET_BARS`), emirler aynı kuyruktan |
+| Where | `experts/<name>/` (`.ex5`/`.mq5` + `bot.yaml`) | `strategies/*.py` (`@strategy` + `async def on_bar`) |
+| Start | `/botbaslat <name> [symbol] [tf]` | `/strateji ac <name>` |
+| How | the bridge EA opens a chart and loads your EA from a template | the core fetches bars (`GET_BARS`); orders use the same queue |
 
-- **Başlatma her zaman onay düğmesi** ister ve sınırları gösterir; `MODE=demo`'da yalnız DEMO hesap, live için `LIVE_ACK`.
-- Her bot/strateji **kendi magic**'iyle; sınırlar: azami lot, azami açık pozisyon, günlük zarar (`BOT_*`; `bot.yaml` aşamaz).
-- **Kill-switch:** sınır aşılınca bot durur, o magic'in pozisyonları kapanır, `bot.killed` + Telegram 🛑. EA sessiz kalırsa botlar durmuş sayılır.
-- Diğer komutlar: `/botlar`, `/botdurdur`, `/botdurum`, `/otoislem`, `/strateji liste|kapat|durum`.
-- Örnekler: [`experts/ornek/`](experts/ornek/) (yer tutucu, EA dosyası yok), [`strategies/ornek_ma_cross.py`](strategies/ornek_ma_cross.py) (kapalı; **yatırım tavsiyesi değildir**).
-- Rehberler: [BOTLAR.md](docs/BOTLAR.md) · [EA-EKLEME.md](docs/EA-EKLEME.md) · [STRATEJI-YAZMA.md](docs/STRATEJI-YAZMA.md).
+- **Starting always needs a confirm button** and shows the limits; demo-only in `MODE=demo`, `LIVE_ACK` for live.
+- Each bot/strategy has its **own magic**; limits: max lot, max open positions, daily loss (`BOT_*`; `bot.yaml` cannot exceed them).
+- **Kill-switch:** on breach the unit stops, that magic's positions are closed, `bot.killed` + a Telegram 🛑. A silent EA means bots are considered stopped.
+- Other commands: `/botlar`, `/botdurdur`, `/botdurum`, `/otoislem`, `/strateji liste|kapat|durum`.
+- Examples: [`experts/ornek/`](experts/ornek/) (placeholder, no EA file), [`strategies/ornek_ma_cross.py`](strategies/ornek_ma_cross.py) (off by default; **not investment advice**).
+- Guides: [BOTS.md](docs/BOTS.md) · [ADD-EA.md](docs/ADD-EA.md) · [WRITE-A-STRATEGY.md](docs/WRITE-A-STRATEGY.md).
 
-> **Doğrulanmadı:** bot şablonu (`.tpl`) biçimi ve `ChartApplyTemplate` davranışı canlı MT5'te denenmedi; ilk kurulumda
-> [EA-EKLEME → İlk kurulum kontrolü](docs/EA-EKLEME.md#ilk-kurulum-kontrolü) adımlarını uygula.
+> **Not verified:** the bot template (`.tpl`) format and `ChartApplyTemplate` behaviour were not tested on a live MT5; on first
+> install follow the steps in [ADD-EA → First-install check](docs/ADD-EA.md#first-install-check).
 
-## Seçenekler
+## Options
 
-| Değişken | Varsayılan | Açıklama |
+| Variable | Default | Meaning |
 |---|---|---|
 | `MODE` | `demo` | `demo` / `dry` / `live` |
-| `LIVE_ACK` | — | canlı için birebir `I-ACCEPT-THE-RISK` |
-| `CONFIRM_TRADES` | `true` | Telegram onay düğmesi |
-| `DEFAULT_SYMBOL` | `XAUUSD` | Exness'te genelde `XAUUSDm` |
-| `SYMBOL_ALIASES` | `altin=XAUUSD,gold=XAUUSD` | takma adlar |
-| `DEFAULT_LOT` / `MAX_LOT` | `0.01` / `1` | lot varsayılanı ve üst sınırı |
-| `MAX_RISK_PERCENT` | `2` | SL'de bakiyenin en fazla yüzdesi |
-| `HTTP_HOST` / `HTTP_PORT` | `127.0.0.1` / `8081` | köprü + MCP |
-| `EA_PORT` | `8080` | EA dinleyicisi (her zaman 127.0.0.1) |
-| `EXNESS_SERVERS` | `1` | Exness sunucu listesini bir kez içe aktar |
-| `MT5_LOGIN` / `MT5_PASSWORD` / `MT5_SERVER` | — | isteğe bağlı otomatik giriş (şifre Secret ile) |
-| `WEBHOOKS_OUT_URL` / `_SECRET` | — | olay webhook'u |
-| `CMD_TTL_S` | `30` | gönderilemeyen komutun ömrü |
-| `BOT_MAX_LOT` / `BOT_MAX_POSITIONS` / `BOT_DAILY_LOSS_PERCENT` | `0.1` / `3` / `3` | bot ve strateji üst sınırları |
-| `STRATEGY_POLL_S` | `10` | strateji mum kontrol aralığı |
+| `LIVE_ACK` | — | exactly `I-ACCEPT-THE-RISK` to unlock live |
+| `CONFIRM_TRADES` | `true` | Telegram confirm buttons |
+| `DEFAULT_SYMBOL` | `XAUUSD` | on Exness usually `XAUUSDm` |
+| `SYMBOL_ALIASES` | `altin=XAUUSD,gold=XAUUSD` | aliases |
+| `DEFAULT_LOT` / `MAX_LOT` | `0.01` / `1` | default and maximum lot |
+| `MAX_RISK_PERCENT` | `2` | max % of balance lost at the SL |
+| `HTTP_HOST` / `HTTP_PORT` | `127.0.0.1` / `8081` | bridge + MCP |
+| `EA_PORT` | `8080` | EA listener (always 127.0.0.1) |
+| `EXNESS_SERVERS` | `1` | import Exness's server list once |
+| `MT5_LOGIN` / `MT5_PASSWORD` / `MT5_SERVER` | — | optional automatic login (password as a Secret) |
+| `WEBHOOKS_OUT_URL` / `_SECRET` | — | event webhook |
+| `CMD_TTL_S` | `30` | lifetime of a command that cannot be sent |
+| `BOT_MAX_LOT` / `BOT_MAX_POSITIONS` / `BOT_DAILY_LOSS_PERCENT` | `0.1` / `3` / `3` | ceilings for bots and strategies |
+| `STRATEGY_POLL_S` | `10` | strategy bar-check interval |
 
-| Manifest | Ne zaman | Aylık (yaklaşık) |
+| Manifest | When | Monthly (approx.) |
 |---|---|---|
-| [`komuta.yaml`](komuta.yaml) | varsayılan: Telegram + uzak ekran, köprü kapalı | dz-premium ~36 USD + disk `Small` (10 GB) |
-| [`examples/komuta-kopru-acik.yaml`](examples/komuta-kopru-acik.yaml) | MCP / ai-bot / n8n araç çağıracaksa (yalnız köprü portu yayınlanır, uzak ekran yok: önce varsayılanla kurup MT5'e gir, sonra bunu uygula) | aynı |
-| [`examples/komuta-n8n-ile.yaml`](examples/komuta-n8n-ile.yaml) | olayları n8n'e göndermek | aynı |
-| [`examples/komuta-ai-bot-ile-kopru.yaml`](examples/komuta-ai-bot-ile-kopru.yaml) | ai-bot tarafı (ayrı stack) | + dz-dev ~9 USD |
-| `deploy/combined/Dockerfile` | ai-bot ile tek servis ([BIRLESIK.md](docs/BIRLESIK.md)) | dz-premium ~36 USD |
+| [`komuta.yaml`](komuta.yaml) | default: Telegram + remote screen, bridge closed | dz-premium ~36 USD + disk `Small` (10 GB) |
+| [`examples/komuta-kopru-acik.yaml`](examples/komuta-kopru-acik.yaml) | if MCP / ai-bot / n8n will call tools (only the bridge port is published, no remote screen: install with the default first and log in to MT5, then apply this) | same |
+| [`examples/komuta-n8n-ile.yaml`](examples/komuta-n8n-ile.yaml) | sending events to n8n | same |
+| [`examples/komuta-ai-bot-ile-kopru.yaml`](examples/komuta-ai-bot-ile-kopru.yaml) | the ai-bot side (a separate stack) | + dz-dev ~9 USD |
+| `deploy/combined/Dockerfile` | a single service with ai-bot ([COMBINED.md](docs/COMBINED.md)) | dz-premium ~36 USD |
 
-PostgreSQL gerekmez (SQLite, `/config` diskinde).
+No PostgreSQL needed (SQLite, on the `/config` disk).
 
-## Yönetim arayüzü
+## Admin UI
 
-Köprü portunda `/ui` altında küçük, okuma ağırlıklı bir panel: büyük mod rozeti, hesap ve EA bağlantısı, canlı
-pozisyon/emir tabloları (sahip etiketi magic'ten), botlar ve kullanım çubukları, komut kuyruğu, ayarlar, kurulum
-rehberi ve günlük. Açık/koyu tema, mobil uyumlu, derleme adımı ve dış istek yok.
+A small, read-mostly panel at `/ui` on the bridge port: a large mode badge, account and EA link, live position/order
+tables (owner label from the magic number), bots with usage bars, the command queue, settings, a setup guide and the
+log. Light/dark theme, mobile friendly, no build step and no external requests.
 
-- **Yapabildikleri:** pozisyon kapatma, bekleyen emir iptali, bot/strateji durdurma (hepsi önizleme + tek kullanımlık
-  onay, çekirdeğin mod/hesap/kill-switch korumalarından geçer) ve yalnız `DEFAULT_SYMBOL`, `DEFAULT_LOT`, `SYMBOL_ALIASES`.
-- **Asla:** yeni emir, bot başlatma, mod değiştirme, `CONFIRM_TRADES`'i kapatma, sırrı gösterme (yalnız `…son4`).
-- **Kimlik:** varsayılan `UI_AUTH=komuta` (Komuta girişi + kimlik iletme; yoksa arayüz kapalı), kendi barındıranlar için
-  `UI_AUTH=password` (ilk kurulum: günlükteki kurulum kodu ya da `UI_PASSWORD`; `UI_FORCE_PROTECTION=1` önerilir).
-- **Erişim:** varsayılan manifestte köprü dışarı açık olmadığı için arayüz de dışarıdan görünmez. Yayınlamak için
-  [`examples/komuta-arayuz.yaml`](examples/komuta-arayuz.yaml) (bu durumda uzak ekran yayınlanmaz).
-
-```bash
-MODE=dry UI_AUTH=password UI_PASSWORD=<8+ karakter> EA_TOKEN=<8+ karakter> DATA_DIR=/tmp/mt5-ui .venv/bin/python -m mt5_trader.main
-# tarayıcı: http://127.0.0.1:8081/ui/
-```
-
-Ekranlar, güvenlik modeli ve ödünleşimler: [docs/ARAYUZ.md](docs/ARAYUZ.md).
-
-## Güvenlik
-
-- **Demo öncelikli:** `MODE=demo`'da gerçek hesap → her işlem reddedilir (çekirdek ve EA). `live` yalnız `LIVE_ACK` ile; `dry`'da EA'ya hiçbir şey gitmez.
-- **Onaysız para hareketi yok:** Telegram düğmesi, MCP'de zorunlu iki adım, tek kullanımlık argümana bağlı `confirm_id`.
-- **Kapalı kapılar:** köprü/MCP varsayılan yalnız konteyner içinde; `/ea/sync` yalnız 127.0.0.1 (köprü portunda 404, testli).
-- **Uzak ekran:** Komuta girişi + VNC şifresi. Klasik VNC şifresinin yalnız **ilk 8 karakteri** geçerlidir; bu yüzden
-  köprüyü açan manifest uzak ekranı hiç yayınlamaz.
-- **Sırlar** yalnız Komuta Secret'ı; repoda, manifestte, logda değer yok. Sır taraması: `stack-spec/tools/validate_stack.py`.
-- **Yönetim arayüzü** yalnız risk azaltır; kimliksiz kapalı, yazma uçları CSRF'li ([docs/ARAYUZ.md](docs/ARAYUZ.md)).
-- Ayrıntı ve köprüyü açmanın bedeli: [docs/GUVENLIK.md](docs/GUVENLIK.md), [docs/KOPRULER.md](docs/KOPRULER.md).
-
-## Geliştirici alanı
-
-`plugins/*.py` açılışta yüklenir: `@tool` (köprü/MCP aracı), `@command` (Telegram), `register_rule` (risk kuralı).
-Örnekler: [`plugins/ornek_arac.py`](plugins/ornek_arac.py), [`plugins/ornek_komut.py`](plugins/ornek_komut.py).
+- **Can:** close a position, cancel a pending order, stop a bot/strategy (each with a preview + single-use
+  confirmation, through the core's mode/account/kill-switch guards) and edit only `DEFAULT_SYMBOL`, `DEFAULT_LOT`,
+  `SYMBOL_ALIASES`.
+- **Never:** open orders, start bots, change the mode, turn `CONFIRM_TRADES` off, or show a secret (only `…last4`).
+- **Auth:** default `UI_AUTH=komuta` (Komuta sign-in + identity forwarding; otherwise the UI is closed); self-hosters
+  use `UI_AUTH=password` (first-time setup with the setup code from the log, or `UI_PASSWORD`; `UI_FORCE_PROTECTION=1` is recommended).
+- **Reach:** the default manifest keeps the bridge private, so the UI is not reachable from outside. To publish it use
+  [`examples/komuta-arayuz.yaml`](examples/komuta-arayuz.yaml) (the remote screen is then not published).
 
 ```bash
-.venv/bin/python -m pytest -q                                      # EA simülatörüyle uçtan uca
-.venv/bin/python -m stack_kit tools --module mt5_trader.kit_module # tüm araçlar
+MODE=dry UI_AUTH=password UI_PASSWORD=<8+ chars> EA_TOKEN=<8+ chars> DATA_DIR=/tmp/mt5-ui .venv/bin/python -m mt5_trader.main
+# browser: http://127.0.0.1:8081/ui/
 ```
 
-Claude Code becerileri (`.claude/skills/`): `add-mt5-command`, `add-order-type`, `add-risk-rule`, `ea-protocol-change`, `add-ea-bot`, `add-python-strategy`
-ve ortak `add-tool`, `add-hook`, `add-bridge`, `emit-event`, `add-mcp-client`, `deploy-to-komuta`, `validate-stack`.
-Rehber: [docs/GELISTIRICI.md](docs/GELISTIRICI.md). Birleşik servis için dışa açık fonksiyon: `mt5_trader.setup(stack, bot=None)`.
+Screens, security model and trade-offs: [docs/ADMIN-UI.md](docs/ADMIN-UI.md).
 
-## Köprüler: MCP, ai-bot, n8n
+## Security
 
-- **Claude / MCP:** `POST /mcp` (Bearer token), araçlar `mt5_buy`, `mt5_positions` …; işlem araçları iki adımlı.
-- **ai-bot:** ayrı stack (`valueFrom.service`, hedef public olmalı) ya da tek serviste `BRIDGE_MT5_URL=local`.
-- **n8n:** olaylar `WEBHOOKS_OUT_URL`'e imzalı; araç çağırmak için köprü açık olmalı.
+- **Demo first:** with `MODE=demo` a real account → every trade is refused (core and EA). `live` only with `LIVE_ACK`; `dry` never sends to the EA.
+- **No unconfirmed money movement:** Telegram buttons, a mandatory two-step MCP, a single-use `confirm_id` bound to the arguments.
+- **Closed doors:** bridge/MCP only inside the container by default; `/ea/sync` only on 127.0.0.1 (404 on the bridge port, tested).
+- **Remote screen:** Komuta sign-in + VNC password. Classic VNC passwords only use the **first 8 characters**, so the
+  open-bridge manifest does not publish the remote screen at all.
+- **Secrets** only as Komuta Secrets; no value in the repo, the manifest or the log. Secret scan: `stack-spec/tools/validate_stack.py`.
+- **The admin UI** only reduces risk; closed without an identity, write endpoints are CSRF-protected ([docs/ADMIN-UI.md](docs/ADMIN-UI.md)).
+- Details and the price of opening the bridge: [docs/SECURITY.md](docs/SECURITY.md), [docs/BRIDGES.md](docs/BRIDGES.md).
 
-Ayrıntı: [docs/KOPRULER.md](docs/KOPRULER.md) · [docs/BIRLESIK.md](docs/BIRLESIK.md).
+## Developer area
 
-## Bilinen sınırlar
+`plugins/*.py` load at startup: `@tool` (bridge/MCP tool), `@command` (Telegram), `register_rule` (risk rule).
+Examples: [`plugins/ornek_arac.py`](plugins/ornek_arac.py), [`plugins/ornek_komut.py`](plugins/ornek_komut.py).
 
-- **EA derlenmedi:** `mt5/KomutaBridgeEA.mq5` bu makinede derlenemedi (MetaEditor yok). TradegramEA'nın derlenip
-  çalışmış kodu esas alındı; ilk kurulumda konteyner logundaki `metaeditor: … Result: 0 errors` satırını kontrol et.
-- **Docker build denenmedi:** kök ve birleşik imaj bu repoda build edilmedi (taban, tradegram'ın çalışan imajı).
-- **Canlı MT5 / Telegram ile denenmedi:** çekirdek, EA'yı taklit eden simülatörle ve sahte Telegram API'siyle test edildi;
-  gerçek uvicorn ile köprü ve MCP çağrıları curl ile doğrulandı.
-- **Komuta'da apply edilmedi;** manifestler yerel doğrulayıcıdan geçti.
-- Algo katmanı: bot şablonu ve `ChartApplyTemplate` canlı MT5'te denenmedi (yukarıdaki not).
-- Tek replika (onay kimlikleri bellekte). Tasarım belgesindeki `gmag11/metatrader5_vnc:1.1` tabanı yerine tradegram'ın
-  sonradan geçtiği Debian + Wine 11.21 tabanı kullanıldı (neden: [Dockerfile](Dockerfile) başı).
+```bash
+.venv/bin/python -m pytest -q                                      # end to end with the EA simulator
+.venv/bin/python -m stack_kit tools --module mt5_trader.kit_module # all tools
+```
 
-## SSS
+Claude Code skills (`.claude/skills/`): `add-mt5-command`, `add-order-type`, `add-risk-rule`, `ea-protocol-change`, `add-ea-bot`, `add-python-strategy`
+plus the shared `add-tool`, `add-hook`, `add-bridge`, `emit-event`, `add-mcp-client`, `deploy-to-komuta`, `validate-stack`.
+Guide: [docs/DEVELOPER.md](docs/DEVELOPER.md). Public API for combined services: `mt5_trader.setup(stack, bot=None)`, `mt5_trader.get_trader()`.
 
-<details><summary><b>/al 2004 neden piyasa emri değil?</b></summary>
+## Bridges: MCP, ai-bot, n8n
 
-Çıplak sayı fiyattır: bekleyen emir kurulur (piyasanın altındaysa limit, üstündeyse stop). Lot için `lot 0.1` veya `0.1x`.
+- **Claude / MCP:** `POST /mcp` (Bearer token), tools `mt5_buy`, `mt5_positions` …; trade tools are two-step.
+- **ai-bot:** a separate stack (`valueFrom.service`, the target must be public) or one service with `BRIDGE_MT5_URL=local`.
+- **n8n:** events go signed to `WEBHOOKS_OUT_URL`; calling tools needs the open bridge.
+
+Details: [docs/BRIDGES.md](docs/BRIDGES.md) · [docs/COMBINED.md](docs/COMBINED.md).
+
+## Known limits
+
+- **The EA was not compiled:** `mt5/KomutaBridgeEA.mq5` could not be compiled on this machine (no MetaEditor). It is built from TradegramEA's compiled
+  and deployed code; check the container log for `metaeditor: … Result: 0 errors` on first install.
+- **The Docker build was not tried:** the root and combined images were not built in this repo (the base is tradegram's working image).
+- **Not tested against live MT5 / Telegram:** the core was tested with a simulator that imitates the EA and a fake Telegram API;
+  bridge and MCP calls were verified with curl against a real uvicorn server.
+- **Not applied on Komuta;** the manifests pass the local validator.
+- Algo layer: the bot template and `ChartApplyTemplate` were not tried on a live MT5 (note above).
+- Single replica (confirmation ids are in memory). Instead of the `gmag11/metatrader5_vnc:1.1` base in the design document, the Debian + Wine 11.21
+  base that tradegram later moved to is used (why: top of the [Dockerfile](Dockerfile)).
+
+## FAQ
+
+<details><summary><b>Why did <code>/al 2004</code> not open a market order?</b></summary>
+
+A bare number is a price: a pending order is placed (a limit if below the market, a stop if above). For lot use `lot 0.1` or `0.1x`.
 </details>
 
-<details><summary><b>Gerçek hesabımda yanlışlıkla işlem açılır mı?</b></summary>
+<details><summary><b>Can it trade my real account by accident?</b></summary>
 
-Varsayılan `MODE=demo`'da hayır: EA hesap türünü kontrol eder, çekirdek de. Canlı için `MODE=live` + `LIVE_ACK=I-ACCEPT-THE-RISK` gerekir.
+Not with the default `MODE=demo`: the EA checks the account type, and so does the core. Live needs `MODE=live` + `LIVE_ACK=I-ACCEPT-THE-RISK`.
 </details>
 
-<details><summary><b>Exness sunucumu bulamıyorum.</b></summary>
+<details><summary><b>I cannot find my Exness server.</b></summary>
 
-`EXNESS_SERVERS=1` (varsayılan) ilk açılışta sunucu listesini içe aktarır. Log: `Exness sunucu listesi kopyalandı`. Bkz. [KURULUM §6](docs/KURULUM.md#6-exness-ve-sunucu-listesi).
+`EXNESS_SERVERS=1` (the default) imports the server list on first start. Log: `Exness sunucu listesi kopyalandı` (Exness server list copied). See [SETUP §6](docs/SETUP.md#6-exness-and-the-server-list).
 </details>
 
-<details><summary><b>Claude benim yerime işlem açabilir mi?</b></summary>
+<details><summary><b>Can Claude open trades for me?</b></summary>
 
-Yalnız köprü açıksa ve her işlemde iki adımlı onayla; ilk çağrı yalnız önizleme döner.
+Only if the bridge is open and with a two-step confirmation on every trade; the first call only returns a preview.
 </details>
 
-Daha fazlası: [docs/SSS.md](docs/SSS.md).
+More: [docs/FAQ.md](docs/FAQ.md).
 
-## Lisans
+## License
 
 [MIT](LICENSE)

@@ -1,3 +1,5 @@
+[English](../FAQ.md) · Türkçe
+
 # Sık sorulan sorular
 
 > EN: FAQ — modes, safety, brokers, costs, bridges, known limits.
@@ -8,7 +10,7 @@ Varsayılanda hayır. `MODE=demo` iken hem çekirdek hem EA, MT5 hesabı DEMO de
 
 **AI var mı?**
 Hayır. Komutlar sabit bir dilbilgisiyle ayrıştırılır. AI isteyen ai-bot stack'ini köprüyle ya da birleşik serviste bağlar
-([BIRLESIK.md](BIRLESIK.md)); AI da işlem için Telegram onayından geçmek zorundadır.
+([COMBINED.md](COMBINED.md)); AI da işlem için Telegram onayından geçmek zorundadır.
 
 **`/al 2004` neden piyasa emri açmadı?**
 Çıplak sayı **fiyattır**: 2004'ten bekleyen emir kurulur (piyasanın altındaysa limit, üstündeyse stop). Lot vermek için
@@ -37,7 +39,7 @@ Hayır: `cmd_id` listesi diskte tutulur, tekrar gelen id yeniden uygulanmaz; ayn
 Testler kayıp yanıt ve kayıp ack durumlarını simülatörle doğrular.
 
 **Köprü portu neden kapalı, nasıl açarım?**
-Güvenli varsayılan. `examples/komuta-kopru-acik.yaml` köprüyü açar; bedeli Komuta girişinin kalkmasıdır ([KOPRULER.md](KOPRULER.md)).
+Güvenli varsayılan. `examples/komuta-kopru-acik.yaml` köprüyü açar; bedeli Komuta girişinin kalkmasıdır ([BRIDGES.md](BRIDGES.md)).
 
 **Birden fazla replika?**
 Hayır: onay kimlikleri bellekte, EA tek; tek replika çalıştır.

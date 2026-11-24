@@ -46,7 +46,7 @@ RUN curl -fsSL -o /tmp/wine.tar.xz \
     && wine --version
 
 # --- mt5-trader çekirdeği (vendor edilmiş stack_kit ile)
-COPY pyproject.toml README.en.md /tmp/app/
+COPY pyproject.toml README.md /tmp/app/
 COPY src /tmp/app/src
 COPY stack_kit /tmp/app/stack_kit
 COPY stack_ui /tmp/app/stack_ui

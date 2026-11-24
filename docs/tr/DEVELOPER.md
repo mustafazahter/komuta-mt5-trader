@@ -1,3 +1,5 @@
+[English](../DEVELOPER.md) · Türkçe
+
 # Geliştirici rehberi
 
 > EN: Fork, add `plugins/*.py` (tools with `@tool`, Telegram commands with `@command`, risk rules with
@@ -23,7 +25,7 @@ uv pip install --python .venv/bin/python -e ".[dev]"
 | `src/mt5_trader/parser.py` · `sizing.py` · `risk.py` | dilbilgisi · lot/risk/limit-stop · risk kuralları |
 | `src/mt5_trader/db.py` | SQLite: `commands`, `events`, `seen_events`, `settings` (`DATA_DIR/mt5-trader.db`) |
 | `src/mt5_trader/ea_app.py` | `/ea/sync`, `/ea/status`, `/health` (yalnız loopback) |
-| `mt5/KomutaBridgeEA.mq5` | EA (protokol: [EA-PROTOKOLU.md](EA-PROTOKOLU.md)) |
+| `mt5/KomutaBridgeEA.mq5` | EA (protokol: [EA-PROTOCOL.md](EA-PROTOCOL.md)) |
 | `tests/ea_sim.py` | EA simülatörü |
 
 ## Plugin yaz
@@ -55,7 +57,7 @@ async def yarim_kapat(ticket: int) -> dict:
 
 `trader.submit` komutu kuyruğa koyar (dry modda yalnız kaydeder), EA'nın ack'ini bekler ve sonucu döner.
 
-Risk kuralı: [`add-risk-rule`](../.claude/skills/add-risk-rule/SKILL.md). Telegram komutu: [`add-mt5-command`](../.claude/skills/add-mt5-command/SKILL.md).
+Risk kuralı: [`add-risk-rule`](../../.claude/skills/add-risk-rule/SKILL.md). Telegram komutu: [`add-mt5-command`](../../.claude/skills/add-mt5-command/SKILL.md).
 
 ## stack_kit CLI ile araçları görmek
 
@@ -94,7 +96,7 @@ manifest, MCP iki adım, Telegram düğmeleri, SQLite kalıcılığı, plugin'le
 
 1. Fork → değişiklik → `.venv/bin/python -m pytest -q`.
 2. `python ../stack-spec/tools/validate_stack.py . --allow-placeholders` (sır taraması dahil).
-3. [KURULUM.md](KURULUM.md) §1 ile Komuta'ya yayınla (beceri: `deploy-to-komuta`).
+3. [SETUP.md](SETUP.md) §1 ile Komuta'ya yayınla (beceri: `deploy-to-komuta`).
 
 ## Kit güncellemesi
 

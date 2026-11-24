@@ -1,4 +1,4 @@
-"""EA simulator: speaks the same /ea/sync protocol as mt5/KomutaBridgeEA.mq5 (docs/EA-PROTOKOLU.md).
+"""EA simulator: speaks the same /ea/sync protocol as mt5/KomutaBridgeEA.mq5 (docs/EA-PROTOCOL.md).
 
 Used by the tests, and from the command line to drive a real core without MT5:
 

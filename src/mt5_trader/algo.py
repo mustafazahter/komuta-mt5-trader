@@ -208,7 +208,7 @@ def build_template(bot: BotSpec, symbol: str, timeframe: str) -> str:
     """MT5 chart template (.tpl) that loads ``bot``'s EA with its inputs.
 
     NOT VERIFIED against a live terminal: the field set follows templates saved by MT5 (``<chart>`` with symbol and
-    period, ``<expert>`` with name/path/expertmode and ``<inputs>``); check the EA log on first start (docs/EA-EKLEME.md).
+    period, ``<expert>`` with name/path/expertmode and ``<inputs>``); check the EA log on first start (docs/ADD-EA.md).
     """
     ptype, psize = TIMEFRAMES[timeframe]
     stem = bot.ea_file.rsplit(".", 1)[0]

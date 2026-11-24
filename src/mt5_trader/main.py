@@ -5,7 +5,7 @@ Two listeners in one process:
 * bridge / MCP / hooks (stack_kit ``create_app``) on ``HTTP_HOST:HTTP_PORT`` (default 127.0.0.1:8081);
 * EA listener (``/ea/sync``) on ``EA_HOST:EA_PORT`` (loopback only, default 127.0.0.1:8080).
 
-The admin UI (``/ui``, docs/ARAYUZ.md) is mounted on the bridge app, never on the EA listener.
+The admin UI (``/ui``, docs/ADMIN-UI.md) is mounted on the bridge app, never on the EA listener.
 """
 
 from __future__ import annotations

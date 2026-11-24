@@ -1,54 +1,55 @@
 # CLAUDE.md — mt5-trader
 
-MetaTrader 5 + Telegram komut botu (AI yok) olarak bir Komuta stack'i. Tek servis imajı: Wine + MT5 +
-KomutaBridgeEA + Python çekirdeği (`mt5_trader`). Köprü/MCP/webhook altyapısı vendor edilmiş `stack_kit`.
-Tasarım: `../docs/superpowers/specs/2026-11-19-komuta-stack-design.md` §8.
+A Komuta stack that is MetaTrader 5 + a Telegram command bot (no AI). One service image: Wine + MT5 +
+KomutaBridgeEA + the Python core (`mt5_trader`). Bridge/MCP/webhook plumbing is the vendored `stack_kit`.
+Design: `../docs/superpowers/specs/2026-11-19-komuta-stack-design.md` §8.
 
-## Harita
+## Map
 
-- `src/mt5_trader/` çekirdek
-  - `__init__.py` `setup(stack, bot=None)` (dışa açık), `get_trader()` · `main.py` bağımsız servis (iki dinleyici)
-  - `config.py` ortam ayarları, MODE/LIVE_ACK, EA_HOST loopback zorunluluğu
-  - `core.py` `Trader`: EA durumu, komut kuyruğu, `/ea/sync` işleme, mod korumaları, emir planlama
-  - `ea_app.py` loopback EA dinleyicisi (`/ea/sync`, `/ea/status`, `/health`) · `db.py` SQLite
-  - `tools.py` köprü/MCP araçları (`mt5.*`) · `commands.py` Telegram komutları · `parser.py` `/al` dilbilgisi
-  - `sizing.py` lot/risk/limit-stop · `risk.py` risk kuralları · `kit_module.py` stack_kit CLI için
-  - `algo.py` algo katmanı: EA botları (`experts/`), Python stratejileri (`strategies/`), sınırlar, kill-switch, watchdog · `algo_ui.py` araçlar + Telegram
-  - `ui_api.py` yönetim arayüzü uçları (`/ui/api/*`, `mount_admin_ui`) · `ui/` sayfalar (düz HTML/CSS/JS; `docs/ARAYUZ.md`)
-- `mt5/KomutaBridgeEA.mq5` EA (bu makinede DERLENEMEZ)
-- `deploy/mt5/` imaj betikleri (tradegram'ın çalışan çözümleri) · `deploy/combined/` mt5 + ai-bot tek imaj
-- `plugins/` geliştirici alanı · `experts/<ad>/` EA botları (`bot.yaml`) · `strategies/*.py` Python stratejileri
-- `tests/` pytest + `ea_sim.py` (EA simülatörü; bot/strateji komutları dahil)
-- `komuta.yaml` varsayılan manifest · `examples/` seçenekli manifestler · `docs/` belgeler
-- `stack_kit/` VENDOR (düzenleme; `scripts/sync-kit.sh`) · `stack_ui/` panel VENDOR (düzenleme; `../stack-ui/scripts/sync-ui.sh`) · `.claude/skills/` beceriler
+- `src/mt5_trader/` core
+  - `__init__.py` `setup(stack, bot=None)` (public), `get_trader()` · `main.py` standalone service (two listeners)
+  - `config.py` environment settings, MODE/LIVE_ACK, EA_HOST loopback enforcement
+  - `core.py` `Trader`: EA state, command queue, `/ea/sync` handling, mode guards, order planning
+  - `ea_app.py` loopback EA listener (`/ea/sync`, `/ea/status`, `/health`) · `db.py` SQLite
+  - `tools.py` bridge/MCP tools (`mt5.*`) · `commands.py` Telegram commands · `parser.py` `/al` grammar
+  - `sizing.py` lot/risk/limit-stop · `risk.py` risk rules · `kit_module.py` for the stack_kit CLI
+  - `algo.py` algo layer: EA bots (`experts/`), Python strategies (`strategies/`), limits, kill-switch, watchdog · `algo_ui.py` tools + Telegram
+  - `ui_api.py` admin UI endpoints (`/ui/api/*`, `mount_admin_ui`) · `ui/` pages (plain HTML/CSS/JS; `docs/ADMIN-UI.md`)
+- `mt5/KomutaBridgeEA.mq5` the EA (CANNOT be compiled on this machine)
+- `deploy/mt5/` image scripts (tradegram's working solutions) · `deploy/combined/` mt5 + ai-bot single image
+- `plugins/` developer area · `experts/<name>/` EA bots (`bot.yaml`) · `strategies/*.py` Python strategies
+- `tests/` pytest + `ea_sim.py` (EA simulator; includes bot/strategy commands)
+- `komuta.yaml` default manifest · `examples/` optional manifests · `docs/` documentation (English in `docs/`, Turkish in `docs/tr/`)
+- `stack_kit/` VENDORED (do not edit; `scripts/sync-kit.sh`) · `stack_ui/` panel VENDORED (do not edit; `../stack-ui/scripts/sync-ui.sh`) · `.claude/skills/` skills
 
-## Komutlar (hepsi doğrulandı)
+## Commands (all verified)
 
-- Kurulum: `uv venv --python 3.12 && uv pip install --python .venv/bin/python -e ".[dev]"`
+- Install: `uv venv --python 3.12 && uv pip install --python .venv/bin/python -e ".[dev]"`
 - Test: `.venv/bin/python -m pytest -q`
-- Çekirdek (MT5'siz): `MODE=dry .venv/bin/python -m mt5_trader.main` (köprü 127.0.0.1:8081, EA 127.0.0.1:8080)
-- Arayüz: `MODE=dry UI_AUTH=password EA_TOKEN=<8+> DATA_DIR=/tmp/mt5-ui .venv/bin/python -m mt5_trader.main` → `http://127.0.0.1:8081/ui/setup` (kurulum kodu günlükte; ya da `UI_PASSWORD=<8+>`)
-- EA simülatörü: `.venv/bin/python tests/ea_sim.py --url http://127.0.0.1:8080/ea/sync --token <EA_TOKEN>`
-- Araçlar: `.venv/bin/python -m stack_kit tools --module mt5_trader.kit_module`
+- Core (without MT5): `MODE=dry .venv/bin/python -m mt5_trader.main` (bridge 127.0.0.1:8081, EA 127.0.0.1:8080)
+- UI: `MODE=dry UI_AUTH=password EA_TOKEN=<8+> DATA_DIR=/tmp/mt5-ui .venv/bin/python -m mt5_trader.main` → `http://127.0.0.1:8081/ui/setup` (setup code in the log; or `UI_PASSWORD=<8+>`)
+- EA simulator: `.venv/bin/python tests/ea_sim.py --url http://127.0.0.1:8080/ea/sync --token <EA_TOKEN>`
+- Tools: `.venv/bin/python -m stack_kit tools --module mt5_trader.kit_module`
 - Manifest: `python ../stack-spec/tools/validate_stack.py komuta.yaml --allow-placeholders --strict`
-- Kit + panel güncelle: `scripts/sync-kit.sh` (`../stack-kit` ve `../stack-ui`) · `.env`: `scripts/setup.sh`
-- Köprü kapısı: `DATA_DIR=<veri> .venv/bin/python -m stack_kit gate status|enable|disable ...`
+- Update kit + panel: `scripts/sync-kit.sh` (`../stack-kit` and `../stack-ui`) · `.env`: `scripts/setup.sh`
+- Bridge gate: `DATA_DIR=<data> .venv/bin/python -m stack_kit gate status|enable|disable ...`
 
-## Kurallar
+## Rules
 
-- Python 3.12+, tanımlayıcılar İngilizce, kullanıcı metinleri TR (+EN). Her değişiklik testli.
-- EA protokolü değişirse çekirdek + EA + `tests/ea_sim.py` + `docs/EA-PROTOKOLU.md` birlikte (beceri: `ea-protocol-change`).
-- README/beceri/belgeye yalnız çalıştırıp doğruladığın komutu yaz.
+- Python 3.12+, identifiers in English, user-facing text in Turkish (+ English). Every change comes with tests.
+- Docs language: English primary (`README.md`, `docs/`), Turkish translation in `README.tr.md` and `docs/tr/`. Agent files (`CLAUDE.md`, `AGENTS.md`, `SKILL.md`) are English only. When you change a doc, update both languages.
+- If the EA protocol changes, update the core + the EA + `tests/ea_sim.py` + `docs/EA-PROTOCOL.md` together (skill: `ea-protocol-change`).
+- Write only commands you have run and verified into READMEs, skills and docs.
 
-## ASLA yapma
+## Never do
 
-- Sır, token, chat id, hesap numarası/şifresi commit'leme (`.env` ignore'da, `.env.example` boş).
-- `confirm=True`'yu kaldırma; Telegram'da onay düğmesini atlayan yol ekleme; MCP'ye tek adımlı onay.
-- MODE korumasını gevşetme (demo'da DEMO hesap şartı, live'da `LIVE_ACK=I-ACCEPT-THE-RISK`, dry'da gönderim yok); modu Telegram/araçla değiştirilebilir yapma.
-- `/ea/sync`'i köprü portuna taşıma veya `EA_HOST`'u loopback dışına açma.
-- Algo korumalarını (sınırlar, `BOT_*` üst sınırları, kill-switch, watchdog, magic ayrımı) devre dışı bırakma veya gevşetme; bot/strateji başlatma onayını atlama; stratejiden `trader.submit` dışında EA'ya komut koyma.
-- Repoya gerçek/lisanslı EA dosyası (`.ex5`) koyma (`experts/ornek` yalnız yer tutucu).
-- Yönetim arayüzüne emir açma, bot/strateji başlatma, mod değiştirme (`MODE`/`LIVE_ACK`), `CONFIRM_TRADES` kapatma, sınır yükseltme veya genel araç çağırma ucu ekleme; arayüzde yalnız risk azaltan `confirm=True` araçlar, iki adımla (`two_step`).
-- Sırrı arayüzde/API'de/hata mesajında geri gösterme (yalnız `…son4`); `/ui`'yi EA dinleyicisine bağlama.
-- `stack_kit/` veya `stack_ui/` içinde düzenleme (kendi repolarında yap, sync et); `mount_ui`'de `bridge_panel=False` ve `allow_protection_off=False`'u değiştirme.
-- git commit/push (kullanıcı yapar).
+- Never commit secrets, tokens, chat ids, account numbers or passwords (`.env` is ignored, `.env.example` is empty).
+- Never remove `confirm=True`; never add a path that skips the confirm button in Telegram; never add a single-step confirmation to MCP.
+- Never loosen the MODE guard (DEMO-account requirement in demo, `LIVE_ACK=I-ACCEPT-THE-RISK` in live, nothing sent in dry); never make the mode changeable through Telegram or a tool.
+- Never move `/ea/sync` to the bridge port or open `EA_HOST` beyond loopback.
+- Never disable or loosen the algo safeguards (limits, the `BOT_*` ceilings, kill-switch, watchdog, magic separation); never skip the bot/strategy start confirmation; never let a strategy put commands to the EA other than through `trader.submit`.
+- Never put a real/licensed EA file (`.ex5`) in the repo (`experts/ornek` is only a placeholder).
+- Never add to the admin UI: opening orders, starting bots/strategies, changing the mode (`MODE`/`LIVE_ACK`), turning off `CONFIRM_TRADES`, raising limits, or a generic tool-call endpoint; the UI may only offer risk-reducing `confirm=True` tools, in two steps (`two_step`).
+- Never show a secret back in the UI/API/error messages (only `…last4`); never bind `/ui` to the EA listener.
+- Never edit inside `stack_kit/` or `stack_ui/` (do it in their own repos, then sync); never change `bridge_panel=False` and `allow_protection_off=False` in `mount_ui`.
+- Never git commit/push (the user does it).

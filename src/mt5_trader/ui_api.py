@@ -461,7 +461,7 @@ def mount_admin_ui(app, stack, *, config=None, data_path: str | Path | None = No
     # default_auth stays "komuta": the panel is closed without a Komuta identity.
     runtime = mount_ui(app, stack, title="mt5-trader", static_dir=UI_DIR, api_router=router, config=config,
                        default_auth="komuta", bridge_panel=False, allow_protection_off=False,
-                       setup_hint="Kurulum: docs/ARAYUZ.md (Komuta girişi veya UI_AUTH=password)")
+                       setup_hint="Kurulum: docs/ADMIN-UI.md (Komuta girişi veya UI_AUTH=password)")
     app.state.ui_prefs = prefs
     app.state.ui_router = router  # tests list every panel endpoint from here
     return runtime

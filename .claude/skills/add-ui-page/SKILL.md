@@ -3,55 +3,55 @@ name: add-ui-page
 description: Add a page to this stack's admin UI (/ui) with the shared komuta-ui design language, a protected /ui/api endpoint and a test. Use when the user wants a new screen, form or status view in the panel.
 ---
 
-# Yönetim arayüzüne sayfa ekle
+# Add a page to the admin UI
 
-Altyapı `stack_ui`'dedir (vendor edilmiş `stack_ui/`, `stack_kit/` yanında); ayrıntı `komuta-stack-ui` reposunda `docs/UI.md`.
+The infrastructure lives in `stack_ui` (vendored `stack_ui/`, next to `stack_kit/`); details are in `docs/UI.md` of the `komuta-stack-ui` repo.
 
-1. Bu stack'in sayfa klasörünü bulun (`<static_dir>`; her stack'te farklı olabilir):
+1. Find this stack's page folder (`<static_dir>`; it can differ per stack):
    ```bash
    grep -rn "mount_ui(" --include='*.py' --exclude-dir=stack_kit --exclude-dir=stack_ui --exclude-dir=.venv .
    ```
-   `static_dir=` ile verilen yol `<static_dir>`'dir (çoğunlukla `Path(__file__).parent / "ui"` gibi paket içi bir yol). `mount_ui` hiç yoksa çekirdeğe ekleyin: `mount_ui(app, stack, static_dir=<yol>)`. Sayfa tek dosyada `#/rota` ile yönleniyorsa (hash routing) yeni dosya yerine yeni rota ekleyin.
-   Yeni dosya için iskeleti kopyalayın:
+   The path given with `static_dir=` is `<static_dir>` (usually an in-package path such as `Path(__file__).parent / "ui"`). If there is no `mount_ui` at all, add it to the core: `mount_ui(app, stack, static_dir=<path>)`. If the pages are routed within a single file by `#/route` (hash routing), add a new route instead of a new file.
+   For a new file, copy the skeleton:
    ```bash
-   cp stack_ui/assets/example/index.html <static_dir>/<sayfa>.html
+   cp stack_ui/assets/example/index.html <static_dir>/<page>.html
    ```
-   `<main class="content">` içini değiştirin; bağlantıyı hem `.nav` hem `.bottombar` içine ekleyin; `<script src="example.js" defer>` yerine `<script src="<sayfa>.js" defer>`.
-2. **Satır içi `<script>` ve `style="..."` yazmayın**: CSP engeller. Stil için `komuta-ui.css` sınıfları (`.card`, `.btn`, `.field`, `.table`, `.badge`…), kod için ayrı `.js`. Metni `KUI.el(...)`/`textContent` ile ekleyin, `innerHTML` kullanmayın.
-3. Veri ucu (`APIRouter`; kimlik ve CSRF `mount_ui` tarafından eklenir):
+   Change what is inside `<main class="content">`; add the link to both `.nav` and `.bottombar`; use `<script src="<page>.js" defer>` instead of `<script src="example.js" defer>`.
+2. **Do not write an inline `<script>` or `style="..."`**: CSP blocks them. For style use the `komuta-ui.css` classes (`.card`, `.btn`, `.field`, `.table`, `.badge`…), for code a separate `.js`. Add text with `KUI.el(...)`/`textContent`, do not use `innerHTML`.
+3. Data endpoint (`APIRouter`; identity and CSRF are added by `mount_ui`):
    ```python
    from fastapi import APIRouter, Depends
    from stack_ui import UIUser, current_user
 
    router = APIRouter()
 
-   @router.get("/<ad>")
+   @router.get("/<name>")
    async def list_items(user: UIUser = Depends(current_user)):
        return {"ok": True, "items": []}
    ```
-   ve mevcut `mount_ui(...)` çağrısının `api_router=[...]` listesine ekleyin (`mount_ui` uygulama başına bir kez çağrılır; ikinci çağrı hata verir). Tarayıcıda: `KUI.api("/<ad>")`, yazma: `KUI.api("/<ad>", {method: "POST", body: {...}})` (CSRF başlığı otomatik).
-4. Para hareketi / geri alınamaz düğme: `KUI.confirm({title, body, danger: true})` ve sunucuda `confirm=True` araç (`stack.call` → `needs_confirmation` → `confirm_id`). Gizli değerleri asla geri döndürmeyin (`SecretStore.describe` yalnız `…son4` verir).
-5. Test (`tests/test_ui_<ad>.py`):
+   and add it to the `api_router=[...]` list of the existing `mount_ui(...)` call (`mount_ui` is called once per application; a second call raises an error). In the browser: `KUI.api("/<name>")`, for writes: `KUI.api("/<name>", {method: "POST", body: {...}})` (the CSRF header is automatic).
+4. Money movement / an irreversible button: `KUI.confirm({title, body, danger: true})` and, on the server, a `confirm=True` tool (`stack.call` → `needs_confirmation` → `confirm_id`). Never return secret values (`SecretStore.describe` gives only `…son4`).
+5. Test (`tests/test_ui_<name>.py`):
    ```python
    from fastapi.testclient import TestClient
    from stack_kit import BridgeConfig, Stack, create_app
    from stack_ui import UIConfig, mount_ui
 
-   STATIC_DIR = "<static_dir>"   # adım 1'deki yol
+   STATIC_DIR = "<static_dir>"   # the path from step 1
 
    def test_page_api():
        stack = Stack("test")
        app = create_app(stack, config=BridgeConfig(token="test-token-0123456789abcdef"), load_plugins=False)
        mount_ui(app, stack, static_dir=STATIC_DIR, api_router=router, config=UIConfig(auth="off", allow_insecure=True))
        with TestClient(app) as c:
-           assert c.get("/ui/<sayfa>.html").status_code == 200
-           assert c.get("/ui/api/<ad>").json()["ok"] is True
+           assert c.get("/ui/<page>.html").status_code == 200
+           assert c.get("/ui/api/<name>").json()["ok"] is True
    ```
    ```bash
    python -m pytest -q tests
    ```
-6. Elle bakmak için parola moduyla çalıştırın (`UI_AUTH=password UI_PASSWORD=<8+ karakter>`), `/ui/` açın; 375 px genişlikte yatay kaydırma olmamalı.
+6. To look by hand, run in password mode (`UI_AUTH=password UI_PASSWORD=<8+ characters>`) and open `/ui/`; there must be no horizontal scroll at 375 px width.
 
-Yerleşim, uçları doğrulama (FastAPI rota listesi yerine `TestClient` ile çağırma), birleşik servis: `komuta-stack-ui` reposu `docs/UI.md` §10–12.
+Layout, verifying endpoints (calling them with `TestClient` instead of listing the FastAPI routes), the combined service: `docs/UI.md` §10–12 in the `komuta-stack-ui` repo.
 
-Tasarım kuralları: vurgu platin/çelik mavisi; altın, kahve, turuncu, bej, mor yok; serif ve soldan çizgili kart yok; dış CDN/yazı tipi yok.
+Design rules: the accent is platinum/steel blue; no gold, brown, orange, beige, purple; no serif and no cards with a left rule; no external CDN/web font.

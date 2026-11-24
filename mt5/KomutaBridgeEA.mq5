@@ -1,7 +1,7 @@
 //+------------------------------------------------------------------+
 //|                                               KomutaBridgeEA.mq5 |
 //|  mt5-trader çekirdeğinin komutlarını MT5'te uygulayan EA.        |
-//|  Sözleşme: docs/EA-PROTOKOLU.md (protokol v1, POST /ea/sync)     |
+//|  Sözleşme: docs/EA-PROTOCOL.md (protokol v1, POST /ea/sync)     |
 //|                                                                  |
 //|  tradegram'ın TradegramEA.mq5'inden sadeleştirildi: aktarım       |
 //|  (WebRequest + WinINet yedeği), eşzamanlama döngüsü, emir         |
@@ -2055,7 +2055,7 @@ bool ExecBreakeven(CJsonDoc &doc, const int cmd, string &msg)
 //+------------------------------------------------------------------+
 //| Algo katmanı: bot grafikleri (ATTACH_EA / DETACH_EA / LIST_CHARTS) |
 //| ve mum verisi (GET_BARS). Şablon biçimi ve ChartApplyTemplate      |
-//| davranışı DOĞRULANMADI (docs/EA-EKLEME.md → ilk kurulum kontrolü). |
+//| davranışı DOĞRULANMADI (docs/ADD-EA.md → ilk kurulum kontrolü). |
 //+------------------------------------------------------------------+
 string g_chartBots[];   // bot adı
 long   g_chartIds[];    // o botun grafik kimliği

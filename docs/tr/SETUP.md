@@ -1,3 +1,5 @@
+[English](../SETUP.md) · Türkçe
+
 # Kurulum
 
 > EN: Deploy on Komuta by pasting `komuta.yaml` (fill the `<...>` placeholders, enter 3 secrets), then log in
@@ -111,7 +113,7 @@ Sembol adları aracı kuruma göre değişir: Exness'te altın genelde `XAUUSDm`
 | `/mod` → EA BAĞLI DEĞİL | Grafikte EA yok veya Algo Trading kapalı. Log: `[komuta-ea]` derleme, `[mt5-experts]` EA çıktısı. Bekçi 3 dk sessizlikte MT5'i yeniden başlatır |
 | EA logunda `4014 WebRequest is not allowed` | İzin listesi boş; EA DLL izni varsa WinINet'e geçer (`switching to WinINet`). İkisi de yoksa EA özelliklerinde "DLL içe aktarımına izin ver"i aç |
 | EA logunda `HTTP 401` | EA token'ı çekirdekle eşleşmiyor. `EaToken` girdisini boş bırak (dosyadan okur) ve MT5'i yeniden başlat |
-| `MODE=demo ama MT5 hesabı DEMO değil` | Gerçek hesaba girmişsin; demo moddaki koruma. Demo hesaba geç (canlı için docs/GUVENLIK.md) |
+| `MODE=demo ama MT5 hesabı DEMO değil` | Gerçek hesaba girmişsin; demo moddaki koruma. Demo hesaba geç (canlı için docs/tr/SECURITY.md) |
 | `A debugger has been found` | Eski Wine. Bu imaj Wine 11.21 + Windows 11 kaydı kullanır; kendi tabanını kullanıyorsan Wine ≥ 11.6 olmalı |
 | MT5 hızlı kapanıp duruyor | Log `[mt5] teşhis` satırları (disk, Wine süreçleri, journal). Disk dolduysa planı büyüt |
 | Servis taşındıktan sonra giriş/şirket araması bozuk | `MT5_RESET_CONFIG=1` ile bir kez ayar klasörünü sıfırla; olmazsa `MT5_REINSTALL=1` ile öneki bir kez baştan kur (veritabanı korunur). Sonra değişkenleri kaldır |

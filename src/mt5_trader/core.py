@@ -370,7 +370,7 @@ class Trader:
 
     # ================================================================== EA sync
     def handle_sync(self, body: dict) -> dict:
-        """Process one ``POST /ea/sync`` body and build the response (see docs/EA-PROTOKOLU.md)."""
+        """Process one ``POST /ea/sync`` body and build the response (see docs/EA-PROTOCOL.md)."""
         now = time.time()
         if not isinstance(body, dict):
             raise ValueError("body must be a JSON object")

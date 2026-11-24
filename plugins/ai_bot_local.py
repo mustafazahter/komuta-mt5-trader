@@ -1,4 +1,4 @@
-"""Birleşik servis kabuğu: ai-bot'u mt5-trader ile AYNI süreçte çalıştırır (docs/BIRLESIK.md).
+"""Birleşik servis kabuğu: ai-bot'u mt5-trader ile AYNI süreçte çalıştırır (docs/COMBINED.md).
 
 Yalnız ``AI_BOT_ENABLED=true`` ise ve ``ai_bot`` paketi kuruluysa etkinleşir (birleşik imaj
 ``deploy/combined/Dockerfile`` ikisini de sağlar). Aksi halde hiçbir şey yapmaz.

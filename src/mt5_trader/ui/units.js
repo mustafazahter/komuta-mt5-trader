@@ -71,7 +71,7 @@
     if (!d.units.length) {
       host.appendChild(el("div", { class: "card span-2" }, el("div", { class: "empty" }, KUI.icon("tool"),
         el("strong", { text: "Bot veya strateji yok" }),
-        el("span", { class: "small", text: "experts/<ad>/bot.yaml veya strategies/*.py ekleyin (docs/BOTLAR.md)." }))));
+        el("span", { class: "small", text: "experts/<ad>/bot.yaml veya strategies/*.py ekleyin (docs/BOTS.md)." }))));
       return;
     }
     d.units.forEach(function (u) { host.appendChild(card(u)); });

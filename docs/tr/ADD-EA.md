@@ -1,3 +1,5 @@
+[English](../ADD-EA.md) · Türkçe
+
 # Kendi EA'nı bot olarak ekle
 
 > EN: Put your Expert Advisor in `experts/<name>/` with a `bot.yaml`, rebuild (or copy to the persistent disk),
@@ -14,7 +16,7 @@ experts/
     benim.set           isteğe bağlı MT5 ön ayarı: değerleri şablonun girdilerine işlenir (bot.yaml inputs üstün)
 ```
 
-Örnek yer tutucu: [`experts/ornek/`](../experts/ornek/) (gerçek EA yok, `enabled: false`).
+Örnek yer tutucu: [`experts/ornek/`](../../experts/ornek/) (gerçek EA yok, `enabled: false`).
 
 İki yol:
 - **Repoya koy** (fork): imaj `/app/experts`'e kopyalar; yayından sonra kurulur.

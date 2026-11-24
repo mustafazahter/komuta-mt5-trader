@@ -1,7 +1,7 @@
-# experts/ornek — yer tutucu
+# experts/ornek — placeholder
 
-Bu klasör **örnek bir bot tanımıdır**; gerçek bir EA dosyası içermez (lisans/güvenlik nedeniyle repoya EA konmaz).
-`bot.yaml` içinde `enabled: false` olduğu için `/botlar` listesinde görünmez.
+This folder is **an example bot definition**; it contains no real EA file (no EA is put in the repo, for licence/security reasons).
+Because `bot.yaml` has `enabled: false`, it does not appear in the `/botlar` list.
 
-Kendi botun için: klasörü kopyala (`experts/benim-botum/`), EA dosyanı (`.ex5` veya `.mq5`) içine koy, `bot.yaml`'ı
-doldur, `enabled: false` satırını sil. Adım adım: [docs/EA-EKLEME.md](../../docs/EA-EKLEME.md).
+For your own bot: copy the folder (`experts/my-bot/`), put your EA file (`.ex5` or `.mq5`) inside, fill in `bot.yaml`,
+and delete the `enabled: false` line. Step by step: [docs/ADD-EA.md](../../docs/ADD-EA.md).

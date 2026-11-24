@@ -1,3 +1,5 @@
+[English](../ADMIN-UI.md) · Türkçe
+
 # Yönetim arayüzü (`/ui`)
 
 mt5-trader küçük, okuma ağırlıklı bir yönetim paneli taşır: mod, hesap, EA bağlantısı, pozisyonlar, botlar,
@@ -53,7 +55,7 @@ Asla yapmaz (testler bu uçların **yokluğunu** doğrular, `tests/test_ui.py`):
 - sırrı geri gösterme: `TELEGRAM_BOT_TOKEN`, `BRIDGE_TOKEN`, `EA_TOKEN`, `HOOK_SECRET`, `PASSWORD` yalnız
   "tanımlı/tanımsız" ve `…son4` olarak görünür; arayüzden sır yazılmaz;
 - köprü kapısını yönetme: `mount_ui(bridge_panel=False)` ile `/ui/api/bridge` (yüzey aç/kapat, köprü token'ı üretme)
-  **yoktur**, çünkü bir köprü token'ı emir açabilir. Kapı yalnız CLI ile yönetilir (`docs/KOPRULER.md`);
+  **yoktur**, çünkü bir köprü token'ı emir açabilir. Kapı yalnız CLI ile yönetilir (`docs/tr/BRIDGES.md`);
 - giriş korumasını kapatma: `mount_ui(allow_protection_off=False)` ile bu akış mt5-trader'da yoktur (`UI_FORCE_PROTECTION`
   verilmese de koruma hep açık).
 

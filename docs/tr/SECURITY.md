@@ -1,3 +1,5 @@
+[English](../SECURITY.md) · Türkçe
+
 # Güvenlik
 
 > EN: Safe by default: demo-only trading, preview + one-time confirmation for every money-moving action,
@@ -39,7 +41,7 @@ değiştirilemez; aracı yoktur.
   her çağıran ya da hatalı bir alarm önizlemesiz emir açar). `BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true` kısayolu her
   durumda kapatır (köprüyü dışarı açan manifestler bunu açık getirir).
 - Telegram'da onay düğmesine yalnız komutu yazan kullanıcı, aynı ve izinli sohbetten basabilir; düzenlenen mesaj (edited_message) komut çalıştırmaz.
-- Otomasyonda çift emre karşı `idempotency_key` (bkz. KOPRULER.md).
+- Otomasyonda çift emre karşı `idempotency_key` (bkz. BRIDGES.md).
 
 ## EA ↔ çekirdek
 
@@ -68,5 +70,5 @@ değiştirilemez; aracı yoktur.
 
 - Onay kimlikleri ve olay tamponu bellekte: **tek replika** çalıştır (manifestte `replicas` yok = 1).
 - EA bu repoda derlenmedi; ilk kurulumda derleme logunu kontrol et.
-- `access` servis geneline uygulanır: köprüyü açarsan Komuta girişi kalkar; bu yüzden açık köprü manifesti uzak ekranı (3000) yayınlamaz (bkz. KOPRULER.md).
+- `access` servis geneline uygulanır: köprüyü açarsan Komuta girişi kalkar; bu yüzden açık köprü manifesti uzak ekranı (3000) yayınlamaz (bkz. BRIDGES.md).
 - Bu yazılım yatırım tavsiyesi değildir; otomatik işlem gerçek hesapta para kaybettirebilir.

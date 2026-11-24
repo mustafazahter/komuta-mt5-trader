@@ -11,7 +11,7 @@
 #   - EA grafikte yoksa bir kez bağlanır; ikinci kopya açılmaz; düzgün kapatma (grafik düzeni kaydedilir)
 #   - hızlı kapanmada teşhis ve 30 sn bekleme
 # tradegram'a özgü "bir kerelik" taşıma sıfırlamaları otomatik değil; MT5_REINSTALL=1 ve
-# MT5_RESET_CONFIG=1 ile elle tetiklenir (docs/KURULUM.md → Sorun giderme).
+# MT5_RESET_CONFIG=1 ile elle tetiklenir (docs/SETUP.md → Sorun giderme).
 set -u
 log() { echo "[mt5] $*"; }
 

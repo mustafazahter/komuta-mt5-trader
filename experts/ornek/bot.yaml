@@ -1,6 +1,6 @@
 # Örnek EA botu tanımı (YER TUTUCU). Bu klasörde gerçek bir EA dosyası YOK:
 # kendi EA'nı (OrnekEA.ex5 veya OrnekEA.mq5) buraya koy, ea_file'ı ona göre yaz, enabled'ı kaldır.
-# Alanlar ve adımlar: docs/EA-EKLEME.md
+# Alanlar ve adımlar: docs/ADD-EA.md
 name: ornek                    # Telegram'da /botbaslat ornek
 enabled: false                 # gerçek EA dosyasını koyunca bu satırı sil
 description: Örnek yer tutucu; çalıştırılamaz.

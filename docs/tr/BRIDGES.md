@@ -1,3 +1,5 @@
+[English](../BRIDGES.md) · Türkçe
+
 # Köprüler: MCP, başka stack'ler, n8n
 
 > EN: The bridge (HTTP + MCP + hooks) listens on 8081 and is closed by default. To let Claude, ai-bot or
@@ -99,7 +101,7 @@ Araçlar `mt5_buy`, `mt5_close`, `mt5_positions` … adlarıyla görünür. `con
    birincil portu gösterir; bu yüzden açık köprü manifestinde köprü birincildir.
 
 ai-bot'un AI'sı `mt5.buy`'ı çağırdığında `needs_confirmation` gelir; ai-bot önizlemeyi Telegram'da düğmeyle gösterir.
-Tek servis (köprüsüz, `BRIDGE_MT5_URL=local`): [BIRLESIK.md](BIRLESIK.md).
+Tek servis (köprüsüz, `BRIDGE_MT5_URL=local`): [COMBINED.md](COMBINED.md).
 
 ## n8n
 

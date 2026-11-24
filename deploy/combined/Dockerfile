@@ -1,4 +1,4 @@
-# mt5-trader + ai-bot BİRLEŞİK tek servis imajı (bkz. docs/BIRLESIK.md).
+# mt5-trader + ai-bot BİRLEŞİK tek servis imajı (bkz. docs/COMBINED.md).
 #
 # Kök Dockerfile'ın birebir aynısı + ai-bot paketi. ai-bot, mt5-trader'ın stack'ine
 # plugins/ai_bot_local.py üzerinden ai_bot.setup(stack, bot) ile bağlanır (AI_BOT_ENABLED=true).
@@ -55,7 +55,7 @@ RUN curl -fsSL -o /tmp/wine.tar.xz \
     && wine --version
 
 # --- mt5-trader çekirdeği (vendor edilmiş stack_kit ile)
-COPY pyproject.toml README.en.md /tmp/app/
+COPY pyproject.toml README.md /tmp/app/
 COPY src /tmp/app/src
 COPY stack_kit /tmp/app/stack_kit
 COPY stack_ui /tmp/app/stack_ui

@@ -1,3 +1,5 @@
+[English](../WRITE-A-STRATEGY.md) · Türkçe
+
 # Python stratejisi yaz
 
 > EN: `strategies/*.py` → `@strategy(name, symbols, timeframe)` on `async def on_bar(ctx, bars)`. Bars come from the
@@ -21,7 +23,7 @@ async def on_bar(ctx, bars):
         await ctx.buy(0.01, sl=bars[-1].low)
 ```
 
-Tam örnek: [`strategies/ornek_ma_cross.py`](../strategies/ornek_ma_cross.py) (SMA kesişimi, **yatırım tavsiyesi değildir**).
+Tam örnek: [`strategies/ornek_ma_cross.py`](../../strategies/ornek_ma_cross.py) (SMA kesişimi, **yatırım tavsiyesi değildir**).
 
 ## `@strategy(...)`
 
@@ -114,7 +116,7 @@ def test_benim():
 .venv/bin/python -m pytest -q
 ```
 
-Gerçek akışı yerelde görmek için: çekirdeği ve EA simülatörünü başlat ([KURULUM §5](KURULUM.md#5-yalnız-çekirdek-mt5siz)),
+Gerçek akışı yerelde görmek için: çekirdeği ve EA simülatörünü başlat ([SETUP §5](SETUP.md#5-yalnız-çekirdek-mt5siz)),
 `curl` ile `mt5.strategy_start`'ı iki adımda çağır; simülatör sabit mumlar üretir.
 
 ## Kurallar
