@@ -102,7 +102,7 @@ Kurulum kodu / setup code (one-time, changes on restart): XXXX-XXXX-XXXX
 Docker'da `docker compose logs mt5-trader`, Komuta'da servisin **Loglar** sekmesi. Kod tek kullanımlıktır, yeniden
 başlatınca değişir, büyük/küçük harf ve tire önemsizdir; IP başına 15 dk'da 5, toplam 20 yanlış denemede kurulum
 kilitlenir (yeniden başlatın). Parola en az 12 karakter, scrypt ile `DATA_DIR/ui-auth.json`'da (izin 600) saklanır.
-Parolayı unuttunuz: servisi durdurun, `ui-auth.json`'u silin, başlatın → yeni kod. Kendi kodunuz: `UI_SETUP_CODE`.
+Parolayı unuttunuz: giriş sayfasında **Parolamı unuttum**'a basın (`/ui/reset`). Servis günlüğüne (Komuta konsolu → Loglar, `sıfırlama` diye aratın) tek kullanımlık, 15 dakika geçerli bir kod yazılır; kodu ve yeni parolayı girin, kaydedince tüm eski oturumlar kapanır. Parola `UI_PASSWORD` ortam değişkeninden geliyorsa orada değiştirin. Kendi kodunuz: `UI_SETUP_CODE`.
 
 Panelde parola değiştirme ve tüm oturumları kapatma vardır. `stack_ui`'nin **korumayı kapatma** akışı mt5-trader'da
 kapalıdır (`allow_protection_off=False`; testli). Manifestlerdeki `UI_FORCE_PROTECTION=1` aynı kuralı ortamda da
