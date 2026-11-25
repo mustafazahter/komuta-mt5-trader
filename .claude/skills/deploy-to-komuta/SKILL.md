@@ -21,6 +21,14 @@ Prerequisites: the Komuta MCP is connected in the Claude session; the target pro
    4. `komuta_get_stack_run`: follow the run's status.
 4. After publishing: `GET https://<service-address>/health` → `{"ok": true, ...}`; for protected endpoints use `Authorization: Bearer <BRIDGE_TOKEN>`.
 
+Post-deploy steps (panel layout, from the first real deploy):
+
+1. The panel manifest is `examples/komuta-arayuz.yaml` (apply it as a revision with the same Stack name after the first install with `komuta.yaml` and the MT5 login). After the first apply the service's public host is known.
+2. Set `UI_ALLOWED_HOSTS=<public host>` (comma-separated if there are several, e.g. the platform address plus a custom domain). It is a plain runtime env change on the service, then restart; it silences the panel's hint banner and tightens the identity audience check.
+3. For the single-port layout (remote screen through the panel at `/ui/vnc/`) `VNC_PROXY_ENABLED=true` must be set; `examples/komuta-arayuz.yaml` already has it. Enable the identity forwarding and the sign-in exemptions in the Komuta console as written at the top of that manifest.
+4. The MT5 auto-login variables (`MT5_LOGIN`, `MT5_PASSWORD`, `MT5_SERVER`) are an optional later revision; the first-run wizard and the remote screen work without them.
+5. Blocker seen in practice: if the plan shows `SPENDING_LIMIT_EXCEEDED`, free budget or raise the cap in the Komuta account, then run `komuta_plan_stack` again before applying.
+
 Rules: never apply without the user's approval; never write secrets into chat history, files or commits; on stacks that move money, do not change the default mode (e.g. `MODE=demo`).
 
 Note: this skill was not tried with a real Komuta apply while the kit was developed (the repos are not published yet); the tool names were taken from the Komuta MCP tool list.

@@ -4,8 +4,8 @@
 
 # 📈 mt5-trader
 
-**Drive MetaTrader 5 from Telegram. One-click on Komuta.**
-Turkish commands, button confirmations, demo-first safety; connects to other stacks over the bridge, MCP and webhooks. No AI.
+**MetaTrader 5 on Wine with a remote screen. One-click on Komuta.**
+Optional layers on top: an admin panel, a Telegram command bot (Turkish commands, button confirmations) and a bridge (MCP, webhooks). Demo-first safety. No AI.
 
 [![Komuta Stack](https://img.shields.io/badge/Komuta-Stack-0A7EA4)](komuta.yaml)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
@@ -42,10 +42,12 @@ English · [Türkçe](README.tr.md) · [Setup](docs/SETUP.md) · [Commands](docs
 
 ## What is it?
 
-One Komuta service containing **MetaTrader 5** on Wine, the **KomutaBridgeEA** expert advisor and a Python **core**.
-Type `/al altin lot 0.02 sl 1990` in Telegram; the bot shows a preview with **Confirm / Cancel** buttons, the EA places
+One Komuta service containing **MetaTrader 5** on Wine with a **remote screen** (this is the core: log in to your
+account in the browser), the **KomutaBridgeEA** expert advisor and a Python **core**. On top of it, all optional:
+the **admin panel** (`/ui`), the **Telegram bot** and the **bridge** (HTTP, MCP, webhooks).
+With the bot: type `/al altin lot 0.02 sl 1990` in Telegram; the bot shows a preview with **Confirm / Cancel** buttons, the EA places
 the order in MT5 and the bot reports the result. The same actions are tools for the HTTP bridge, MCP (Claude) and other
-stacks (`mt5.buy`, `mt5.close`, …).
+stacks (`mt5.buy`, `mt5.close`, …), and actions in the panel ([Admin panel](#admin-ui)). Another chat channel: [docs/CHANNELS.md](docs/CHANNELS.md).
 
 | Feature | In short |
 |---|---|
@@ -53,6 +55,8 @@ stacks (`mt5.buy`, `mt5.close`, …).
 | 🎯 Smart orders | a bare number is a price; limit/stop picked automatically; lot or `risk 1%` + SL sizing; aliases (`altin`) |
 | ✅ Confirmation | every money-moving action: preview + one-time confirmation (Telegram buttons, MCP two steps) |
 | 🛡️ Mode guards | `demo` (DEMO accounts only), `dry` (nothing sent), `live` (only with `LIVE_ACK`) — enforced by the core **and** the EA |
+| 🖥️ Remote screen | MT5 in your browser (noVNC): on the default manifest on its own port, with the panel manifest through `/ui/vnc/` on the single published port |
+| 🧭 Admin panel | optional `/ui`: live account, positions, bots, setup wizard and every Telegram action ([below](#admin-ui)) |
 | 🔌 Bridge + MCP | kit protocol v1: `/bridge/*`, `/mcp`, `/hook/*`; **closed** by default |
 | 📣 Events | `order.opened`, `order.closed`, `order.error`, `pending.filled` → signed webhooks (n8n) |
 | 🧩 Plugins | `plugins/*.py`: your own tools, commands, risk rules |
@@ -73,7 +77,7 @@ flowchart LR
             MT5[MetaTrader 5] --- EA[KomutaBridgeEA]
         end
         EA -- "sync every second<br/>X-EA-Token" --> EAL
-        VNC[noVNC :3000<br/>Komuta sign-in + password] --- MT5
+        VNC[noVNC :3000 or /ui/vnc/<br/>Komuta sign-in + password] --- MT5
     end
     MT5 <--> BRK[(Broker<br/>e.g. Exness)]
     CORE -- "signed webhook" --> N8N[n8n / other systems]
@@ -176,6 +180,7 @@ Run MT5's algo trading from Telegram, in two layers behind one guard:
 | [`komuta.yaml`](komuta.yaml) | default: Telegram + remote screen, bridge closed | dz-premium ~36 USD + disk `Small` (10 GB) |
 | [`examples/komuta-kopru-acik.yaml`](examples/komuta-kopru-acik.yaml) | if MCP / ai-bot / n8n will call tools (only the bridge port is published, no remote screen: install with the default first and log in to MT5, then apply this) | same |
 | [`examples/komuta-n8n-ile.yaml`](examples/komuta-n8n-ile.yaml) | sending events to n8n | same |
+| [`examples/komuta-arayuz.yaml`](examples/komuta-arayuz.yaml) | the admin panel published (bridge/panel port primary; the remote screen is served through the panel at `/ui/vnc/`) | same |
 | [`examples/komuta-ai-bot-ile-kopru.yaml`](examples/komuta-ai-bot-ile-kopru.yaml) | the ai-bot side (a separate stack) | + dz-dev ~9 USD |
 | `deploy/combined/Dockerfile` | a single service with ai-bot ([COMBINED.md](docs/COMBINED.md)) | dz-premium ~36 USD |
 
@@ -188,6 +193,16 @@ layers. The panel lives at `/ui` on the bridge port: a large mode badge, account
 tables (owner label from the magic number), bots with usage bars, the command queue, settings, a setup guide and the
 log. Light/dark theme, mobile friendly, no build step and no external requests.
 
+What the panel has today (details in [docs/ADMIN-UI.md](docs/ADMIN-UI.md)):
+
+- **First-run wizard:** language, panel access, Telegram, MT5 account; values given by the environment show as filled and masked ([§3e](docs/ADMIN-UI.md#e-first-run-setup-wizard)).
+- **TR / EN switch** in the top bar, remembered in the browser and on the server ([§1](docs/ADMIN-UI.md#1-screens)).
+- **"Open remote screen" button** ("VNC aç" in Turkish) opens MT5's screen through `/ui/vnc/` on the single published port; needs `VNC_PROXY_ENABLED=true`, single-use 30 s tickets ([§3](docs/ADMIN-UI.md#remote-screen-through-the-panel-uivnc)).
+- **Account & connection page:** effective vs boot mode, masked account, EA link, remote screen state, a 4-step checklist ([§1](docs/ADMIN-UI.md#1-screens)).
+- **Every Telegram command is also a panel action** through the fixed registry: two-step confirm, typed phrase in live mode ([§2a](docs/ADMIN-UI.md#2a-action-registry-telegram-parity)).
+- **Runtime mode switch** from the panel and from Telegram `/mod`: in memory only, live expires after a TTL, live phrase, running units stopped on every mode change ([§2b](docs/ADMIN-UI.md#2b-mode-switch-modeset)).
+- **Skeleton loaders and smooth page transitions**, off under reduced motion ([§1](docs/ADMIN-UI.md#1-screens)).
+
 - **Can:** everything a Telegram command can do (open orders, SL/TP, close / partial close / close all, cancel,
   breakeven, start/stop bots and strategies) through a fixed action registry: a preview, then a single-use confirmation
   bound to the user and the exact params (live mode also asks you to type a phrase such as `XAUUSD BUY 0.01`), always
@@ -198,7 +213,7 @@ log. Light/dark theme, mobile friendly, no build step and no external requests.
   secret (only `…last4`).
 - **Auth:** default `UI_AUTH=auto` (Komuta identity when the edge forwards it, otherwise the panel password: first-time setup with the one-time setup code from the log, "forgot my password" writes a fresh code to the log, or `UI_PASSWORD`; `UI_FORCE_PROTECTION=1` is recommended). `UI_AUTH=komuta` (identity only) and `UI_AUTH=password` (password only) remain available.
 - **Reach:** the default manifest keeps the bridge private, so the UI is not reachable from outside. To publish it use
-  [`examples/komuta-arayuz.yaml`](examples/komuta-arayuz.yaml) (the remote screen is then not published).
+  [`examples/komuta-arayuz.yaml`](examples/komuta-arayuz.yaml) (noVNC's own port is then not published; the remote screen is served through the panel at `/ui/vnc/`, see above).
 
 ```bash
 MODE=dry UI_AUTH=password UI_PASSWORD=<8+ chars> EA_TOKEN=<8+ chars> DATA_DIR=/tmp/mt5-ui .venv/bin/python -m mt5_trader.main
@@ -207,13 +222,20 @@ MODE=dry UI_AUTH=password UI_PASSWORD=<8+ chars> EA_TOKEN=<8+ chars> DATA_DIR=/t
 
 Screens, security model and trade-offs: [docs/ADMIN-UI.md](docs/ADMIN-UI.md).
 
+> **NOTE: `UI_ALLOWED_HOSTS`.** Once the panel is published you may see a banner: "Set `UI_ALLOWED_HOSTS` to tighten identity checks."
+> Without the variable the Komuta identity token's audience is checked against the request's `Host` header, which the client
+> can change; with it, only your hosts are accepted. The banner is advisory, not an error: nothing is broken. It is shown once
+> and has a **Tekrar gösterme / Don't show again** button that hides it for good in that browser (`localStorage` key
+> `mt5ui.hide.config-banner`). To silence it for real, set `UI_ALLOWED_HOSTS` to the public host(s), comma-separated (for example
+> the platform address plus a custom domain). It is a plain runtime environment change (restart the service).
+
 ## Security
 
 - **Demo first:** with `MODE=demo` a real account → every trade is refused (core and EA). `live` only with `LIVE_ACK`; `dry` never sends to the EA.
 - **No unconfirmed money movement:** Telegram buttons, a mandatory two-step MCP, a single-use `confirm_id` bound to the arguments.
 - **Closed doors:** bridge/MCP only inside the container by default; `/ea/sync` only on 127.0.0.1 (404 on the bridge port, tested).
 - **Remote screen:** Komuta sign-in + VNC password. Classic VNC passwords only use the **first 8 characters**, so the
-  open-bridge manifest does not publish the remote screen at all.
+  open-bridge manifest does not publish the remote screen at all. Behind the panel (`/ui/vnc/`, `VNC_PROXY_ENABLED=true`) it adds the panel sign-in, a single-use 30 s ticket and an `Origin` check.
 - **Secrets** only as Komuta Secrets; no value in the repo, the manifest or the log. Secret scan: `stack-spec/tools/validate_stack.py`.
 - **The admin UI** acts only through a fixed two-step action registry (live phrase in live mode) and cannot change the limits; the mode can be switched only by the panel `mode.set` action or Telegram `/mod dry|demo|live` (two steps, live phrase `LIVE I-ACCEPT-THE-RISK` + preconditions, runtime only, live reverts after 12 h), never by the bridge, MCP or a tool; closed without an identity, write endpoints are CSRF-protected ([docs/ADMIN-UI.md](docs/ADMIN-UI.md)).
 - Details and the price of opening the bridge: [docs/SECURITY.md](docs/SECURITY.md), [docs/BRIDGES.md](docs/BRIDGES.md).

@@ -4,8 +4,8 @@
 
 # 📈 mt5-trader
 
-**MetaTrader 5'i Telegram'dan yönet. Tek tıkla Komuta'da.**
-Türkçe komutlar, düğmeli onay, demo-öncelikli güvenlik; köprü, MCP ve webhook ile diğer stack'lere bağlanır. AI yok.
+**Wine üzerinde MetaTrader 5, uzak ekranıyla. Tek tıkla Komuta'da.**
+Üstüne isteğe bağlı katmanlar: yönetim paneli, Telegram komut botu (Türkçe komutlar, düğmeli onay) ve köprü (MCP, webhook). Demo-öncelikli güvenlik. AI yok.
 
 [![Komuta Stack](https://img.shields.io/badge/Komuta-Stack-0A7EA4)](komuta.yaml)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
@@ -42,9 +42,12 @@ Türkçe komutlar, düğmeli onay, demo-öncelikli güvenlik; köprü, MCP ve we
 
 ## Nedir?
 
-Tek bir Komuta servisi: içinde Wine üzerinde **MetaTrader 5**, MT5'e bağlı **KomutaBridgeEA** ve Python **çekirdeği**.
-Telegram'dan `/al altin lot 0.02 sl 1990` yazarsın, bot önizlemeyi **Onayla / İptal** düğmeleriyle gösterir, onaylayınca
-EA emri MT5'te açar ve sonucu bildirir. Aynı işlemler köprü (HTTP), MCP (Claude) ve diğer stack'ler için araçtır (`mt5.buy` …).
+Tek bir Komuta servisi: içinde Wine üzerinde **uzak ekranlı MetaTrader 5** (çekirdek budur: hesabına tarayıcıdan girersin),
+MT5'e bağlı **KomutaBridgeEA** ve Python **çekirdeği**. Üstünde hepsi isteğe bağlı:
+**yönetim paneli** (`/ui`), **Telegram botu** ve **köprü** (HTTP, MCP, webhook).
+Botla: Telegram'dan `/al altin lot 0.02 sl 1990` yazarsın, bot önizlemeyi **Onayla / İptal** düğmeleriyle gösterir, onaylayınca
+EA emri MT5'te açar ve sonucu bildirir. Aynı işlemler köprü (HTTP), MCP (Claude) ve diğer stack'ler için araçtır (`mt5.buy` …)
+ve panelde eylemdir ([Yönetim arayüzü](#yönetim-arayüzü)). Başka bir sohbet kanalı: [docs/tr/CHANNELS.md](docs/tr/CHANNELS.md).
 
 | Özellik | Kısaca |
 |---|---|
@@ -52,6 +55,8 @@ EA emri MT5'te açar ve sonucu bildirir. Aynı işlemler köprü (HTTP), MCP (Cl
 | 🎯 Akıllı emir | çıplak sayı = fiyat; limit/stop otomatik; lot veya `risk 1%` + SL'den lot hesabı; takma adlar (`altin`) |
 | ✅ Onay | para hareketi yapan her şey önizleme + tek kullanımlık onay (Telegram düğmesi, MCP iki adım) |
 | 🛡️ Mod korumaları | `demo` (yalnız DEMO hesap), `dry` (gönderim yok), `live` (yalnız `LIVE_ACK` ile) — çekirdek **ve** EA uygular |
+| 🖥️ Uzak ekran | MT5 tarayıcında (noVNC): varsayılan manifestte kendi portunda, panel manifestinde yayınlanan tek portta `/ui/vnc/` üzerinden |
+| 🧭 Yönetim paneli | isteğe bağlı `/ui`: canlı hesap, pozisyonlar, botlar, kurulum sihirbazı ve her Telegram eylemi ([aşağıda](#yönetim-arayüzü)) |
 | 🔌 Köprü + MCP | kit protokolü v1: `/bridge/*`, `/mcp`, `/hook/*`; varsayılan **kapalı** |
 | 📣 Olaylar | `order.opened`, `order.closed`, `order.error`, `pending.filled` → imzalı webhook (n8n) |
 | 🧩 Plugin | `plugins/*.py`: kendi aracın, komutun, risk kuralın |
@@ -72,7 +77,7 @@ flowchart LR
             MT5[MetaTrader 5] --- EA[KomutaBridgeEA]
         end
         EA -- "her saniye senkron<br/>X-EA-Token" --> EAL
-        VNC[noVNC :3000<br/>Komuta girişi + şifre] --- MT5
+        VNC[noVNC :3000 ya da /ui/vnc/<br/>Komuta girişi + şifre] --- MT5
     end
     MT5 <--> BRK[(Aracı kurum<br/>ör. Exness)]
     CORE -- "imzalı webhook" --> N8N[n8n / başka sistem]
@@ -175,6 +180,7 @@ MT5'in algo trading özelliğini Telegram'dan yönet. İki katman, ikisi de ayn�
 | [`komuta.yaml`](komuta.yaml) | varsayılan: Telegram + uzak ekran, köprü kapalı | dz-premium ~36 USD + disk `Small` (10 GB) |
 | [`examples/komuta-kopru-acik.yaml`](examples/komuta-kopru-acik.yaml) | MCP / ai-bot / n8n araç çağıracaksa (yalnız köprü portu yayınlanır, uzak ekran yok: önce varsayılanla kurup MT5'e gir, sonra bunu uygula) | aynı |
 | [`examples/komuta-n8n-ile.yaml`](examples/komuta-n8n-ile.yaml) | olayları n8n'e göndermek | aynı |
+| [`examples/komuta-arayuz.yaml`](examples/komuta-arayuz.yaml) | yönetim paneli yayınlanır (köprü/panel portu birincil; uzak ekran panelde `/ui/vnc/` altından sunulur) | aynı |
 | [`examples/komuta-ai-bot-ile-kopru.yaml`](examples/komuta-ai-bot-ile-kopru.yaml) | ai-bot tarafı (ayrı stack) | + dz-dev ~9 USD |
 | `deploy/combined/Dockerfile` | ai-bot ile tek servis ([COMBINED.md](docs/tr/COMBINED.md)) | dz-premium ~36 USD |
 
@@ -187,6 +193,16 @@ portunda `/ui` altındadır: büyük mod rozeti, hesap ve EA bağlantısı, canl
 magic'ten), botlar ve kullanım çubukları, komut kuyruğu, ayarlar, kurulum rehberi ve günlük. Açık/koyu tema, mobil uyumlu,
 derleme adımı ve dış istek yok.
 
+Panelde bugün olanlar (ayrıntı [docs/tr/ADMIN-UI.md](docs/tr/ADMIN-UI.md)):
+
+- **İlk açılış sihirbazı:** dil, panel erişimi, Telegram, MT5 hesabı; ortamdan gelen değerler dolu ve maskeli görünür ([§1](docs/tr/ADMIN-UI.md#1-ekranlar)).
+- **TR / EN anahtarı** üst çubukta, tarayıcıda ve sunucuda hatırlanır ([§1](docs/tr/ADMIN-UI.md#1-ekranlar)).
+- **"VNC aç" düğmesi** (İngilizcede "Open remote screen") MT5 ekranını yayınlanan tek portta `/ui/vnc/` üzerinden açar; `VNC_PROXY_ENABLED=true` ister, tek kullanımlık 30 sn anahtar ([§3](docs/tr/ADMIN-UI.md#panel-üzerinden-uzak-ekran-uivnc)).
+- **Hesap ve bağlantı sayfası:** geçerli ve açılış modu, maskeli hesap, EA bağlantısı, uzak ekran durumu, 4 adımlı liste ([§1](docs/tr/ADMIN-UI.md#1-ekranlar)).
+- **Her Telegram komutu panelde de eylemdir:** sabit kayıt üzerinden, iki adımlı onay, canlı modda yazılı ifade ([§2a](docs/tr/ADMIN-UI.md#2a-eylem-kaydı-telegram-eşdeğerliği)).
+- **Çalışma anı mod değiştirme** panelden ve Telegram `/mod` ile: yalnız bellekte, canlı mod süre sonunda biter, canlı ifadesi, her mod değişiminde çalışan birimler durur ([§2b](docs/tr/ADMIN-UI.md#2b-mod-değiştirme-modeset)).
+- **İskelet yükleyiciler ve yumuşak sayfa geçişleri**, hareket azaltma açıkken kapalı ([§1](docs/tr/ADMIN-UI.md#1-ekranlar)).
+
 - **Yapabildikleri:** bir Telegram komutunun yapabildiği her şey (emir açma, SL/TP, kapatma / kısmi kapatma / tümünü
   kapatma, iptal, başa baş, bot ve strateji başlatma/durdurma) sabit bir eylem kaydıyla: önce önizleme, sonra kullanıcıya ve
   parametrelere bağlı tek kullanımlık onay (canlı modda ayrıca `XAUUSD BUY 0.01` gibi bir ifade yazılır), hep çekirdeğin
@@ -197,7 +213,7 @@ derleme adımı ve dış istek yok.
   gösterme (yalnız `…son4`).
 - **Kimlik:** varsayılan `UI_AUTH=auto` (kenar Komuta kimliğini iletiyorsa o, yoksa panel şifresi: ilk kurulum günlükteki tek kullanımlık kurulum koduyla, "Parolamı unuttum" günlüğe yeni kod yazar, ya da `UI_PASSWORD`; `UI_FORCE_PROTECTION=1` önerilir). `UI_AUTH=komuta` (yalnız kimlik) ve `UI_AUTH=password` (yalnız şifre) kullanılabilir.
 - **Erişim:** varsayılan manifestte köprü dışarı açık olmadığı için arayüz de dışarıdan görünmez. Yayınlamak için
-  [`examples/komuta-arayuz.yaml`](examples/komuta-arayuz.yaml) (bu durumda uzak ekran yayınlanmaz).
+  [`examples/komuta-arayuz.yaml`](examples/komuta-arayuz.yaml) (noVNC'nin kendi portu yayınlanmaz; uzak ekran panelde `/ui/vnc/` altından sunulur, yukarıya bak).
 
 ```bash
 MODE=dry UI_AUTH=password UI_PASSWORD=<8+ karakter> EA_TOKEN=<8+ karakter> DATA_DIR=/tmp/mt5-ui .venv/bin/python -m mt5_trader.main
@@ -206,13 +222,20 @@ MODE=dry UI_AUTH=password UI_PASSWORD=<8+ karakter> EA_TOKEN=<8+ karakter> DATA_
 
 Ekranlar, güvenlik modeli ve ödünleşimler: [docs/tr/ADMIN-UI.md](docs/tr/ADMIN-UI.md).
 
+> **NOT: `UI_ALLOWED_HOSTS`.** Panel yayınlanınca bir bant görebilirsin: "Kimlik doğrulamayı sıkılaştırmak için `UI_ALLOWED_HOSTS` ayarlayın."
+> Değişken yokken Komuta kimlik jetonunun hedef kitlesi (`aud`) isteğin `Host` başlığına göre kontrol edilir; bu başlığı istemci
+> değiştirebilir. Değişkenle yalnız senin host'ların kabul edilir. Bant bilgilendiricidir, hata değildir: bozuk bir şey yok. Bir kez gösterilir
+> ve o tarayıcıda kalıcı gizleyen **Tekrar gösterme / Don't show again** düğmesi vardır (`localStorage` anahtarı
+> `mt5ui.hide.config-banner`). Gerçekten susturmak için `UI_ALLOWED_HOSTS`'a public host(ları) virgülle yaz (örneğin
+> platform adresi + özel alan adı). Sade bir çalışma anı ortam değişikliğidir (servisi yeniden başlat).
+
 ## Güvenlik
 
 - **Demo öncelikli:** `MODE=demo`'da gerçek hesap → her işlem reddedilir (çekirdek ve EA). `live` yalnız `LIVE_ACK` ile; `dry`'da EA'ya hiçbir şey gitmez.
 - **Onaysız para hareketi yok:** Telegram düğmesi, MCP'de zorunlu iki adım, tek kullanımlık argümana bağlı `confirm_id`.
 - **Kapalı kapılar:** köprü/MCP varsayılan yalnız konteyner içinde; `/ea/sync` yalnız 127.0.0.1 (köprü portunda 404, testli).
 - **Uzak ekran:** Komuta girişi + VNC şifresi. Klasik VNC şifresinin yalnız **ilk 8 karakteri** geçerlidir; bu yüzden
-  köprüyü açan manifest uzak ekranı hiç yayınlamaz.
+  köprüyü açan manifest uzak ekranı hiç yayınlamaz. Panelin arkasında (`/ui/vnc/`, `VNC_PROXY_ENABLED=true`) panel girişi, tek kullanımlık 30 sn anahtar ve `Origin` kontrolü eklenir.
 - **Sırlar** yalnız Komuta Secret'ı; repoda, manifestte, logda değer yok. Sır taraması: `stack-spec/tools/validate_stack.py`.
 - **Yönetim arayüzü** yalnız sabit, iki adımlı bir eylem kaydıyla işlem yapar (canlı modda yazılı ifade) ve sınırları değiştiremez; mod yalnız panelin `mode.set` eylemi ya da Telegram `/mod dry|demo|live` ile değişir (iki adım, canlı için `LIVE I-ACCEPT-THE-RISK` ifadesi + ön koşullar, yalnız çalışma anı, canlı 12 saat sonra döner), asla köprü, MCP ya da bir araçla; kimliksiz kapalı, yazma uçları CSRF'li ([docs/tr/ADMIN-UI.md](docs/tr/ADMIN-UI.md)).
 - Ayrıntı ve köprüyü açmanın bedeli: [docs/tr/SECURITY.md](docs/tr/SECURITY.md), [docs/tr/BRIDGES.md](docs/tr/BRIDGES.md).

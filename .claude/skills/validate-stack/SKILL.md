@@ -15,6 +15,8 @@ python <stack-spec>/tools/validate_stack.py . --strict       # warnings count as
 python <stack-spec>/tools/validate_stack.py . --format json  # machine-readable output
 ```
 
+- Working manifests named `komuta.<name>.yaml` (for example `komuta.mt5-panel.yaml`) next to `komuta.yaml` are picked up by the validator when you run it on the repo root (`.`); to check one file give its path. They are validated and secret-scanned like `komuta.yaml`.
+- `komuta.yaml` sets `UI_AUTH=auto` as the default (Komuta identity when the edge forwards it, otherwise the panel password); do not change it to `off`.
 - At the end of the output you must see `GECTI: 0 hata, ...`; exit code 0.
 - `<...>` placeholders are accepted with `--allow-placeholders` only for templates/examples; do not use them in a repo that will be published.
 - If the secret scan reports a finding, delete the value from the file and provide it on Komuta with `secrets` + `valueFrom.secret`; if it was committed to history, rotate the secret.

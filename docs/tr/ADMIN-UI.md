@@ -437,6 +437,9 @@ aktarmada ve `tests/test_setup_api.py`'de denetlenir).
   `/mcp`, `/hook/` muafiyeti konsoldan/MCP'den verilmezse ai-bot, n8n ve MCP istemcileri köprüye ulaşamaz.
 - **`UI_ALLOWED_HOSTS` boşsa** `aud` istek host'una göre kontrol edilir; host başlığı istemci tarafından
   değiştirilebildiği için başka bir Komuta servisine verilmiş kimliğin taşınmasına karşı doldurun.
+  Uyarı bandı bilgilendiricidir, hata değildir. Gerçekten susturmak için `UI_ALLOWED_HOSTS`'a public host(ları) virgülle
+  yazın (sade bir çalışma anı env değişikliği); **Tekrar gösterme** bandı yalnız o tarayıcıda gizler
+  (`localStorage` anahtarı `mt5ui.hide.config-banner`).
 - **Panel para hareket ettirebilir.** Sahibin "botun yapabildiği her şey panelden de yapılabilmeli" kararından beri, girişli bir
   panel oturumunu ele geçiren kişi emir açabilir ve bot başlatabilir (`MAX_LOT`, risk kuralları, `BOT_*` üst sınırları ve
   kill-switch içinde, ikinci adımla ve canlı modda yazılı ifadeyle). Mod değiştirilebilir (yalnız çalışma anı, ifade ve ön

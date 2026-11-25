@@ -436,6 +436,9 @@ page lists. A secret is never in a response, a log line or an error message; the
   `/mcp`, `/hook/` is given from the console/MCP, ai-bot, n8n and MCP clients cannot reach the bridge.
 - **If `UI_ALLOWED_HOSTS` is empty** `aud` is checked against the request host; since the host header can be
   changed by the client, fill it in to guard against carrying over an identity issued to another Komuta service.
+  The hint banner is advisory, not an error. Silence it for real by setting `UI_ALLOWED_HOSTS` to the public host(s),
+  comma-separated (a plain runtime env change); **Tekrar gösterme** only hides it in that browser
+  (`localStorage` key `mt5ui.hide.config-banner`).
 - **The panel can move money.** Since the owner's decision that everything the bot can do must also be doable in the panel,
   someone who takes over a signed-in panel session can open orders and start bots (within `MAX_LOT`, the risk rules, the
   `BOT_*` ceilings and the kill-switch, with the second step and, in live mode, the typed phrase). The mode can be
