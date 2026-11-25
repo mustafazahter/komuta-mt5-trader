@@ -86,7 +86,10 @@ The switch is runtime only: a restart returns to the `MODE` environment variable
 expiry) stops running units without closing their positions; restart them with the normal confirmation. Open
 positions are not closed; confirmations still waiting from before the switch become invalid. With a real account,
 demo/dry refuse every trade including closing (the preview warns; manage positions from the remote screen or switch
-back). If the panel is mounted and unprotected, `/mod live` is refused. Only the Telegram bot can do this (not the bridge, MCP, a tool or another channel); the panel twin is the
+back). Pending orders of the stopped units are NOT cancelled and may still fill: the preview counts them; cancel them
+first with `/iptal` (or the panel) or use the remote screen. After a restart a unit resumes only if it was started
+under the boot mode. If the panel is mounted and unprotected, `/mod live` is refused; the allow-list is checked again
+right before the switch. Only the Telegram bot can do this (not the bridge, MCP, a tool or another channel); the panel twin is the
 `mode.set` action.
 
 ## Algo trading (bots and strategies)

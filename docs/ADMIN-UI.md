@@ -206,7 +206,7 @@ registry, the bridge manifest and MCP `tools/list`).
   Switching back to the boot mode clears the override; when the boot mode itself is live there is nothing to revert.
 - **Two steps.** `POST /actions/mode.set` `{"params": {"mode": "live"}}` → preview (`preview.mode_change`: `from`, `to`,
   `boot_value`, `account: {login_masked, server, kind: demo|real|unknown}`, `ea_online`, `open_positions`,
-  `pending_orders`, `units_to_stop` (names), `real_account_warning` (text or null), `expires_at`, `phrase_required`,
+  `pending_orders`, `units_to_stop` (`[{name, kind, pending_orders}]`), `pending_orders_warning` (text or null), `real_account_warning` (text or null), `expires_at`, `phrase_required`,
   `phrase`) → `POST /actions/mode.set/confirm` with the `confirm_id`
   (same binding: user + action + params, single use, 60 s). Target `live`: `typed` must be `LIVE I-ACCEPT-THE-RISK`
   (case and repeated spaces ignored); a wrong or missing phrase is refused and spends the id. Target `dry`/`demo`: the
@@ -225,6 +225,10 @@ registry, the bridge manifest and MCP `tools/list`).
   mode on its next `/ea/sync`. Open positions and orders are never closed. With a REAL account and target demo/dry the
   preview warns that this mode refuses trading including closes (positions stay open and unmanaged; use the remote
   screen or switch back); a live TTL revert into that state logs a WARNING and alerts the allowed Telegram chats.
+  Pending orders of stopped units are not cancelled (no auto-cancel) and may still fill: the preview counts them per
+  unit and warns to cancel them first (cancel action) or use the remote screen. After a restart a unit resumes only if
+  it was started under the boot mode (`mode_at_start`); otherwise it is stopped with reason `restart: mode differs /
+  unknown`.
 - **Listing.** In `GET /actions` the `mode.set` entry also has `mode` (current `value`, `boot_value`, `override`,
   `override_expires_at`) and `mode_targets: {dry|demo|live: {available, unavailable_code, unavailable_reason,
   retry_after_s, phrase_required}}`. `available` is `false` only when no switch is possible (unprotected panel);

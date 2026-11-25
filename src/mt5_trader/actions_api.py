@@ -485,8 +485,7 @@ class ActionEngine:
         """Order planning (same as Telegram ``open_cmd``): fix limit/stop now, compute the live phrase."""
         if action.id in ("order.buy", "order.sell"):
             side = "buy" if action.id == "order.buy" else "sell"
-            sym = self.trader.resolve_symbol(args.get("symbol"))
-            await self._price_sanity(sym, {k: args.get(k) for k in ("price", "sl", "tp")})
+            await self._sanity_for(action, args)
             planned = await self.trader.plan_open(side, args.get("symbol"), args.get("price"), args.get("volume"),
                                                   args.get("sl"), args.get("tp"), args.get("risk_percent"),
                                                   args.get("order_type", "auto"))
@@ -494,10 +493,17 @@ class ActionEngine:
                 args["order_type"] = planned["payload"]["order"]
             p = planned["payload"]
             return args, f"{p['symbol']} {side.upper()} {float(p['volume']):g}"
-        if action.id == "position.modify":
+        await self._sanity_for(action, args)
+        return args, action.phrase_word
+
+    async def _sanity_for(self, action: Action, args: dict) -> None:
+        """Typo guard on the tool args (preview: just validated; confirm: the STORED args, never the client's)."""
+        if action.id in ("order.buy", "order.sell"):
+            sym = self.trader.resolve_symbol(args.get("symbol"))
+            await self._price_sanity(sym, {k: args.get(k) for k in ("price", "sl", "tp")})
+        elif action.id == "position.modify":
             target = self.trader.find_position(args["ticket"]) or self.trader.find_order(args["ticket"]) or {}
             await self._price_sanity(target.get("symbol"), {k: args.get(k) for k in ("sl", "tp")})
-        return args, action.phrase_word
 
     # ------------------------------------------------------------------ the two steps
     async def preview(self, user: UIUser, action_id: str, raw: Any) -> tuple[int, dict]:
@@ -592,6 +598,9 @@ class ActionEngine:
                 ref = self.refusal(action)  # kill-switch may have fired between the two steps
                 if ref:
                     raise ActionError(409, ref[0], ref[1])
+            # the market may have moved / the quote may be gone since the preview: re-check the STORED args against a
+            # freshly fetched quote. The id is already spent (strict single use, also on a temporary no_quote gap).
+            await self._sanity_for(action, pending.args)
         except ActionError as exc:
             self.audit("refused", user, action_id, None, exc.code)
             return exc.status, _err_body(exc.code, exc.message, **exc.extra)

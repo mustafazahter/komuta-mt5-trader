@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import collections
 import logging
+import time
 from datetime import datetime, timezone
 from typing import Any, Callable
 
@@ -46,6 +47,10 @@ LIVE_COOLDOWN_S = 600          # no switch to live within 10 minutes of the prev
 LIVE_MAX_PER_HOUR = 3          # at most 3 switches to live per rolling hour (per process)
 PHRASE_TIMEOUT_S = 60          # Telegram: the phrase must be typed within 60 s after the confirm button
 CHANNELS = ("panel", "telegram")
+PENDING_ORDERS_WARNING = ("⚠️ Bu birimlerin bekleyen emirleri İPTAL EDİLMEZ ve dolabilir: önce panel/Telegram iptal "
+                          "eylemiyle iptal edin ya da uzak ekranı kullanın. / pending orders of these units are NOT "
+                          "cancelled and may still fill: cancel them first with the panel/Telegram cancel action, or "
+                          "use the remote screen.")
 REAL_ACCOUNT_WARNING = ("⚠️ GERÇEK HESAP: bu mod kapatma dahil her işlemi reddeder; pozisyonlar açık kalır ve bu sistem "
                         "onları yönetmez. Uzak ekrandan yönetin ya da geri geçin. / REAL ACCOUNT: this mode will refuse "
                         "trading incl. closing; positions stay open and are not managed by this system; use the remote "
@@ -141,6 +146,15 @@ class ModeControl:
             return []
         return sorted(n for n in list(a.state) if a.is_guarded(n) and (n in a.bots or n in a.strategies))
 
+    def units_to_stop_detail(self) -> list[dict]:
+        a = self.algo
+        out = []
+        for name in self.units_to_stop():
+            kind, unit = ("bot", a.bots[name]) if name in a.bots else ("strategy", a.strategies[name])
+            pending = sum(1 for o in self.trader.orders if int(o.get("magic") or 0) == int(unit.magic))
+            out.append({"name": name, "kind": kind, "pending_orders": pending})
+        return out
+
     def stop_units(self, reason: str) -> list[str]:
         """THE one place a mode change stops units (switch and TTL revert both call it): running/starting EA bots and
         strategies become ``stopped``; bot charts get a DETACH_EA (control command, sent in every mode). Never closes
@@ -151,9 +165,14 @@ class ModeControl:
             try:
                 if name in a.bots:
                     st = a.state.get(name, {})
+                    # sent here (not only by the reconcile): a "starting" bot's chart may not be reported yet, and
+                    # the reconcile only detaches charts the EA already reported
                     self.trader.queue_now("DETACH_EA", {"bot": name, "chart_id": str(st.get("chart_id") or "")},
                                           source="mode-change")
-                a.set_state(name, "stopped", reason=f"mod değişti, yeniden başlatın / mode changed: {reason}"[:200])
+                    a.set_state(name, "stopped", reason=f"mod değişti, yeniden başlatın / mode changed: {reason}"[:200],
+                                detaching=int(time.time()))
+                else:
+                    a.set_state(name, "stopped", reason=f"mod değişti, yeniden başlatın / mode changed: {reason}"[:200])
             except Exception:
                 log.exception("could not stop unit %s on mode change", name)
         if names:
@@ -246,10 +265,15 @@ class ModeControl:
                  f"EA: {'bağlı / connected' if t.ea_online() else 'BAĞLI DEĞİL / offline'}",
                  f"Açık pozisyon / open positions: {len(t.positions)} · bekleyen emir / pending orders: "
                  f"{len(t.orders)} (kapatılmaz / not closed)"]
-        units = self.units_to_stop()
-        lines.append("Durdurulacak birimler / units to stop: " + (", ".join(units) if units else "yok / none")
+        units = self.units_to_stop_detail()
+        shown = [u["name"] + (f" (bekleyen emir/pending orders: {u['pending_orders']})" if u["pending_orders"] else "")
+                 for u in units]
+        lines.append("Durdurulacak birimler / units to stop: " + (", ".join(shown) if shown else "yok / none")
                      + " (pozisyonları kapanmaz; yeniden başlatma onay ister / positions not closed; restart needs "
                        "confirmation)")
+        pending_warn = any(u["pending_orders"] for u in units)
+        if pending_warn:
+            lines.append(PENDING_ORDERS_WARNING)
         warn = kind == "real" and target in ("demo", "dry")
         if warn:
             lines.append(REAL_ACCOUNT_WARNING)
@@ -266,7 +290,8 @@ class ModeControl:
                 "account": {"login_masked": _mask_login(a.get("login")), "server": a.get("server") or None,
                             "kind": kind},
                 "ea_online": t.ea_online(), "open_positions": len(t.positions), "pending_orders": len(t.orders),
-                "units_to_stop": units, "real_account_warning": REAL_ACCOUNT_WARNING if warn else None,
+                "units_to_stop": units, "pending_orders_warning": PENDING_ORDERS_WARNING if pending_warn else None,
+                "real_account_warning": REAL_ACCOUNT_WARNING if warn else None,
                 "expires_at": _iso(expires), "phrase_required": target == "live",
                 "phrase": LIVE_PHRASE if target == "live" else None, "text": "\n".join(lines)}
 

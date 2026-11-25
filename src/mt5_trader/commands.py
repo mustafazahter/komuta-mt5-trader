@@ -311,6 +311,9 @@ def register_commands(stack: Stack, trader: Trader) -> None:
             if normalize_phrase(typed) != normalize_phrase(LIVE_PHRASE):
                 modes_log_refusal(actor, target, "phrase_mismatch")
                 return "⚠️ İfade eşleşmedi; mod değişmedi (yeniden /mod live). / Phrase mismatch, mode unchanged."
+        if not ctx.bot.allowed_chat_ids or not ctx.bot.is_allowed(ctx.chat_id):  # allow-list may change meanwhile
+            modes_log_refusal(actor, target, "chat_not_allowed")
+            return "⚠️ Mod değişmedi: ALLOWED_CHAT_IDS boş ya da bu sohbet artık izinli değil."
         try:
             info = modes.apply(target, actor=actor, channel="telegram", expect_epoch=epoch)
         except ToolError as exc:

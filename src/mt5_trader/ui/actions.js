@@ -231,9 +231,9 @@
     var mc = pv && pv.mode_change;
     var text = String((pv && pv.text) || "");
     if (!mc) return text;
-    var warn = mc.real_account_warning || "";
+    var warn = mc.real_account_warning || "", pend = mc.pending_orders_warning || "";
     return text.split("\n").filter(function (line) {
-      return line.indexOf("Durdurulacak birimler") !== 0 && !(warn && line === warn);
+      return line.indexOf("Durdurulacak birimler") !== 0 && !(warn && line === warn) && !(pend && line === pend);
     }).join("\n");
   }
   function modeChangeParts(pv) {
@@ -243,8 +243,15 @@
     if (units.length) {
       out.push(el("div", { class: "act-units" },
         el("strong", { class: "label", text: "Durdurulacak birimler" }),
-        el("ul", { class: "act-unit-list" }, units.map(function (n) { return el("li", { class: "t-mono" }, KUI.icon("shield", "muted"), el("span", { text: String(n) })); })),
+        el("ul", { class: "act-unit-list" }, units.map(function (n) {
+          var obj = n && typeof n === "object", cnt = obj ? Number(n.pending_orders) || 0 : 0;
+          return el("li", { class: "t-mono" }, KUI.icon("shield", "muted"), el("span", { text: String(obj ? n.name : n) }),
+            cnt ? el("span", { class: "badge badge-outline", text: cnt + " " + t("bekleyen emir") }) : null);
+        })),
         el("span", { class: "hint", text: "Pozisyonları kapanmaz; yeniden başlatma onay ister." })));
+    }
+    if (mc.pending_orders_warning) {
+      out.push(el("div", { class: "callout callout-danger", role: "alert" }, KUI.icon("alert"), el("span", { text: MT5.bi(mc.pending_orders_warning) })));
     }
     if (mc.real_account_warning) {
       out.push(el("div", { class: "callout callout-danger", role: "alert" }, KUI.icon("alert"), el("span", { text: MT5.bi(mc.real_account_warning) })));

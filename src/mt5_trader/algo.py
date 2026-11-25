@@ -469,6 +469,7 @@ class AlgoManager:
         self._locks: dict[str, asyncio.Lock] = {}
         self._was_online = False
         self._validate_magics()
+        self.restart_stopped: list[str] = self._stop_units_of_another_mode()
         trader.extra_magics = self.magics
         trader.sync_hooks.append(self.on_sync)
         trader.closed_hooks.append(self.on_closed)
@@ -515,6 +516,27 @@ class AlgoManager:
 
     def _save(self) -> None:
         self.trader.store.set_setting("algo_state", self.state)
+
+    def _stop_units_of_another_mode(self) -> list[str]:
+        """A restart is a mode change too (no override survives it): a persisted running/starting unit resumes ONLY
+        if it was started under the boot mode (``mode_at_start``); otherwise (other mode, or a legacy row without
+        it) it is marked stopped and its bot chart is detached by the reconcile. Positions are not closed."""
+        boot = self.settings.boot_effective_mode
+        stopped = []
+        for name, st in list(self.state.items()):
+            if st.get("state") not in ("running", "starting") or (name not in self.bots and name not in self.strategies):
+                continue
+            started = st.get("mode_at_start")
+            if started == boot:
+                continue
+            st.update({"state": "stopped", "since": int(time.time()), "detaching": 0,
+                       "reason": f"restart: mode differs / unknown ({started or '?'} → {boot})"})
+            stopped.append(name)
+            log.warning("restart: unit %s was started under mode %s, boot mode is %s; stopped (positions NOT "
+                        "closed, restart it with the normal confirmation)", name, started or "unknown", boot)
+        if stopped:
+            self._save()
+        return stopped
 
     def set_state(self, name: str, state: str, **extra: Any) -> None:
         cur = self.state.get(name, {})
@@ -731,6 +753,10 @@ class AlgoManager:
 
     def on_sync(self, trader) -> None:
         self._mode_tick()
+        if self.restart_stopped:  # first sync runs on the event loop: the Telegram alert can go out now
+            names, self.restart_stopped = self.restart_stopped, []
+            self.notify(f"⚠️ Yeniden başlatma: mod farklı/bilinmiyor, şu birimler durduruldu (pozisyonlar kapatılmadı): "
+                        f"{', '.join(names)}. Yeniden başlatmak için normal onay gerekir.")
         self._remember_tickets(trader)
         self._check_starting()
         guarded = [n for n in list(self.state) if self.is_guarded(n) and (n in self.bots or n in self.strategies)]
@@ -807,7 +833,8 @@ class AlgoManager:
         payload = {"bot": name, "symbol": sym, "timeframe": tf, "magic": bot.magic, "expert": bot.expert_name,
                    "template": build_template(bot, sym, tf)}
         # "starting" is guarded (limits + kill-switch) from now on: the EA may go live before we hear back
-        self.set_state(name, "starting", kind="bot", symbol=sym, timeframe=tf, reason="", detaching=0, chart_id="")
+        self.set_state(name, "starting", kind="bot", symbol=sym, timeframe=tf, reason="", detaching=0, chart_id="",
+                       mode_at_start=self.settings.effective_mode)
         cmd = self.trader.store.add_command("ATTACH_EA", payload, ttl_s=self.settings.cmd_ttl_s, source=f"bot:{name}") \
             if self.settings.effective_mode != "dry" else None
         if cmd is None:  # unreachable: guard_start refuses dry
@@ -874,9 +901,16 @@ class AlgoManager:
                 "Strateji emirleri aynı korumalardan geçer; sınır aşılırsa kill-switch.")
 
     def start_strategy(self, name: str) -> dict:
+        # runs in a worker thread (sync tool): a mode switch on the loop between the guard and set_state must not
+        # leave the unit running under the old confirmation (stop_units would have missed it)
+        modes = getattr(self.trader, "mode_control", None)
+        before = modes.epoch_key() if modes is not None else None
         self.preview_strategy_start(name)
         self.strategy_errors[name] = 0
-        self.set_state(name, "running", kind="strategy", reason="")
+        if modes is not None and modes.epoch_key() != before:
+            raise ToolError("mod onaydan sonra değişti; strateji başlatılmadı, yeniden deneyin / mode changed, not "
+                            "started", code="mode_changed")
+        self.set_state(name, "running", kind="strategy", reason="", mode_at_start=self.settings.effective_mode)
         return {"strategy": name, "state": "running", "limits": self.limits_of(name).__dict__}
 
     def stop_strategy(self, name: str, reason: str = "kullanıcı durdurdu") -> dict:

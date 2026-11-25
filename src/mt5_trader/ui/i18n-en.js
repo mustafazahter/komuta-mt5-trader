@@ -132,6 +132,7 @@ window.AIB_I18N_EN = {
   "Bu panel korumasız çalışıyor; güvenlik için kurulum ayarları yalnızca korumalı oturumda değiştirilebilir.":
     "This panel is running unprotected; for safety the setup settings can only be changed in a protected session.",
   "Durdurulacak birimler": "Units that will be stopped",
+  "bekleyen emir": "pending orders",
   "Pozisyonları kapanmaz; yeniden başlatma onay ister.": "Their positions are not closed; a restart needs confirmation.",
   "panelden": "from the panel",
   "Sonuç bilinmiyor: EA zamanında yanıt vermedi. Körlemesine yeniden denemeyin; önce pozisyonları ve bekleyen emirleri kontrol edin.":
@@ -752,6 +753,8 @@ window.MT5_PREVIEW_RULES = [
   ["^(Units to stop: )yok / none", "$1none"],
   ["^⚠️ GERÇEK HESAP: bu mod kapatma dahil her işlemi reddeder;.* / REAL ACCOUNT: (.*)$", "⚠️ REAL ACCOUNT: $1"],
   ["\\(kapatılmaz / not closed\\)", "(not closed)"],
+  ["\\(bekleyen emir/pending orders: (\\d+)\\)", "(pending orders: $1)"],
+  ["^⚠️ Bu birimlerin bekleyen emirleri İPTAL EDİLMEZ ve dolabilir:.* / pending orders (.*)$", "⚠️ Pending orders $1"],
   ["⚠️ GERÇEK PARA: emirler canlı hesapta çalışır / REAL MONEY", "⚠️ REAL MONEY: orders run on the live account"],
   ["%(\\d[\\d.]*) bakiye / of balance", "$1% of balance"],
   ["(\\d+) pozisyon / position\\(s\\)", "$1 position(s)"],

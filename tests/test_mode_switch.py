@@ -682,7 +682,8 @@ def test_strategy_started_in_dry_is_stopped_by_switch_to_live_and_sends_nothing(
         await confirmed(e, "mt5.strategy_start", {"name": "s1"})
         assert e.algo.state["s1"]["state"] == "running"
         prev = modes(e).preview("live")
-        assert prev["units_to_stop"] == ["s1"] and "units to stop: s1" in prev["text"]
+        assert prev["units_to_stop"] == [{"name": "s1", "kind": "strategy", "pending_orders": 0}]
+        assert "units to stop: s1" in prev["text"] and prev["pending_orders_warning"] is None
         info = modes(e).apply("live", actor="t", channel="panel")
         assert info["stopped_units"] == ["s1"]
         assert e.algo.state["s1"]["state"] == "stopped" and "mode changed" in e.algo.state["s1"]["reason"]
@@ -706,7 +707,7 @@ def test_live_to_demo_with_real_account_stops_units_no_kill_no_close_and_warns()
         e.sim.bot_open(820001, "buy", 0.01)
         await e.sync(2)
         prev = m.preview("demo")
-        assert prev["units_to_stop"] == ["demo-bot", "s1"]
+        assert [u["name"] for u in prev["units_to_stop"]] == ["demo-bot", "s1"]
         assert prev["real_account_warning"] and "REAL ACCOUNT: this mode will refuse trading incl. closing" in prev["text"]
         assert m.preview("dry")["real_account_warning"] and m.preview("live")["real_account_warning"] is None
         m.apply("demo", actor="t", channel="panel")
@@ -812,4 +813,209 @@ def test_wait_text_keeps_a_handler_registered_during_the_wait(monkeypatch):
         await handler
         assert bot._message_handler is other and e.settings.effective_mode == "demo"
         await bot.aclose()
+    run(go())
+
+
+# ------------------------------------------------------------------ second review: restart, pending orders, races
+
+from stack_kit.telegram import CommandContext  # noqa: E402
+
+
+def test_restart_stops_unit_started_under_another_mode_boot_live(tmp_path, caplog):
+    """Boot live (real account) -> runtime dry -> strategy started "to test" -> restart (boot live again): the unit
+    must NOT resume trading real money without a new confirmation."""
+    async def go():
+        db = tmp_path / "t.db"
+        e = Env(mode="live", live_ack=LIVE_ACK, account="real", store=Store(db), strategies=buying_strategy())
+        await online(e)
+        modes(e).apply("dry", actor="t", channel="panel")
+        await confirmed(e, "mt5.strategy_start", {"name": "s1"})
+        assert e.algo.state["s1"]["mode_at_start"] == "dry"
+        await e.aclose()
+        with caplog.at_level(logging.WARNING, logger="mt5_trader"):
+            e2 = Env(mode="live", live_ack=LIVE_ACK, account="real", store=Store(db), strategies=buying_strategy())
+        alerts = []
+        e2.trader.alert_hooks.append(alerts.append)
+        e2.algo.notifier = alerts.append
+        e2.sim.bars[("XAUUSD", "H1")] = bars_up_to(51, 2000)
+        await online(e2)
+        st = e2.algo.state["s1"]
+        assert st["state"] == "stopped" and "restart: mode differs / unknown" in st["reason"]
+        assert any("restart: unit s1" in r.getMessage() for r in caplog.records)
+        assert any("s1" in a and "Yeniden başlatma" in a for a in alerts)
+        await e2.run(e2.algo.run_once())
+        await e2.sync(3)
+        assert [c for c in opens(e2) if c["status"] != "dry"] == []
+        await e2.aclose()
+    run(go())
+
+
+def test_restart_after_live_override_real_account_no_kill_no_close(tmp_path):
+    async def go():
+        db = tmp_path / "t.db"
+        e = Env(mode="demo", account="real", store=Store(db), strategies=buying_strategy(),
+                algo_bots={"demo-bot": make_bot()})
+        await online(e)
+        modes(e).apply("live", actor="t", channel="panel")
+        e.algo.start_strategy("s1")
+        e.algo.set_state("demo-bot", "running", kind="bot", chart_id="c9", mode_at_start="live")
+        e.sim.bot_open(820001, "buy", 0.01)
+        await e.sync(2)
+        await e.aclose()
+        e2 = Env(mode="demo", account="real", store=Store(db), strategies=buying_strategy(),
+                 algo_bots={"demo-bot": make_bot()})
+        e2.sim.positions = list(e.sim.positions)
+        e2.sim.charts.append({"id": "c9", "symbol": "XAUUSD", "timeframe": "H1", "expert": "x", "bot": "demo-bot"})
+        await online(e2)
+        await e2.sync(3)
+        assert {n: e2.algo.state[n]["state"] for n in ("s1", "demo-bot")} == {"s1": "stopped", "demo-bot": "stopped"}
+        assert not [x for x in e2.trader.store.recent_events(100) if x["type"] == "bot.killed"]
+        assert closes(e2) == [] and len(e2.sim.positions) == 1
+        assert [ch for ch in e2.sim.charts if ch.get("bot")] == []          # reconcile detached the restored chart
+        await e2.aclose()
+    run(go())
+
+
+def test_restart_resumes_unit_started_under_the_boot_mode_and_legacy_rows_stop(tmp_path):
+    async def go():
+        db = tmp_path / "t.db"
+        e = Env(mode="demo", store=Store(db), strategies=buying_strategy())
+        await online(e)
+        e.algo.start_strategy("s1")
+        await e.aclose()
+        e2 = Env(mode="demo", store=Store(db), strategies=buying_strategy())
+        assert e2.algo.state["s1"]["state"] == "running"                   # crash/redeploy continuity kept
+        await e2.aclose()
+        st = Store(db)
+        state = st.get_setting("algo_state")
+        state["s1"].pop("mode_at_start")                                     # row written by an older version
+        st.set_setting("algo_state", state)
+        e3 = Env(mode="demo", store=Store(db), strategies=buying_strategy())
+        assert e3.algo.state["s1"]["state"] == "stopped" and "?" in e3.algo.state["s1"]["reason"]
+        await e3.aclose()
+    run(go())
+
+
+def test_preview_lists_pending_orders_of_units_to_stop_and_warns():
+    async def go():
+        e = Env(mode="demo", strategies=buying_strategy())
+        await online(e)
+        e.algo.start_strategy("s1")
+        e.sim.orders.append({"ticket": 5001, "symbol": "XAUUSD", "type": "buy_limit", "volume": 0.01, "price": 1990.0,
+                             "sl": 0.0, "tp": 0.0, "magic": 820001, "time": 0})
+        await e.sync()
+        prev = modes(e).preview("dry")
+        assert prev["units_to_stop"] == [{"name": "s1", "kind": "strategy", "pending_orders": 1}]
+        assert prev["pending_orders_warning"] and "NOT cancelled and may still fill" in prev["text"]
+        assert "s1 (bekleyen emir/pending orders: 1)" in prev["text"]
+        modes(e).apply("dry", actor="t", channel="panel")
+        assert not [c for c in e.trader.store.recent_commands(50) if c["type"] == "CANCEL_PENDING"]  # no auto-cancel
+        await e.aclose()
+    run(go())
+
+
+def test_strategy_start_refused_when_mode_changes_between_guard_and_state(monkeypatch):
+    async def go():
+        e = Env(mode="dry", strategies=buying_strategy())
+        await online(e)
+        original = e.algo.preview_strategy_start
+
+        def interleaved(name):
+            out = original(name)
+            modes(e).apply("live", actor="t", channel="panel")   # the loop switches while the tool thread runs
+            return out
+
+        monkeypatch.setattr(e.algo, "preview_strategy_start", interleaved)
+        with pytest.raises(ToolError) as exc:
+            e.algo.start_strategy("s1")
+        assert exc.value.code == "mode_changed" and e.algo.state.get("s1", {}).get("state") != "running"
+        await e.aclose()
+    run(go())
+
+
+def test_ttl_expiry_is_applied_before_a_strategy_order_without_any_sync():
+    async def go():
+        e = Env(mode="demo", strategies=buying_strategy(), result_wait_s=0.3)
+        c = with_clock(e)
+        await online(e)
+        modes(e).apply("live", actor="t", channel="panel")
+        e.algo.start_strategy("s1")
+        epoch = modes(e).epoch
+        c.t += 12 * H + 1
+        with pytest.raises(ToolError) as exc:
+            await e.algo.strategy_open("s1", "XAUUSD", 820001, "buy", 0.01, None, None, None, None)
+        assert exc.value.code == "not_running"
+        assert e.algo.state["s1"]["state"] == "stopped" and "mode changed" in e.algo.state["s1"]["reason"]
+        assert modes(e).epoch == epoch + 1 and opens(e) == []
+        await e.aclose()
+    run(go())
+
+
+def test_telegram_mod_refused_with_empty_or_changed_allow_list(monkeypatch):
+    monkeypatch.setattr(mode_control, "PHRASE_TIMEOUT_S", 2.0)
+
+    async def go():
+        e = Env(mode="demo")
+        await online(e)
+        fake = FakeTelegram()
+        empty = TelegramBot(BOT_TOKEN, allowed_chat_ids=set(), stack=e.stack,
+                            transport=httpx.MockTransport(fake.handler))
+        await empty.process_update(tmsg("/mod demo"))           # the kit ignores the chat entirely
+        await empty.process_update(tmsg("/mod dry", uid=2))
+        out = await e.stack.commands["mod"].func(CommandContext(empty, CHAT, CHAT, "/mod dry", "mod", ["dry"]))
+        assert "ALLOWED_CHAT_IDS" in out and e.settings.effective_mode == "demo"
+        await empty.aclose()
+        # allow-list emptied during the phrase wait -> refused at apply
+        bot = tbot(e, fake)
+        handler = asyncio.ensure_future(bot.process_update(tmsg("/mod live", uid=3)))
+        buttons = await wait_buttons(fake)
+        await bot.process_update(press(buttons[0]))
+        await wait_text(fake, "sn içinde")
+        await bot.process_update(tmsg(LIVE_PHRASE, uid=4))
+        bot.allowed_chat_ids = set()
+        await handler
+        assert "artık izinli değil" in fake.texts()[-1] and e.settings.effective_mode == "demo"
+        await bot.aclose()
+    run(go())
+
+
+def test_panel_confirm_refused_after_ttl_revert_applied_by_tick(tmp_path):
+    async def go():
+        ui = await UI(tmp_path, with_units=False).login()
+        e = ui.env
+        c = with_clock(e)
+        await online(e)
+        ticket = e.sim.bot_open(e.settings.magic, "buy", 0.01)["ticket"]
+        await e.sync(2)
+        modes(e).apply("live", actor="t", channel="panel")
+        data = (await ui.post("/ui/api/actions/position.close", {"params": {"ticket": ticket}})).json()
+        cid = data["confirm_id"]
+        c.t += 12 * H + 1
+        modes(e).tick()
+        r = await ui.post("/ui/api/actions/position.close/confirm", {"confirm_id": cid})
+        assert r.status_code == 409 and r.json()["error"]["code"] in ("mode_changed", "confirm_expired")
+        await e.sync(2)
+        assert len(e.sim.positions) == 1
+        # the stack confirm path too
+        first = await e.stack.call("mt5.close_all", {})
+        c.t += LIVE_COOLDOWN_S + 1
+        modes(e).apply("live", actor="t", channel="panel")
+        res = await e.stack.call("mt5.close_all", {}, confirm_id=first["confirm_id"])
+        assert res["ok"] is False and res["error"]["code"] == "confirm_expired"
+        await ui.aclose()
+    run(go())
+
+
+def test_stop_units_itself_detaches_a_starting_bot_whose_chart_is_not_reported_yet():
+    async def go():
+        e = Env(mode="demo", algo_bots={"demo-bot": make_bot()})
+        await online(e)
+        e.algo.set_state("demo-bot", "starting", kind="bot", chart_id="", mode_at_start="demo")
+        assert e.trader.charts == []                              # the reconcile would have nothing to detach
+        modes(e).apply("dry", actor="t", channel="panel")
+        det = [c for c in e.trader.store.recent_commands(20) if c["type"] == "DETACH_EA"]
+        assert len(det) == 1 and det[0]["source"] == "mode-change" and det[0]["payload"]["bot"] == "demo-bot"
+        await e.sync(2)
+        assert len([c for c in e.trader.store.recent_commands(20) if c["type"] == "DETACH_EA"]) == 1  # no duplicate
+        await e.aclose()
     run(go())

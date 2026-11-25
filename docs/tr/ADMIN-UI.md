@@ -209,7 +209,7 @@ MCP `tools/list`'i tarar).
   geri geçmek değişikliği siler; açılış modu zaten live ise döndürülecek bir şey yoktur.
 - **İki adım.** `POST /actions/mode.set` `{"params": {"mode": "live"}}` → önizleme (`preview.mode_change`: `from`, `to`,
   `boot_value`, `account: {login_masked, server, kind: demo|real|unknown}`, `ea_online`, `open_positions`,
-  `pending_orders`, `units_to_stop` (adlar), `real_account_warning` (metin ya da null), `expires_at`,
+  `pending_orders`, `units_to_stop` (`[{name, kind, pending_orders}]`), `pending_orders_warning` (metin ya da null), `real_account_warning` (metin ya da null), `expires_at`,
   `phrase_required`, `phrase`) → `confirm_id` ile `POST /actions/mode.set/confirm` (aynı
   bağ: kullanıcı + eylem + parametreler, tek kullanım, 60 sn). Hedef `live`: `typed` `LIVE I-ACCEPT-THE-RISK` olmalı
   (büyük/küçük harf ve fazla boşluk gözetilmez); yanlış ya da eksik ifade reddedilir ve kimliği harcar. Hedef
@@ -227,7 +227,10 @@ MCP `tools/list`'i tarar).
   `DETACH_EA` da gider); normal onayla yeniden başlatın. EA etkin modu bir sonraki `/ea/sync`'te alır. Açık pozisyon ve
   emirler asla kapatılmaz. GERÇEK hesapta hedef demo/dry ise önizleme bu modun kapatma dahil işlemi reddettiğini uyarır
   (pozisyonlar açık ve yönetimsiz kalır; uzak ekranı kullanın ya da geri geçin); canlı sürenin dolup bu duruma dönmesi
-  WARNING yazar ve izinli Telegram sohbetlerini uyarır.
+  WARNING yazar ve izinli Telegram sohbetlerini uyarır. Durdurulan birimlerin bekleyen emirleri iptal edilmez (otomatik
+  iptal yok) ve dolabilir: önizleme bunları birim başına sayar ve önce iptal eylemiyle iptal etmeyi ya da uzak ekranı
+  kullanmayı söyler. Yeniden başlatmadan sonra birim yalnız açılış modunda başlatıldıysa (`mode_at_start`) devam eder;
+  değilse `restart: mode differs / unknown` nedeniyle durdurulur.
 - **Listeleme.** `GET /actions` içindeki `mode.set` girdisinde ayrıca `mode` (güncel `value`, `boot_value`, `override`,
   `override_expires_at`) ve `mode_targets: {dry|demo|live: {available, unavailable_code, unavailable_reason,
   retry_after_s, phrase_required}}` bulunur. `available` yalnız hiçbir geçiş mümkün değilse (korumasız panel) `false`

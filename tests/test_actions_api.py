@@ -533,3 +533,44 @@ def test_typo_guard_uses_a_fresh_quote_and_refuses_without_one(tmp_path):
         assert commands(ui, "OPEN") == [] and commands(ui, "MODIFY") == []
         await ui.aclose()
     run(go())
+
+
+def test_typo_guard_is_rechecked_at_confirm_on_the_stored_params(tmp_path):
+    async def go():
+        ui = await UI(tmp_path, with_units=False).login()
+        e = ui.env
+        eng = engine(ui)
+        p = e.sim.bot_open(e.settings.magic, "buy", 0.02)
+        await e.sync(2)
+        # 1) the quote vanishes between preview and confirm -> no_quote, nothing reaches the EA, the id is spent
+        for action, params, ctype in (("order.buy", {"volume": 0.01, "sl": 1990.0}, "OPEN"),
+                                      ("position.modify", {"ticket": p["ticket"], "sl": 1990.0}, "MODIFY")):
+            await e.sync(1)
+            r = await e.run(preview(ui, action, params))
+            assert r.status_code == 200, r.text
+            cid = r.json()["confirm_id"]
+            for q in e.trader.quotes.values():
+                q["_received"] = 0
+            r = await ui.post(f"/ui/api/actions/{action}/confirm", {"confirm_id": cid})  # no EA sync: no fresh quote
+            assert r.status_code == 409 and r.json()["error"]["code"] == "no_quote", (action, r.text)
+            assert cid not in eng.pending  # strict single use, also on a temporary quote gap
+            await e.sync(2)
+            assert commands(ui, ctype) == []
+        # 2) the price moves > 50 % between preview and confirm -> the stored SL is refused against the fresh quote
+        await e.sync(1)
+        cid = (await e.run(preview(ui, "order.buy", {"volume": 0.01, "sl": 1990.0}))).json()["confirm_id"]
+        e.sim.set_price("XAUUSD", 4500.0, 4500.3)
+        # the client cannot swap the checked values: params must hash to the stored ones
+        r = await confirm(ui, "order.buy", cid, params={"volume": 0.01, "sl": 4400.0})
+        assert r.json()["error"]["code"] == "confirm_mismatch"
+        e.sim.set_price("XAUUSD", 2000.0, 2000.3)
+        await e.sync(2)
+        cid = (await e.run(preview(ui, "order.buy", {"volume": 0.01, "sl": 1990.0}))).json()["confirm_id"]
+        e.sim.set_price("XAUUSD", 4500.0, 4500.3)
+        await e.sync(1)  # the EA reports the moved market
+        r = await confirm(ui, "order.buy", cid)
+        assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_params", r.text
+        await e.sync(2)
+        assert commands(ui, "OPEN") == [] and len(e.sim.positions) == 1  # only the pre-existing position
+        await ui.aclose()
+    run(go())

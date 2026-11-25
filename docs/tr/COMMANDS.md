@@ -85,7 +85,10 @@ olmalı; dry/demo'ya geçiş her zaman çalışır. Onay düğmesi `CONFIRM_TRAD
 durdurulacak bot/stratejileri listeler: her mod değişikliği (ve canlı sürenin dolması) çalışan birimleri pozisyonlarını
 kapatmadan durdurur; normal onayla yeniden başlatın. Açık pozisyonlar kapatılmaz; geçişten önce bekleyen onaylar
 geçersiz olur. Gerçek hesapta demo/dry kapatma dahil her işlemi reddeder (önizleme uyarır; pozisyonları uzak ekrandan
-yönetin ya da geri geçin). Panel bağlı ve korumasızsa `/mod live` reddedilir. Bunu yalnız Telegram botu yapabilir (köprü, MCP, bir araç ya
+yönetin ya da geri geçin). Durdurulan birimlerin bekleyen emirleri İPTAL EDİLMEZ ve dolabilir: önizleme bunları sayar;
+önce `/iptal` (ya da panel) ile iptal edin veya uzak ekranı kullanın. Yeniden başlatmadan sonra birim yalnız açılış
+modunda başlatıldıysa devam eder. Panel bağlı ve korumasızsa `/mod live` reddedilir; izin listesi geçişten hemen önce
+yeniden denetlenir. Bunu yalnız Telegram botu yapabilir (köprü, MCP, bir araç ya
 da başka kanal değil); paneldeki eşi `mode.set` eylemidir.
 
 ## Algo trading (botlar ve stratejiler)
