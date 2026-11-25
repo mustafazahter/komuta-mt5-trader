@@ -15,6 +15,7 @@ from stack_kit import Stack, ToolError
 from stack_kit.telegram import CommandContext, TelegramBot
 
 from .core import Trader
+from .origin import human_channel
 from .parser import parse_open, parse_percent, parse_ticket, to_float
 from .sizing import SymbolSpec, risk_lot
 
@@ -39,7 +40,8 @@ Bilgi:
 /pozisyonlar  /bekleyen  /bakiye  /fiyat [sembol]
 /risk [sembol] sl <fiyat> [risk 1%] [@fiyat]   lot hesapla (emir açmaz)
 /mod     mod ve EA durumu
-/mod dry|demo|live   modu değiştir (onay düğmesi; live için ayrıca ifade)
+/mod dry|demo|live   modu değiştir (onay düğmesi; live için ayrıca ifade; hesap profili değişirken açık
+                     pozisyon varsa ayrıca ACIK)
 /yardim  bu liste   ·   /id  sohbet kimliği"""
 
 
@@ -133,10 +135,11 @@ def register_commands(stack: Stack, trader: Trader) -> None:
     modes = getattr(stack, "mode_control", None)
 
     async def run(ctx: CommandContext, tool: str, args: dict) -> str:
-        if trader.settings.confirm_trades:
-            result = await ctx.run_tool(tool, args)
-        else:
-            result = await stack.call(tool, args, confirmed=True, allow_shortcut=True)
+        with human_channel("telegram"):  # a person's own order: no SL requirement (origin.py)
+            if trader.settings.confirm_trades:
+                result = await ctx.run_tool(tool, args)
+            else:
+                result = await stack.call(tool, args, confirmed=True, allow_shortcut=True)
         return _fmt_result(result)
 
     async def open_cmd(ctx: CommandContext, tool: str) -> str:
@@ -280,12 +283,14 @@ def register_commands(stack: Stack, trader: Trader) -> None:
                 f"Hesap türü: {s['account_trade_mode'] or '-'}  Sunucu: {s['account_server'] or '-'}\n"
                 f"Onay düğmesi: {'açık' if s['confirm_trades'] else 'KAPALI'}  Varsayılan: {s['default_symbol']} "
                 f"{s['default_lot']:g} lot  MAX_LOT {s['max_lot']:g}  MAX_RISK %{s['max_risk_percent']:g}\n"
-                "Değiştir: /mod dry | /mod demo | /mod live (onay düğmesi; live için ifade). Yalnız bellekte: "
-                "servis yeniden başlarsa MODE ortam değişkenine döner.")
+                "Değiştir: /mod dry | /mod demo | /mod live (onay düğmesi; live için ifade). Seçim kaydedilir ve "
+                "yeniden başlatmadan sonra da geçerlidir (canlı yalnız aynı hesap için); ortamda MODE değişirse kayıt "
+                "yok sayılır. / The choice is saved and survives restarts (live only for the same account); a changed "
+                "MODE in the environment wins.")
 
     async def switch_mode(ctx: CommandContext) -> str:
         """``/mod <dry|demo|live>``: Telegram only, confirm button bound to this chat + user, live phrase reply."""
-        from .mode_control import LIVE_PHRASE, PHRASE_TIMEOUT_S, normalize_phrase
+        from .mode_control import LIVE_PHRASE, OPEN_POSITIONS_ACK_WORD, PHRASE_TIMEOUT_S, normalize_phrase
 
         if len(ctx.args) != 1:
             raise ToolError("kullanım: /mod  ya da  /mod dry|demo|live")
@@ -311,13 +316,33 @@ def register_commands(stack: Stack, trader: Trader) -> None:
             if normalize_phrase(typed) != normalize_phrase(LIVE_PHRASE):
                 modes_log_refusal(actor, target, "phrase_mismatch")
                 return "⚠️ İfade eşleşmedi; mod değişmedi (yeniden /mod live). / Phrase mismatch, mode unchanged."
+        acked = False
+        sw = prev.get("account_switch") or {}
+        if (sw.get("open_positions") or {}).get("ack_required"):
+            # leaving a non-demo account with open positions / pending orders: a second typed word, in this chat
+            op = sw["open_positions"]
+            await ctx.reply(f"⚠️ Ayrılan hesapta {op['count']} açık pozisyon ve {op['orders']} bekleyen emir var; hesap "
+                            f"değişince bunlar KAPANMAZ ve bu sistemce yönetilmez. Onaylamak için {PHRASE_TIMEOUT_S} sn "
+                            f"içinde bu sohbette {OPEN_POSITIONS_ACK_WORD} yazın.")
+            typed = await wait_text(ctx.bot, ctx.chat_id, ctx.user_id, PHRASE_TIMEOUT_S)
+            if typed is None or normalize_phrase(typed) != OPEN_POSITIONS_ACK_WORD:
+                modes_log_refusal(actor, target, "open_positions_ack_required")
+                return (f"⚠️ Mod değişmedi: açık pozisyon onayı ({OPEN_POSITIONS_ACK_WORD}) verilmedi. / "
+                        "open_positions_ack_required, mode unchanged.")
+            acked = True
         if not ctx.bot.allowed_chat_ids or not ctx.bot.is_allowed(ctx.chat_id):  # allow-list may change meanwhile
             modes_log_refusal(actor, target, "chat_not_allowed")
             return "⚠️ Mod değişmedi: ALLOWED_CHAT_IDS boş ya da bu sohbet artık izinli değil."
         try:
-            info = modes.apply(target, actor=actor, channel="telegram", expect_epoch=epoch)
+            info = modes.apply(target, actor=actor, channel="telegram", expect_epoch=epoch, ack_open_positions=acked)
         except ToolError as exc:
             return f"⚠️ Mod değişmedi: {exc.message}"
+        if info.get("pending"):
+            sv = info.get("account_switch") or {}
+            return ("🔄 Canlı hesap profiline geçiliyor: MT5 yeniden başlatıldı. Mod şimdilik "
+                    f"{info['value']}; canlı hesap EA'da görülünce CANLI olur (en geç {sv.get('timeout_at')} UTC, "
+                    "yoksa iptal edilir). Sonuç ayrıca bildirilir."
+                    + (f"\nDurdurulan birimler: {', '.join(info['stopped_units'])}." if info.get("stopped_units") else ""))
         until = info.get("override_expires_at")
         return (f"✅ Mod: {info['value']} (açılış modu {info['boot_value']}"
                 + (f"; {until} UTC'de açılış moduna döner" if until else "") + ").\n"
@@ -326,8 +351,10 @@ def register_commands(stack: Stack, trader: Trader) -> None:
                 + "Açık pozisyonlar kapatılmadı; bekleyen onaylar geçersiz. Yeniden başlatınca MODE'a döner.")
 
     def modes_log_refusal(actor: str, target: str, code: str) -> None:
+        from .mode_control import _mask_actor
+
         logging.getLogger("mt5_trader.mode").warning("MODE SWITCH refused actor=%s channel=telegram -> %s: %s",
-                                                     actor[:80], target, code)
+                                                     _mask_actor(actor), target, code)
 
     @stack.command("yardim", help="Komut listesi")
     async def yardim(ctx: CommandContext):

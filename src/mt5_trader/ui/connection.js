@@ -34,16 +34,29 @@
       lastMode = shown;
     }
     setText("mode-title", MT5.k("mode.title." + shown, m.title));
-    setText("mode-meaning", MT5.k("mode.meaning." + shown, m.meaning));
-    MT5.patch("#mode-chip", [m.override ? MT5.chip("badge-danger", "clock", "Geçici mod (bellekte)") : MT5.chip("badge-outline", "lock", "Açılış modu")]);
+    var lr = shown === "locked" ? MT5.lockReason({ mode: { value: "locked", account_lock: m.account_lock } }) : null;
+    setText("mode-meaning", lr ? MT5.lockText(lr) : MT5.k("mode.meaning." + shown, m.meaning));
+    var fix = $("#mode-lock-fix");
+    if (fix) fix.hidden = lr !== "live_profile_missing";
+    MT5.patch("#mode-chip", [m.override ? MT5.chip("badge-danger", "clock", "Seçilen mod (kayıtlı)") : MT5.chip("badge-outline", "lock", "Açılış modu"),
+      m.restored ? MT5.chip("badge-accent", "refresh", "Yeniden başlatma sonrası geri yüklendi") : null,
+      m.restore_pending ? MT5.chip("badge-danger", "clock", "Canlı, hesap denetimini bekliyor") : null]);
     var facts = [kv(KUI.t("Açılış modu (ortam)"), modeLabel(m.boot_value || shown))];
     if (m.override) {
       facts.push(el("div", { "data-key": "expires" }, el("dt", { text: "Açılış moduna dönüşe kalan" }),
-        el("dd", { class: "num", id: "mode-left", text: m.override_expires_at ? "—" : KUI.t("süresiz (yeniden başlatınca döner)") })));
+        el("dd", { class: "num", id: "mode-left", text: m.override_expires_at ? "—" : KUI.t("süresiz") })));
     } else {
       facts.push(kv(KUI.t("Panelden değiştirilebilir"), KUI.t(m.can_change_in_panel ? "evet" : "hayır")));
     }
+    if (m.restored && m.restored_at) facts.push(kv(KUI.t("Geri yüklendi"), MT5.clock(Date.parse(m.restored_at) / 1000)));
     MT5.patch("#mode-facts", facts);
+    var note = $("#mode-restore-note");
+    if (note) {
+      note.hidden = !(m.restore_pending || m.restored);
+      setText("mode-restore-text", m.restore_pending
+        ? "Canlı mod, canlı hesap denetimini bekliyor: kayıtlı canlı seçim ilk EA senkronunda hesap doğrulanınca geri yüklenecek; o zamana dek açılış modu geçerli."
+        : m.restored ? MT5.k(m.restored_note ? "mode.restored" : "", m.restored_note || "Yeniden başlatma sonrası geri yüklendi") : " ");
+    }
     startCountdown(m.override ? expiryTs(m.override_expires_at) : null);
     renderModeControl(m);
   }
@@ -86,7 +99,7 @@
       seg.appendChild(b);
     });
     var nodes = [el("span", { class: "label", text: "Modu değiştir" }), seg,
-      el("p", { class: "hint", text: "İki adımlı onay. Canlıya geçiş ayrıca yazılı ifade ve ön koşullar ister; geçici mod yalnız bellektedir, servis yeniden başlayınca açılış moduna dönülür. Açık pozisyonlara dokunulmaz." })];
+      el("p", { class: "hint", text: "İki adımlı onay. Canlıya geçiş ayrıca yazılı ifade ve ön koşullar ister. Seçilen mod kaydedilir ve yeniden başlatmadan sonra da geçerli kalır; hesap profilleri varsa MT5 hedef hesapla yeniden başlar. Açık pozisyonlara dokunulmaz." })];
     blocked.forEach(function (t) { nodes.push(el("p", { class: "small neg", text: t })); });
     nodes.push(how);
     MT5.patch(host, [el("div", { class: "stack-sm", "data-key": "control" }, nodes)]);
@@ -108,7 +121,8 @@
       kv(KUI.t("Hesap numarası"), a.login_masked, "num t-mono"),
       kv(KUI.t("Sunucu"), a.server),
       kv(KUI.t("Kaldıraç"), a.leverage ? "1:" + a.leverage : null, "num"),
-      kv(KUI.t("Para birimi"), a.currency)]);
+      kv(KUI.t("Para birimi"), a.currency),
+      kv(KUI.t("Profil"), profileName(a.profile))]);
   }
   function renderEa(c) {
     var e = c.ea || {};
@@ -145,13 +159,87 @@
       MT5.fmt("{0} / {1} adım tamam", done, steps.length))]);
   }
 
+  function profileName(p) { return KUI.t(p === "demo" ? "Demo hesap" : p === "live" ? "Canlı hesap" : "Bilinmiyor"); }
+  /* account profiles (demo / live): which one is active, each one's state, and the live account-switch progress */
+  var swTimer = null;
+  function renderProfiles(c) {
+    var ps = c.profiles;
+    var host = $("#profiles");
+    if (!host || !ps) return;
+    $("#profiles-card").hidden = false;
+    var cards = ["demo", "live"].map(function (name) {
+      var p = ps[name] || {};
+      var active = ps.active === name;
+      return el("div", { class: "conn-profile" + (active ? " is-active" : ""), "data-key": name },
+        el("div", { class: "conn-profile-head" }, el("strong", { text: profileName(name) }),
+          active ? MT5.chip("badge-accent", "check", "ETKİN") : null,
+          p.configured ? MT5.chip("badge-success", "check", "Tanımlı") : MT5.chip("badge-outline", "info", "Tanımlı değil"),
+          p.source === "ui" ? MT5.chip("", "user", "panelden") : p.source === "env" ? MT5.chip("", "sliders", "ortamdan") : null),
+        el("dl", { class: "kv-grid conn-kv" }, kv(KUI.t("Hesap numarası"), p.login_masked, "num t-mono"), kv(KUI.t("Sunucu"), p.server)));
+    });
+    var nodes = [el("div", { class: "conn-profiles", "data-key": "cards" }, cards)];
+    if (!ps.configured_any) nodes.push(el("p", { class: "small muted", "data-key": "none", text: "Hesap profili tanımlı değil: tek hesap (MT5_LOGIN) ya da uzak ekrandan girilen hesap kullanılır. Profilleri Kurulum sihirbazından ekleyin." }));
+    else nodes.push(el("p", { class: "small muted", "data-key": "hint", text: "Mod değişince MT5 hedef profille yeniden başlar (1-3 dk). Etkin profil, bağlı hesabın parmak iziyle eşleşir." }));
+    var sw = ps.switching || { state: "idle" };
+    if (sw.state && sw.state !== "idle") nodes.push(switchPanel(sw));
+    MT5.patch(host, nodes);
+    tickSwitch(sw);
+  }
+  function switchPanel(sw) {
+    var order = ["restarting", "waiting_for_account", "done"];
+    var labels = { restarting: "MT5 yeniden başlatılıyor", waiting_for_account: "Hesap bekleniyor", done: "Etkin" };
+    var failed = sw.state === "failed";
+    var at = order.indexOf(sw.state);
+    var steps = order.map(function (s, i) {
+      var st = failed ? (i === 0 ? "fail" : "") : i < at ? "done" : i === at ? "now" : "";
+      return el("li", { "data-state": st || "todo" }, KUI.icon(st === "done" ? "check" : st === "fail" ? "alert" : st === "now" ? "clock" : "info"),
+        el("span", { text: failed && i === 0 ? "Başarısız" : labels[s] }));
+    });
+    return el("div", { class: "callout conn-switch" + (failed ? " callout-danger" : ""), role: "status", "aria-live": "polite", "data-key": "switch-" + sw.state },
+      el("div", { class: "stack-sm grow" },
+        el("strong", { text: MT5.fmt("Hesap değişimi: {0}", profileName(sw.target)) }),
+        el("ol", { class: "conn-switch-steps" }, steps),
+        el("span", { text: MT5.k(sw.note_key, sw.note || SWITCH_TEXT[sw.note_key] || "") }),
+        !failed && currentMode === "locked" ? el("div", { class: "row" },   // locked: dry/demo cancel the switch and go there
+          el("button", { class: "btn btn-sm", type: "button", "data-cancel-switch": "dry" }, KUI.icon("x"), "İptal et ve dry'ye geç"),
+          el("button", { class: "btn btn-sm", type: "button", "data-cancel-switch": "demo" }, KUI.icon("x"), "İptal et ve demo'ya geç"))
+          : !failed && CANCELLABLE[currentMode] ? el("div", { class: "row" }, el("button", { class: "btn btn-sm", type: "button", "data-cancel-switch": currentMode },
+          KUI.icon("x"), "Bekleyen geçişi iptal et")) : null,
+        sw.timeout_at && !failed ? el("span", { class: "small" }, KUI.t("Zaman aşımına kalan:"), " ", el("span", { class: "num", id: "switch-left", text: "—" })) : null));
+  }
+  var CANCELLABLE = { dry: 1, demo: 1, live: 1, locked: 1 }, currentMode = null;
+  /* "cancel pending switch" = mode.set with the CURRENT mode (two steps, no phrase); the preview says cancel_pending */
+  function onCancelSwitch(e) {
+    var b = e.target.closest("[data-cancel-switch]");
+    if (!b) return;
+    MT5A.run("mode.set", { mode: b.getAttribute("data-cancel-switch") }, { title: KUI.t("Bekleyen hesap değişimi iptal edilsin mi?"),
+      after: function () { MT5.refreshShell().catch(function () {}); refresh(); } });
+  }
+  var SWITCH_TEXT = { "switch.restarting": "MT5 hedef hesapla yeniden başlatılıyor.", "switch.waiting_for_account": "Hedef hesabın EA senkronu bekleniyor.",
+    "switch.failed": "Hesap değişimi başarısız; mod değişmedi.", "switch.failed_demo": "Demo hesap süresinde bağlanmadı; demo modu gerçek hesapta işlem yapmaz." };
+  function tickSwitch(sw) {
+    if (swTimer) { clearInterval(swTimer); swTimer = null; }
+    var end = sw && sw.timeout_at ? Date.parse(sw.timeout_at) : NaN;
+    if (isNaN(end) || sw.state === "failed") return;
+    function tick() {
+      var n = document.getElementById("switch-left");
+      if (!n) return;
+      var left = (end - Date.now()) / 1000;
+      n.textContent = left > 0 ? MT5.duration(left) : KUI.t("süre doldu");
+    }
+    tick();
+    swTimer = setInterval(tick, 1000);
+  }
+
   function render(c) {
     last = c;
+    currentMode = (c.mode || {}).value || null;
     renderMode(c);
     renderAccount(c);
     renderEa(c);
     renderVnc(c);
     renderAuto(c);
+    renderProfiles(c);
     renderSteps(c);
   }
   var poller = null;
@@ -164,6 +252,7 @@
     MT5A.onRegistry(function () { if (last) renderModeControl(last.mode || {}); });
     MT5A.load().catch(function () {});
     $("#mode-control").addEventListener("click", onModeClick);
+    $("#profiles").addEventListener("click", onCancelSwitch);
     $("#auto-edit").addEventListener("click", function () { if (window.MT5Wizard) MT5Wizard.open(3); });
     poller = MT5.live(function () { return Promise.all([MT5.refreshConnection(), MT5A.load()]); }, 5000);
   });

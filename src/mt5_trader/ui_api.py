@@ -15,7 +15,8 @@ What the panel CAN do (all behind sign-in + CSRF, all through the existing tools
 * edit a few SAFE preferences: ``DEFAULT_SYMBOL``, ``DEFAULT_LOT`` (never above ``MAX_LOT``), ``SYMBOL_ALIASES``.
 
 Mode (dry | demo | live) changes ONLY through the registry action ``mode.set`` (two steps, protected panel, live
-phrase + preconditions; runtime only, never persisted; ``mode_control.py``).
+phrase + preconditions; persisted in DATA_DIR/mode-state.json with HMAC + account fingerprint, guarded restore;
+``mode_control.py``).
 
 What it can NEVER do (tests assert it): set MODE / LIVE_ACK in the environment or persist a mode, turn
 ``CONFIRM_TRADES`` off, raise any limit or
@@ -167,6 +168,7 @@ def build_router(stack, trader, algo, *, prefs, secrets, vnc=None, actions=None)
                     "lot_pct": round(u["max_volume"] / lim["max_lot"] * 100, 1) if lim.get("max_lot") else 0.0,
                 },
                 "killed": u["state"] == "killed",
+                "breach": u.get("breach"), "stopped_over_limit": bool(u.get("stopped_over_limit")),
             })
         return out
 
@@ -179,6 +181,7 @@ def build_router(stack, trader, algo, *, prefs, secrets, vnc=None, actions=None)
         unit_list = units()
         killed = [{"name": u["name"], "reason": u["reason"]} for u in unit_list if u["killed"]]
         age = trader.last_sync_age()
+        profs = profiles_view()
         return {
             "ok": True,
             "mode": {"configured": s.mode, "effective": s.effective_mode, "live_acknowledged": s.live_acknowledged,
@@ -189,7 +192,9 @@ def build_router(stack, trader, algo, *, prefs, secrets, vnc=None, actions=None)
                 "currency": a.get("currency") or "", "leverage": a.get("leverage"), "server": a.get("server") or "",
                 "login": _mask_login(a.get("login")), "trade_mode": a.get("trade_mode"),
                 "trade_allowed": a.get("trade_allowed"), "terminal_trade_allowed": a.get("terminal_trade_allowed"),
+                "profile": profs["active"],
             },
+            "profiles": profs,
             "ea": {"online": trader.ea_online(), "last_sync_age_s": age, "silent": age is not None and not trader.ea_online(),
                    "never_seen": age is None, "version": trader.ea_version, "syncs": trader.sync_count,
                    "offline_after_s": s.ea_offline_s},
@@ -203,6 +208,7 @@ def build_router(stack, trader, algo, *, prefs, secrets, vnc=None, actions=None)
             "counts": {"positions": len(trader.positions), "orders": len(trader.orders),
                        "queued_commands": len(trader.store.open_commands()),
                        "units_running": sum(1 for u in unit_list if u["state"] in ("running", "starting"))},
+            "restart_report": restart_report(),
         }
 
     @router.get("/trading")
@@ -385,15 +391,19 @@ def build_router(stack, trader, algo, *, prefs, secrets, vnc=None, actions=None)
         ea_connected = trader.ea_online()
         algo_ok = a.get("terminal_trade_allowed") is True
         opened = bool(vnc is not None and vnc.sessions_opened)
+        profs = profiles_view()
         return {
             "ok": True,
             "mode": mode_info(),
             "account": {"connected": account_connected, "login_masked": _mask_login(login),
                         "server": (a.get("server") or None) if a else None, "kind": kind,
-                        "currency": (a.get("currency") or None) if a else None, "leverage": leverage},
+                        "currency": (a.get("currency") or None) if a else None, "leverage": leverage,
+                        "profile": profs["active"]},
+            "profiles": profs,
             "ea": {"connected": ea_connected, "last_sync_seconds": round(age, 1) if age is not None else None,
                    "version": trader.ea_version or None},
             "vnc": vnc_status,
+            "restart_report": restart_report(),
             # presence only: MT5_PASSWORD is never read here
             "autologin": {"configured": bool(auto_login and auto_server),
                           "login_masked": _mask_login(auto_login), "server": auto_server or None,
@@ -415,13 +425,35 @@ def build_router(stack, trader, algo, *, prefs, secrets, vnc=None, actions=None)
             ],
         }
 
+    def profiles_view() -> dict:
+        """Account profiles (demo / live) + switch state (mode_control.ModeControl.profiles_view): masked logins
+        only, never a password."""
+        modes = getattr(stack, "mode_control", None)
+        if modes is not None:
+            try:
+                return modes.profiles_view()
+            except Exception:
+                log.exception("profiles view failed")
+        empty = {"configured": False, "login_masked": None, "server": None, "source": None}
+        return {"demo": dict(empty), "live": dict(empty), "active": "unknown", "configured_any": False,
+                "switching": {"state": "idle", "target": None, "since": None, "timeout_at": None, "note_key": None,
+                              "note": None}}
+
+    def restart_report() -> dict | None:
+        """Once-per-boot report built at the first EA sync (recovery.py); ``None`` until then."""
+        rec = getattr(stack, "recovery", None)
+        return rec.report if rec is not None else None
+
     def mode_runtime() -> dict:
         modes = getattr(stack, "mode_control", None)
         if modes is None:
-            return {"boot": s.boot_effective_mode, "override": False, "override_expires_at": None}
+            return {"boot": s.boot_effective_mode, "override": False, "override_expires_at": None, "restored": False,
+                    "restored_at": None, "restore_pending": False, "account_lock": None}
         info = modes.info()
         return {"boot": info["boot_value"], "override": info["override"],
-                "override_expires_at": info["override_expires_at"]}
+                "override_expires_at": info["override_expires_at"], "restored": info["restored"],
+                "restored_at": info["restored_at"], "restore_pending": info["restore_pending"],
+                "account_lock": info.get("account_lock")}
 
     def mode_info() -> dict:
         titles = {"demo": "Demo hesap", "dry": "Kuru çalışma (emir gönderilmez)", "live": "Gerçek hesap",
@@ -437,7 +469,14 @@ def build_router(stack, trader, algo, *, prefs, secrets, vnc=None, actions=None)
         ttl = s.mode_override_ttl_h
         return {
             "value": value, "boot_value": rt["boot"], "override": rt["override"],
-            "override_expires_at": rt["override_expires_at"], "title": titles[value], "meaning": meanings[value],
+            "override_expires_at": rt["override_expires_at"], "restored": rt["restored"],
+            "restored_at": rt["restored_at"], "restore_pending": rt["restore_pending"],
+            # "live_account_mismatch" | "live_profile_missing" | None (UI key: lock.<value>)
+            "account_lock": rt["account_lock"],
+            "restored_note": ("Yeniden başlatma sonrası geri yüklendi" if rt["restored"] else
+                              "Kayıtlı canlı seçim ilk EA senkronunda hesap denetiminden sonra geri yüklenecek"
+                              if rt["restore_pending"] else None),
+            "title": titles[value], "meaning": meanings[value],
             "can_change_in_panel": True,
             "how_to_change": [
                 "Panel: Eylemler → 'Modu değiştir' (mode.set) → hedef mod → önizleme → onay. Canlı (live) için "
@@ -446,17 +485,18 @@ def build_router(stack, trader, algo, *, prefs, secrets, vnc=None, actions=None)
                 "sohbette 'LIVE I-ACCEPT-THE-RISK' yazılır.",
                 "Canlıya geçiş için: EA bağlı, hesap türü (demo/gerçek) görünüyor, panel koruması açık, son canlı "
                 "geçişten 10 dk geçmiş ve son 1 saatte 3'ten az canlı geçiş olmalı.",
-                ("Canlı mod " + (f"{ttl:g} saat sonra" if ttl > 0 else "süresiz olarak") +
-                 " açılış moduna döner (MODE_OVERRIDE_TTL_HOURS). Değişiklik yalnız bellektedir: servis yeniden "
-                 "başlarsa açılış moduna dönülür."),
+                ("Seçilen mod kaydedilir ve yeniden başlatmadan sonra da geçerlidir; canlı yalnız aynı MT5 hesabı ve "
+                 "açık panel korumasıyla geri yüklenir, aksi halde açılış moduna dönülür ve uyarı gönderilir. Canlı "
+                 "mod " + (f"{ttl:g} saat sonra açılış moduna döner" if ttl > 0 else "süresizdir") +
+                 " (MODE_OVERRIDE_TTL_HOURS)."),
                 "Açılış modunu kalıcı değiştirmek için: Komuta konsolunda MODE değişkenini demo, dry veya live yapın "
                 "(live için ayrıca LIVE_ACK=I-ACCEPT-THE-RISK) ve servisi yeniden dağıtın.",
                 "Mod değişikliği çalışan botları/stratejileri durdurur (pozisyonları kapatılmaz; yeniden başlatma onay "
                 "ister) ve bekleyen onayları geçersiz kılar. Gerçek hesapta demo/dry, kapatma dahil her işlemi reddeder: "
                 "pozisyonları uzak ekrandan yönetin ya da geri geçin.",
             ],
-            "live_requires": "Panel/Telegram: 'LIVE I-ACCEPT-THE-RISK' ifadesi + ön koşullar (çalışma anı, "
-                             "bellekte). Açılış modu için: LIVE_ACK=I-ACCEPT-THE-RISK ortam değişkeni.",
+            "live_requires": "Panel/Telegram: 'LIVE I-ACCEPT-THE-RISK' ifadesi + ön koşullar (seçim kaydedilir). "
+                             "Açılış modu için: LIVE_ACK=I-ACCEPT-THE-RISK ortam değişkeni.",
         }
 
     @router.post("/vnc/ticket")
@@ -602,6 +642,7 @@ def mount_admin_ui(app, stack, *, config=None, data_path: str | Path | None = No
     modes = getattr(stack, "mode_control", None)
     if modes is not None:
         modes.protection_provider = lambda: runtime.config.auth != "off" and bool(runtime.protection_enabled)
+        modes.profiles_config = rcfg  # account profiles: the same panel > env layer as the wizard
     app.state.ui_prefs = prefs
     app.state.ui_router = router  # tests list every panel endpoint from here
     app.state.ui_actions = router.actions_engine  # action registry engine (actions_api.py; tests inspect it)

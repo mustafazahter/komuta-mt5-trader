@@ -15,7 +15,7 @@
 [![Varsayılan: DEMO](https://img.shields.io/badge/varsay%C4%B1lan-DEMO-brightgreen)](docs/tr/SECURITY.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[English](README.md) · Türkçe · [Kurulum](docs/tr/SETUP.md) · [Komutlar](docs/tr/COMMANDS.md) · [Güvenlik](docs/tr/SECURITY.md) · [Köprüler](docs/tr/BRIDGES.md) · [Kanallar](docs/tr/CHANNELS.md) · [EA protokolü](docs/tr/EA-PROTOCOL.md) · [SSS](docs/tr/FAQ.md)
+[English](README.md) · Türkçe · [Kurulum](docs/tr/SETUP.md) · [Komutlar](docs/tr/COMMANDS.md) · [Güvenlik kuralları](docs/tr/SAFETY.md) · [Güvenlik](docs/tr/SECURITY.md) · [Köprüler](docs/tr/BRIDGES.md) · [Kanallar](docs/tr/CHANNELS.md) · [EA protokolü](docs/tr/EA-PROTOCOL.md) · [SSS](docs/tr/FAQ.md)
 
 </div>
 
@@ -33,6 +33,7 @@
 - [Algo trading](#algo-trading)
 - [Seçenekler](#seçenekler)
 - [Yönetim arayüzü](#yönetim-arayüzü)
+- [Güvenlik kuralları](#güvenlik-kuralları)
 - [Güvenlik](#güvenlik)
 - [Geliştirici alanı](#geliştirici-alanı)
 - [Köprüler: MCP, ai-bot, n8n](#köprüler-mcp-ai-bot-n8n)
@@ -172,7 +173,7 @@ MT5'in algo trading özelliğini Telegram'dan yönet. İki katman, ikisi de ayn�
 | `MT5_LOGIN` / `MT5_PASSWORD` / `MT5_SERVER` | — | isteğe bağlı otomatik giriş (şifre Secret ile) |
 | `WEBHOOKS_OUT_URL` / `_SECRET` | — | olay webhook'u |
 | `CMD_TTL_S` | `30` | gönderilemeyen komutun ömrü |
-| `BOT_MAX_LOT` / `BOT_MAX_POSITIONS` / `BOT_DAILY_LOSS_PERCENT` | `0.1` / `3` / `3` | bot ve strateji üst sınırları |
+| `BOT_MAX_LOT` / `BOT_MAX_POSITIONS` / `BOT_DAILY_LOSS_PERCENT` | `0.1` (manifestlerde ve `.env.example`'da verilir; verilmezse `MAX_LOT`) / `3` / `3` | bot ve strateji üst sınırları ([SAFETY](docs/tr/SAFETY.md)) |
 | `STRATEGY_POLL_S` | `10` | strateji mum kontrol aralığı |
 
 | Manifest | Ne zaman | Aylık (yaklaşık) |
@@ -200,7 +201,8 @@ Panelde bugün olanlar (ayrıntı [docs/tr/ADMIN-UI.md](docs/tr/ADMIN-UI.md)):
 - **"VNC aç" düğmesi** (İngilizcede "Open remote screen") MT5 ekranını yayınlanan tek portta `/ui/vnc/` üzerinden açar; `VNC_PROXY_ENABLED=true` ister, tek kullanımlık 30 sn anahtar ([§3](docs/tr/ADMIN-UI.md#panel-üzerinden-uzak-ekran-uivnc)).
 - **Hesap ve bağlantı sayfası:** geçerli ve açılış modu, maskeli hesap, EA bağlantısı, uzak ekran durumu, 4 adımlı liste ([§1](docs/tr/ADMIN-UI.md#1-ekranlar)).
 - **Her Telegram komutu panelde de eylemdir:** sabit kayıt üzerinden, iki adımlı onay, canlı modda yazılı ifade ([§2a](docs/tr/ADMIN-UI.md#2a-eylem-kaydı-telegram-eşdeğerliği)).
-- **Çalışma anı mod değiştirme** panelden ve Telegram `/mod` ile: yalnız bellekte, canlı mod süre sonunda biter, canlı ifadesi, her mod değişiminde çalışan birimler durur ([§2b](docs/tr/ADMIN-UI.md#2b-mod-değiştirme-modeset)).
+- **Çalışma anı mod değiştirme** panelden ve Telegram `/mod` ile: seçim kaydedilir ve yeniden başlatmada geri yüklenir (canlı yalnız aynı hesap için), canlı ifadesi, her mod değişiminde çalışan birimler durur ([§2b](docs/tr/ADMIN-UI.md#2b-mod-değiştirme-modeset)).
+- **Ayrı demo ve canlı MT5 hesabı** (isteğe bağlı profiller): mod değişince MT5 o hesapla yeniden başlar; canlı ancak canlı hesap görününce etkin olur, açık pozisyonlar açık onay ister ([§2b-1](docs/tr/ADMIN-UI.md#2b-1-hesap-profilleri-ayrı-demo-ve-canlı-mt5-hesabı)).
 - **İskelet yükleyiciler ve yumuşak sayfa geçişleri**, hareket azaltma açıkken kapalı ([§1](docs/tr/ADMIN-UI.md#1-ekranlar)).
 
 - **Yapabildikleri:** bir Telegram komutunun yapabildiği her şey (emir açma, SL/TP, kapatma / kısmi kapatma / tümünü
@@ -208,8 +210,8 @@ Panelde bugün olanlar (ayrıntı [docs/tr/ADMIN-UI.md](docs/tr/ADMIN-UI.md)):
   parametrelere bağlı tek kullanımlık onay (canlı modda ayrıca `XAUUSD BUY 0.01` gibi bir ifade yazılır), hep çekirdeğin
   mod/hesap/sınır/kill-switch korumalarından geçer. Yalnız `DEFAULT_SYMBOL`, `DEFAULT_LOT`, `SYMBOL_ALIASES` düzenlenir.
   Modu (dry/demo/live) çalışma anında `mode.set` eylemiyle değiştirebilir: iki adım, live için `LIVE I-ACCEPT-THE-RISK`
-  yazılır + ön koşullar, yalnız bellekte (yeniden başlatma `MODE`'a döner; canlı 12 saat sonra döner).
-- **Asla:** `MODE`/`LIVE_ACK`'i ortama yazma ya da modu kalıcı kaydetme, `CONFIRM_TRADES`'i kapatma, sınır yükseltme, serbest araç çağırma, sırrı
+  yazılır + ön koşullar; seçim yeniden başlatmadan sağ çıkar (kayıtlı live yalnız aynı MT5 hesabı için).
+- **Asla:** `MODE`/`LIVE_ACK`'i ortama yazma, `CONFIRM_TRADES`'i kapatma, sınır yükseltme, serbest araç çağırma, sırrı
   gösterme (yalnız `…son4`).
 - **Kimlik:** varsayılan `UI_AUTH=auto` (kenar Komuta kimliğini iletiyorsa o, yoksa panel şifresi: ilk kurulum günlükteki tek kullanımlık kurulum koduyla, "Parolamı unuttum" günlüğe yeni kod yazar, ya da `UI_PASSWORD`; `UI_FORCE_PROTECTION=1` önerilir). `UI_AUTH=komuta` (yalnız kimlik) ve `UI_AUTH=password` (yalnız şifre) kullanılabilir.
 - **Erişim:** varsayılan manifestte köprü dışarı açık olmadığı için arayüz de dışarıdan görünmez. Yayınlamak için
@@ -229,6 +231,22 @@ Ekranlar, güvenlik modeli ve ödünleşimler: [docs/tr/ADMIN-UI.md](docs/tr/ADM
 > `mt5ui.hide.config-banner`). Gerçekten susturmak için `UI_ALLOWED_HOSTS`'a public host(ları) virgülle yaz (örneğin
 > platform adresi + özel alan adı). Sade bir çalışma anı ortam değişikliğidir (servisi yeniden başlat).
 
+## Güvenlik kuralları
+
+Sistem paranızı kısaca nasıl korur (tam kural tablosu, "şu olursa ne olur…" senaryoları ve dürüst sınırlar:
+[docs/tr/SAFETY.md](docs/tr/SAFETY.md)):
+
+- **Elle verdiğiniz emirler sizindir** (panel, Telegram, uzak ekran), stop loss'lu ya da stop loss'suz; sistem
+  otomasyona ve hatalara karşı korur.
+- **Varsayılan demo:** `live`, ortamda `LIVE_ACK` ya da `LIVE I-ACCEPT-THE-RISK` ifadesi ve ön koşullarla iki adımlı
+  bir çalışma anı geçişi ister; yalnız panelden ya da Telegram'dan, asla köprüden, MCP'den ya da bir araçtan.
+- **Hiçbir şey tek adımda para hareket ettirmez:** panel kimlikleri tek kullanımlık, 60 sn, kullanıcı + eylem + parametrelere bağlı; MCP her zaman iki adım.
+- **Otomasyon stop loss taşımak zorundadır** (`BOT_REQUIRE_SL`, `BRIDGE_REQUIRE_SL`); birimlerin tavanları ve kill-switch'i vardır.
+- **Mod değişimi birimleri durdurur** ama pozisyonları asla kapatmaz, bekleyen emirleri iptal etmez.
+- **Çökmeden sonra** hiçbir şey geç gönderilmez, durmuş birimler asla otomatik kapatılmaz ve tek bir yeniden başlatma raporu gelir.
+- **Sınırlar yalnız EA senkronlarında kontrol edilir**, aracı kurum stop'u boşlukla geçebilir ve uzak ekrandan elle
+  yapılan işlemler sisteme görünmez. Gerçek bir stop loss kullanın ve önce demoda deneyin.
+
 ## Güvenlik
 
 - **Demo öncelikli:** `MODE=demo`'da gerçek hesap → her işlem reddedilir (çekirdek ve EA). `live` yalnız `LIVE_ACK` ile; `dry`'da EA'ya hiçbir şey gitmez.
@@ -237,7 +255,7 @@ Ekranlar, güvenlik modeli ve ödünleşimler: [docs/tr/ADMIN-UI.md](docs/tr/ADM
 - **Uzak ekran:** Komuta girişi + VNC şifresi. Klasik VNC şifresinin yalnız **ilk 8 karakteri** geçerlidir; bu yüzden
   köprüyü açan manifest uzak ekranı hiç yayınlamaz. Panelin arkasında (`/ui/vnc/`, `VNC_PROXY_ENABLED=true`) panel girişi, tek kullanımlık 30 sn anahtar ve `Origin` kontrolü eklenir.
 - **Sırlar** yalnız Komuta Secret'ı; repoda, manifestte, logda değer yok. Sır taraması: `stack-spec/tools/validate_stack.py`.
-- **Yönetim arayüzü** yalnız sabit, iki adımlı bir eylem kaydıyla işlem yapar (canlı modda yazılı ifade) ve sınırları değiştiremez; mod yalnız panelin `mode.set` eylemi ya da Telegram `/mod dry|demo|live` ile değişir (iki adım, canlı için `LIVE I-ACCEPT-THE-RISK` ifadesi + ön koşullar, yalnız çalışma anı, canlı 12 saat sonra döner), asla köprü, MCP ya da bir araçla; kimliksiz kapalı, yazma uçları CSRF'li ([docs/tr/ADMIN-UI.md](docs/tr/ADMIN-UI.md)).
+- **Yönetim arayüzü** yalnız sabit, iki adımlı bir eylem kaydıyla işlem yapar (canlı modda yazılı ifade) ve sınırları değiştiremez; mod yalnız panelin `mode.set` eylemi ya da Telegram `/mod dry|demo|live` ile değişir (iki adım, canlı için `LIVE I-ACCEPT-THE-RISK` ifadesi + ön koşullar, hesap korumasıyla kaydedilir ve geri yüklenir), asla köprü, MCP ya da bir araçla; kimliksiz kapalı, yazma uçları CSRF'li ([docs/tr/ADMIN-UI.md](docs/tr/ADMIN-UI.md)).
 - Ayrıntı ve köprüyü açmanın bedeli: [docs/tr/SECURITY.md](docs/tr/SECURITY.md), [docs/tr/BRIDGES.md](docs/tr/BRIDGES.md).
 
 ## Geliştirici alanı

@@ -73,6 +73,8 @@
             <div class="card-head"><div><span class="eyebrow">İşlem modu</span><h2 id="mode-h" class="visually-hidden">İşlem modu</h2></div><span class="chip-slot" id="mode-chip"><span class="skeleton sk sk-chip"></span></span></div>
             <div class="mode-display conn-mode-value" id="mode-display" data-mode="" aria-live="polite"><span class="skeleton sk sk-xs"></span></div>
             <p class="conn-mode-title t-strong" id="mode-title"><span class="skeleton sk sk-m"></span></p>
+            <div class="callout" id="mode-restore-note" hidden><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#refresh"/></svg><span id="mode-restore-text"></span></div>
+            <div class="row" id="mode-lock-fix" hidden><button class="btn btn-sm btn-primary" type="button" data-open-wizard="3"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#key"/></svg>Canlı hesap profilini ayarla</button></div>
             <p class="mode-note" id="mode-meaning"><span class="skeleton sk sk-l"></span></p>
             <dl class="kv-grid" id="mode-facts" aria-busy="true"><div><dt><span class="skeleton sk sk-s sk-thin"></span></dt><dd><span class="skeleton sk sk-s"></span></dd></div><div><dt><span class="skeleton sk sk-s sk-thin"></span></dt><dd><span class="skeleton sk sk-s"></span></dd></div></dl>
             <div id="mode-control" aria-busy="true"><span class="skeleton sk sk-input"></span></div>
@@ -99,6 +101,11 @@
             <p class="small muted">Otomatik giriş bilgileri MetaTrader açılırken okunur: değişiklik servis yeniden başlatılınca geçerli olur.</p>
             <button class="btn btn-sm" type="button" id="auto-edit"><svg class="icon" aria-hidden="true"><use href="/ui/icons.svg#wand"/></svg>Sihirbazda düzenle</button>
           </article>
+        </section>
+
+        <section class="card enter enter-3" id="profiles-card" aria-labelledby="prof-h">
+          <div class="card-head"><div><h2 id="prof-h">Hesap profilleri</h2><p class="card-sub">Demo ve canlı hesap; mod değişince MT5 o hesapla açılır.</p></div><svg class="icon icon-lg muted" aria-hidden="true"><use href="/ui/_kit/icons.svg#user"/></svg></div>
+          <div id="profiles" class="stack" aria-busy="true"><div class="conn-profiles" aria-hidden="true"><div class="conn-profile"><span class="skeleton sk sk-m"></span><span class="skeleton sk sk-l sk-thin"></span><span class="skeleton sk sk-s sk-thin"></span></div><div class="conn-profile"><span class="skeleton sk sk-m"></span><span class="skeleton sk sk-l sk-thin"></span><span class="skeleton sk sk-s sk-thin"></span></div></div></div>
         </section>
 
         <section class="card enter enter-4" aria-labelledby="steps-h">

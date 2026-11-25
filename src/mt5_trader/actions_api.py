@@ -42,6 +42,7 @@ from stack_kit import ToolError, redact
 from stack_ui import UIUser, current_user
 
 from .algo import TIMEFRAMES
+from .origin import human_channel
 
 log = logging.getLogger("mt5_trader.ui.actions")
 
@@ -121,6 +122,9 @@ PERCENT = Param("percent", "float", "Yüzde", min=1.0, max=100.0, default=100.0)
 
 _OPEN_PARAMS = (SYMBOL, LOT, PRICE, SL, TP, RISK, ORDER_TYPE)
 MODE_TARGET = Param("mode", "choice", "Hedef mod", required=True, choices=("dry", "demo", "live"))
+# account profiles: leaving a non-demo account with open positions / pending orders needs this explicit acknowledgement
+# (bound into the params hash at the preview; mode_control refuses with open_positions_ack_required without it)
+ACK_OPEN_POSITIONS = Param("ack_open_positions", "bool", "Açık pozisyonları/emirleri bırakmayı onaylıyorum")
 # Users whose sign-in proves who they are; an unprotected panel ("off" / "unprotected") can never change the mode.
 PROTECTED_METHODS = ("komuta", "password")
 
@@ -165,7 +169,7 @@ REGISTRY: dict[str, Action] = {a.id: a for a in (
     # Runtime mode switch (owner's decision): NOT a stack tool (tool=None) so no bridge/MCP/plugin path exists;
     # handled by mode_control.ModeControl (memory only, preconditions, TTL); live target needs the typed phrase.
     Action("mode.set", "system", "Modu değiştir (dry / demo / live)", "action.mode.set", "money", None,
-           (MODE_TARGET,), telegram=("mod",)),
+           (MODE_TARGET, ACK_OPEN_POSITIONS), telegram=("mod",)),
 )}
 
 # Telegram commands that have a panel equivalent OUTSIDE the registry (read pages) or are intentionally not a panel
@@ -528,7 +532,8 @@ class ActionEngine:
                 raise ActionError(429, "too_many_pending", f"en çok {self.max_pending} bekleyen onay olabilir; "
                                                            "önce onaylayın ya da bekleyin / too many open confirmations")
             args, phrase = await self._prepare(action, params, args)
-            res = await self.stack.call(action.tool, args, allow_shortcut=False)
+            with human_channel("panel"):  # a person's own order: no SL requirement (origin.py)
+                res = await self.stack.call(action.tool, args, allow_shortcut=False)
             if not res.get("needs_confirmation"):
                 err = res.get("error") or {}
                 raise ActionError(409, err.get("code") or "failed", err.get("message") or "önizleme yapılamadı")
@@ -604,7 +609,8 @@ class ActionEngine:
         except ActionError as exc:
             self.audit("refused", user, action_id, None, exc.code)
             return exc.status, _err_body(exc.code, exc.message, **exc.extra)
-        res = await self.stack.call(pending.tool, pending.args, confirm_id=pending.stack_confirm_id)
+        with human_channel("panel"):
+            res = await self.stack.call(pending.tool, pending.args, confirm_id=pending.stack_confirm_id)
         summary = _summary({k: v for k, v in pending.args.items()})
         if res.get("ok"):
             log.warning("UI action confirm user=%s action=%s params=%s -> ok", redact(user.label)[:80], action.id,
@@ -656,7 +662,8 @@ class ActionEngine:
                                                               "mismatch, mode unchanged")
             try:
                 info = self.modes.apply(pending.args["mode"], actor=f"panel:{redact(user.label)[:60]}",
-                                        channel="panel", protected=self.protected(user), expect_epoch=pending.epoch)
+                                        channel="panel", protected=self.protected(user), expect_epoch=pending.epoch,
+                                        ack_open_positions=pending.args.get("ack_open_positions") is True)
             except ToolError as exc:
                 raise ActionError(409, exc.code, exc.message) from None
         except ActionError as exc:

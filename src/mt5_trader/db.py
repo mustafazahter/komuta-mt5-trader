@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS commands (
     result       TEXT
 );
 CREATE INDEX IF NOT EXISTS commands_status ON commands(status);
+CREATE INDEX IF NOT EXISTS commands_status_type ON commands(status, type, cmd_id);
 CREATE TABLE IF NOT EXISTS events (
     id    INTEGER PRIMARY KEY AUTOINCREMENT,
     ts    REAL NOT NULL,
@@ -128,6 +129,26 @@ class Store:
                 "WHERE cmd_id=? AND status IN ('queued','sent')",
                 (status, message[:500], time.time(), json.dumps(result) if result is not None else None, cmd_id))
             return cur.rowcount == 1
+
+    def resolve_unknown(self, cmd_id: int, status: str, message: str) -> bool:
+        """Reconcile only: an ``unknown`` command whose outcome was found in the EA's position list. True once."""
+        with self._lock:
+            cur = self._db.execute("UPDATE commands SET status=?, message=? WHERE cmd_id=? AND status='unknown'",
+                                   (status, message[:500], cmd_id))
+            return cur.rowcount == 1
+
+    def unreconciled(self, ts: float, statuses: tuple[str, ...], types: tuple[str, ...], *, after: int = 0,
+                     limit: int = 200) -> list[dict]:
+        """One page (cmd_id > ``after``) of commands of the given statuses + types not yet marked
+        ``reconcile:<cmd_id>`` in ``seen_events``. Callers page until a page comes back empty (never truncated)."""
+        s_marks, t_marks = ",".join("?" * len(statuses)), ",".join("?" * len(types))
+        with self._lock:
+            rows = self._db.execute(
+                f"SELECT c.* FROM commands c WHERE c.status IN ({s_marks}) AND c.type IN ({t_marks}) "
+                "AND c.cmd_id>? AND c.created_at>=? AND NOT EXISTS (SELECT 1 FROM seen_events s "
+                "WHERE s.key = 'reconcile:' || c.cmd_id) ORDER BY c.cmd_id LIMIT ?",
+                (*statuses, *types, after, ts, limit)).fetchall()
+        return [_cmd(r) for r in rows]
 
     def attach_result(self, cmd_id: int, result: Any) -> None:
         with self._lock:

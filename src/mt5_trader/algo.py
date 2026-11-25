@@ -27,6 +27,9 @@ from typing import Any, Callable
 
 from stack_kit import ToolError, env_float, env_int, env_str
 
+from .origin import EA_BOT_SL_NOTE, check_finite, check_sl_band, forbid_sl_removal, open_reference
+from .origin import require_sl as _require_sl
+
 log = logging.getLogger("mt5_trader.algo")
 
 TIMEFRAMES = {"M1": (0, 1), "M5": (0, 5), "M15": (0, 15), "M30": (0, 30), "H1": (1, 1), "H4": (1, 4),
@@ -438,6 +441,10 @@ def _make_ops(manager: "AlgoManager", ctx: "StrategyContext") -> dict:
     async def modify(ticket, sl, tp):
         if not any(int(p["ticket"]) == int(ticket) for p in positions()):
             raise ToolError(f"#{ticket} bu stratejinin pozisyonu değil", code="not_found")
+        check_finite(sl=sl, tp=tp)
+        forbid_sl_removal(trader.settings, sl, origin="strategy")
+        pos = next((p for p in positions() if int(p["ticket"]) == int(ticket)), None)
+        check_sl_band(trader.settings, sl, float((pos or {}).get("price_current") or 0) or None, origin="strategy")
         payload: dict = {"ticket": int(ticket)}
         if sl is not None:
             payload["sl"] = float(sl)
@@ -518,10 +525,11 @@ class AlgoManager:
         self.trader.store.set_setting("algo_state", self.state)
 
     def _stop_units_of_another_mode(self) -> list[str]:
-        """A restart is a mode change too (no override survives it): a persisted running/starting unit resumes ONLY
-        if it was started under the boot mode (``mode_at_start``); otherwise (other mode, or a legacy row without
+        """A restart is a mode change too: a persisted running/starting unit resumes ONLY if it was started under the
+        mode effective at boot (the restored selection, or a pending live restore, else env) (``mode_at_start``); otherwise (other mode, or a legacy row without
         it) it is marked stopped and its bot chart is detached by the reconcile. Positions are not closed."""
-        boot = self.settings.boot_effective_mode
+        modes = getattr(self.trader, "mode_control", None)
+        boot = modes.resume_mode() if modes is not None else self.settings.boot_effective_mode
         stopped = []
         for name, st in list(self.state.items()):
             if st.get("state") not in ("running", "starting") or (name not in self.bots and name not in self.strategies):
@@ -625,6 +633,18 @@ class AlgoManager:
             self.trader.store.set_setting(key, round(total, 2))
 
     def unit_snapshot(self, name: str) -> dict:
+        """Positions, P/L and limit usage of one unit, plus ``breach`` (reason or None, read-only) and
+        ``stopped_over_limit`` (a unit the guard does not watch — stopped/failed/never started — whose open positions
+        exceed a limit: never auto-closed, the owner is alerted; see recovery.py)."""
+        snap = self._snapshot(name)
+        why = self._breach_of(name, snap)
+        state = self.state.get(name, {}).get("state", "stopped")
+        snap["breach"] = why
+        snap["stopped_over_limit"] = bool(why) and snap["positions"] > 0 and state not in ("running", "starting",
+                                                                                            "killed")
+        return snap
+
+    def _snapshot(self, name: str) -> dict:
         _, u = self.unit(name)
         pos = [p for p in self.trader.positions if int(p.get("magic", 0)) == u.magic]
         floating = sum(float(p.get("profit") or 0) for p in pos)
@@ -637,8 +657,10 @@ class AlgoManager:
                 "max_volume": max((float(p.get("volume") or 0) for p in pos), default=0.0)}
 
     def breach(self, name: str) -> str | None:
+        return self._breach_of(name, self._snapshot(name))
+
+    def _breach_of(self, name: str, snap: dict) -> str | None:
         lim = self.limits_of(name)
-        snap = self.unit_snapshot(name)
         if snap["loss_limit"] is not None and snap["loss_today"] >= snap["loss_limit"] > 0:
             return f"günlük zarar sınırı aşıldı ({snap['loss_today']:g} ≥ {snap['loss_limit']:g})"
         if snap["positions"] > lim.max_positions:
@@ -821,7 +843,8 @@ class AlgoManager:
         lim = self.limits_of(name)
         return (f"BOT BAŞLAT / START {name}\nEA: {bot.ea_file} · {sym} {tf} · magic {bot.magic}\n"
                 f"Sınırlar: {lim.describe()}\nMod: {self.settings.effective_mode}\n"
-                "EA emirlerini kendisi açar; sınır aşılırsa kill-switch botu durdurur ve pozisyonlarını kapatır.")
+                "EA emirlerini kendisi açar; sınır aşılırsa kill-switch botu durdurur ve pozisyonlarını kapatır.\n"
+                f"{EA_BOT_SL_NOTE}")
 
     async def start_bot(self, name: str, symbol: str | None, timeframe: str | None) -> dict:
         self.preview_bot_start(name, symbol, timeframe)  # same checks as the preview
@@ -898,7 +921,9 @@ class AlgoManager:
         self.guard_start("strategy")
         return (f"STRATEJİ AÇ / START {name}\n{', '.join(sdef.symbols)} {sdef.timeframe} · magic {sdef.magic}\n"
                 f"Sınırlar: {self.limits_of(name).describe()}\nMod: {self.settings.effective_mode}\n"
-                "Strateji emirleri aynı korumalardan geçer; sınır aşılırsa kill-switch.")
+                "Strateji emirleri aynı korumalardan geçer; sınır aşılırsa kill-switch."
+                + ("\nHer emir SL ister (BOT_REQUIRE_SL) / every order needs a stop loss" if self.settings.bot_require_sl
+                   else ""))
 
     def start_strategy(self, name: str) -> dict:
         # runs in a worker thread (sync tool): a mode switch on the loop between the guard and set_state must not
@@ -942,12 +967,16 @@ class AlgoManager:
                             risk_percent) -> dict:
         lock = self._locks.setdefault(name, asyncio.Lock())
         async with lock:  # one order at a time per strategy: concurrent ctx.buy calls cannot all pass the checks
+            check_finite(volume=volume, sl=sl, tp=tp, price=price, risk_percent=risk_percent)
+            _require_sl(self.settings, sl, origin="strategy")  # BOT_REQUIRE_SL (origin.py)
+            check_sl_band(self.settings, sl, open_reference(self.trader, side, symbol, price), origin="strategy")
             self._ensure_allowed(name)
             lim = self.limits_of(name)
             if self._exposure(name, magic) >= lim.max_positions:
                 raise ToolError(f"azami açık pozisyon/emir ({lim.max_positions})", code="risk_max_positions")
             self.trader.guard_trading()
             planned = await self.trader.plan_open(side, symbol, price, volume, sl, tp, risk_percent)
+            check_sl_band(self.settings, sl, planned["plan"].entry, origin="strategy")
             if planned["payload"]["volume"] > lim.max_lot + 1e-9:
                 raise ToolError(f"lot {planned['payload']['volume']:g} strateji sınırını ({lim.max_lot:g}) aşıyor",
                                 code="risk_max_lot")

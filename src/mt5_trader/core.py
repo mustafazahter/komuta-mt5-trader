@@ -207,6 +207,14 @@ class Trader:
         s = self.settings
         mode = s.effective_mode
         if mode == "locked":
+            lock = getattr(s, "account_lock", None)
+            if lock == "live_profile_missing":
+                raise ToolError("MODE=live ama canlı hesap profili eksik; profil tamamlanana kadar işlem kapalı / live "
+                                "profile missing: trading blocked until it is complete", code="live_profile_missing")
+            if lock:
+                raise ToolError("canlı mod başka bir MT5 hesabında: hesap seçilen canlı hesapla eşleşene kadar işlem kapalı "
+                                "/ live is bound to another MT5 account; trading blocked until the account matches",
+                                code="live_account_mismatch")
             if s.mode == "live":
                 raise ToolError("MODE=live ama LIVE_ACK=I-ACCEPT-THE-RISK verilmemiş; işlem kapalı / "
                                 "live mode requires LIVE_ACK", code="live_not_acknowledged")
@@ -399,6 +407,8 @@ class Trader:
                 if not check_number(key, body["account"].get(key))[0] and self.account.get(key) is not None:
                     acc[key] = self.account[key]
             self.account = acc
+        else:
+            self.account = {}   # no account reported = no account (never the old one / the DB snapshot)
         if isinstance(body.get("positions"), list):
             self.positions = [self._sanitize(p, "position") for p in body["positions"] if isinstance(p, dict)]
         if isinstance(body.get("orders"), list):
@@ -422,6 +432,8 @@ class Trader:
             self._snapshot_saved = now
             self.store.set_setting("snapshot", {"account": self.account, "positions": self.positions,
                                                 "orders": self.orders, "ea_version": self.ea_version, "ts": now})
+        # stale commands are finished BEFORE the hooks (restart report / reconcile see them) and are never sent late
+        self.expire_stale(now)
         for hook in list(self.sync_hooks):
             try:
                 hook(self)
@@ -522,21 +534,38 @@ class Trader:
         else:
             self.store.log_event("ea." + str(etype)[:40], ev)
 
+    def _expire_one(self, cmd: dict, now: float) -> bool:
+        """True when ``cmd`` is past its window: a queued command past ``expires_at`` is finished as ``expired`` (it
+        is NEVER delivered late, also after a restart); a sent one without an ack after the grace becomes
+        ``unknown``."""
+        cid = cmd["cmd_id"]
+        if cmd["status"] == "queued" and now > cmd["expires_at"]:
+            if self.store.finish(cid, "expired", "EA komutu süresinde almadı / command expired before delivery"):
+                self._emit("order.error", {"cmd_id": cid, "type": cmd["type"], "reason": "expired",
+                                           "message": "command expired before the EA received it"})
+            return True
+        if cmd["status"] == "sent" and now > cmd["expires_at"] + self.settings.ack_grace_s:
+            if self.store.finish(cid, "unknown", "EA'dan onay (ack) gelmedi; pozisyonları kontrol et / no ack"):
+                self._emit("order.error", {"cmd_id": cid, "type": cmd["type"], "reason": "no_ack",
+                                           "message": "no ack from the EA; check positions"})
+            return True
+        return False
+
+    def expire_stale(self, now: float | None = None) -> None:
+        now = time.time() if now is None else now
+        for cmd in self.store.open_commands():
+            self._expire_one(cmd, now)
+
     def _build_response(self, now: float) -> dict:
         s = self.settings
         mode = s.effective_mode
+        mc = getattr(self, "mode_control", None)
+        if mode == "live" and mc is not None and getattr(mc, "live_checked_at", None) != self.sync_count:
+            mode = "locked"     # the live account check did not complete in this sync: fail closed
         send: list[dict] = []
         for cmd in self.store.open_commands():
             cid = cmd["cmd_id"]
-            if cmd["status"] == "queued" and now > cmd["expires_at"]:
-                if self.store.finish(cid, "expired", "EA komutu süresinde almadı / command expired before delivery"):
-                    self._emit("order.error", {"cmd_id": cid, "type": cmd["type"], "reason": "expired",
-                                               "message": "command expired before the EA received it"})
-                continue
-            if cmd["status"] == "sent" and now > cmd["expires_at"] + s.ack_grace_s:
-                if self.store.finish(cid, "unknown", "EA'dan onay (ack) gelmedi; pozisyonları kontrol et / no ack"):
-                    self._emit("order.error", {"cmd_id": cid, "type": cmd["type"], "reason": "no_ack",
-                                               "message": "no ack from the EA; check positions"})
+            if self._expire_one(cmd, now):
                 continue
             control = cmd["type"] in CONTROL_COMMANDS
             if not control and (mode not in ("demo", "live") or
@@ -545,7 +574,10 @@ class Trader:
                     # Already delivered: the EA may have executed it. Do not resend, do not mark failed;
                     # its ack (or the no-ack timeout above) decides the final status.
                     continue
-                if mode not in ("demo", "live"):
+                if mode == "locked" and getattr(s, "account_lock", None):
+                    reason, msg = s.account_lock, "live is bound to another MT5 account or the live profile is missing"
+                    tr = "canlı mod başka hesapta: komut gönderilmedi / live account mismatch, not sent"
+                elif mode not in ("demo", "live"):
                     reason, msg = "mode", f"not sent in mode {mode}"
                     tr = f"mod {mode}: komut gönderilmedi / not sent in mode {mode}"
                 else:

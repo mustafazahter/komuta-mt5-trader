@@ -51,6 +51,41 @@ The choice is stored in the browser (`kui-lang`) and on the server (`PUT /ui/api
 language saved on the server, else the browser language. `<html lang>`, `<title>`, tooltips and aria labels follow it;
 numbers, dates and money use the active locale (`Intl`). Switching reloads the page.
 
+**Restart report (overview).** When `/overview` has a `restart_report`, a card at the top shows the mode after the
+restart (restored / live restore pending), every unit with open positions (state chip, P/L with sign, arrow and the word
+profit/loss, breach), collapsible lists for positions closed while down (with the total) and commands not executed
+(expired / unknown outcome), the notification text, and a HIGH-PRIORITY callout when a unit is over its limit. The quiet
+variant says the system is back and nothing happened. **Dismiss** is remembered per report (`at`) in the browser.
+
+**Stopped but over limit.** A unit with `stopped_over_limit` (units page, restart report) shows a danger block with the
+breach reason and **Close positions**: one position goes straight to the `position.close` confirm, several open a list with
+one confirm per ticket. Nothing is closed automatically.
+
+**Mode restored, account profiles.** The mode card shows "restored after restart", the pending-live state ("live is waiting
+for the account check") and "no expiry" when the override has no TTL. The Account & connection page lists the demo and live
+profiles (masked login, server, source, ACTIVE matched by fingerprint), `account.profile` on the account card, and while
+`profiles.switching.state` is not `idle` a progress panel (restarting MT5 → waiting for the account → active / failed) with a
+countdown to `timeout_at` (the page polls `/connection` every 5 s, paused on a hidden tab). Wizard step 4 "MT5 accounts" has
+a demo and a live profile card (the `mt5_accounts` fields, write-only passwords, environment badge / override / reset) and
+the single-account fields only while no profile field is set.
+
+**Mode switch with an account switch.** The `mode.set` dialog shows `mode_change.account_switch` (from → to, MT5 restarts,
+units stopped first, ~1-3 min, timeout) and `account_note`. When `open_positions.ack_required` it shows a MANDATORY box
+("positions on the account I am leaving stay open and unmanaged at the broker", with counts and units); ticking it requests
+a new preview with `ack_open_positions: true` (the flag is part of the preview params hash, a new confirm id and countdown),
+and only then Confirm unlocks. A pending-live result says live applies when the live account reports and is cancelled
+automatically after the timeout. In the order ticket the SL is optional (strategies and bridge callers must set one;
+`sl_required`).
+
+**Optional panel password (wizard step 2).** With `UI_AUTH=auto` or `password` and no password yet, the step asks
+"Set a panel password? (optional)": **Set password** (new + repeat) or **Skip for now** (only for this run). With a stored
+password it offers **Change password** (current + new + repeat). It posts only to the kit's CSRF-protected
+`POST /ui/api/auth/password` (`{new}` plus `current` when a stored password exists), clears the inputs after every submit
+and stores nothing; the server's `weak_password` / `invalid_password` / `password_managed_by_env` messages appear inline;
+on success the other sessions are signed out. With `UI_AUTH=komuta` it only explains that password sign-in is off and is
+enabled with `UI_AUTH=auto` in the environment (not editable in the panel); with `UI_PASSWORD` it says the password comes
+from the environment; in an unprotected session it is read-only.
+
 **First-run setup wizard.** While `GET /ui/api/wizard` says `done: false` the overview opens a 5-step wizard: language, panel
 access (how you signed in; the setup code in the service log when no password is set yet), Telegram (token with **Test**,
 allowed chat ids; optional), MT5 account (auto-login fields with the restart note, and **Connect with remote screen** as the
@@ -91,7 +126,7 @@ It never does (the tests verify it, `tests/test_ui.py::test_write_surface_is_kno
 `tests/test_actions_api.py`):
 
 - changing the mode in any way other than the `mode.set` action (§2b: two steps, protected panel, live phrase +
-  preconditions, runtime only), writing `MODE`/`LIVE_ACK` to the environment or persisting a mode, turning off
+  preconditions, saved in the HMAC-signed mode file), writing `MODE`/`LIVE_ACK` to the environment, turning off
   `CONFIRM_TRADES`, raising limits such as `MAX_LOT`, `MAX_RISK_PERCENT` or the `BOT_*` ceilings, bypassing the
   kill-switch, setting `EA_TOKEN`/`BRIDGE_TOKEN` or any `UI_*` value through an action (these stay environment-only; the
   Telegram bot cannot do them either);
@@ -182,7 +217,7 @@ or an explicit exclusion):
 | `/pozisyonlar`, `/bekleyen` | `mt5.positions`, `mt5.orders` | page: `GET /ui/api/trading` | read | — |
 | `/bakiye` | `mt5.account` | page: `GET /ui/api/overview`, `GET /ui/api/connection` | read | — |
 | `/mod` | `mt5.status` | page: `GET /ui/api/overview`, `GET /ui/api/connection` (mode status) | read | — |
-| `/mod dry\|demo\|live` | — (no tool on purpose, `mode_control.py`) | `mode.set` (`mode`: `dry`/`demo`/`live`, group `system`) | money | 2 steps; target live: phrase `LIVE I-ACCEPT-THE-RISK` + preconditions (§2b) |
+| `/mod dry\|demo\|live` | — (no tool on purpose, `mode_control.py`) | `mode.set` (`mode`: `dry`/`demo`/`live`, optional bool `ack_open_positions`, group `system`) | money | 2 steps; target live: phrase `LIVE I-ACCEPT-THE-RISK` + preconditions (§2b); account profiles: open-position acknowledgement = Telegram `ACIK` (§2b-1) |
 | `/botlar`, `/botdurum`, `/strateji liste\|durum` | `mt5.bots`, `mt5.bot_status`, `mt5.strategies` | page: `GET /ui/api/units` | read | — |
 | `/otoislem` | `mt5.autotrading` | page: `GET /ui/api/overview` (`account.terminal_trade_allowed`) | read | — |
 
@@ -199,11 +234,21 @@ with double confirmation. Code: `src/mt5_trader/mode_control.py`; the registry e
 (`tool=None`), so no bridge, MCP, plugin or AI agent path can reach it (`tests/test_mode_switch.py` scans the tool
 registry, the bridge manifest and MCP `tools/list`).
 
-- **Runtime only.** The boot mode is the environment `MODE` (+ `LIVE_ACK`). A switch changes the effective mode in
-  memory; nothing is written to disk or the environment, and a restart/redeploy returns to the boot mode. A switch to
-  live is the runtime LIVE_ACK, granted only by that successful switch.
-- **Expiry.** A live override reverts to the boot mode after `MODE_OVERRIDE_TTL_HOURS` (default 12, `0` = never).
-  Switching back to the boot mode clears the override; when the boot mode itself is live there is nothing to revert.
+- **Saved across restarts.** The boot mode is the environment `MODE` (+ `LIVE_ACK`). A switch changes the effective
+  mode and saves the choice in `DATA_DIR/mode-state.json` (600, atomic, HMAC-signed with `DATA_DIR/mode-state.key`;
+  fields `version, mode, selected_at, actor (ids masked), channel, expires_at, account_fp, live_ack_by_switch, hmac`;
+  `account_fp` is a salted hash of login+server, never the raw login). The write happens in the same step as the
+  memory change; if it fails the switch is refused (`mode_persist_failed`). Switching back to the boot mode deletes
+  the file. The env is never written. A switch to live is the runtime LIVE_ACK, granted only by that switch.
+- **Restore at boot.** A bad file (missing key, unreadable, tampered, other version, expired) is ignored with a WARNING
+  and a Telegram alert and renamed `*.rejected`. dry/demo are restored at once. A saved live is restored at the first
+  EA sync only when the account fingerprint matches and panel protection is not off; until then the display shows
+  the boot mode (`restore_pending: true`); otherwise boot mode, file deleted, alert "live not restored". A restore logs
+  `MODE RESTORED mode=… selected_at=… actor=…` and alerts the allowed chats; `connection.mode.restored` /
+  `restored_at` / `restored_note` show it in the panel. Units resume after a restart only if their `mode_at_start`
+  equals the restored (or pending) mode.
+- **Expiry (optional).** `MODE_OVERRIDE_TTL_HOURS` (default `0` = never): a live choice reverts to the boot mode after
+  that many hours (absolute, kept across restarts).
 - **Two steps.** `POST /actions/mode.set` `{"params": {"mode": "live"}}` → preview (`preview.mode_change`: `from`, `to`,
   `boot_value`, `account: {login_masked, server, kind: demo|real|unknown}`, `ea_online`, `open_positions`,
   `pending_orders`, `units_to_stop` (`[{name, kind, pending_orders}]`), `pending_orders_warning` (text or null), `real_account_warning` (text or null), `expires_at`, `phrase_required`,
@@ -236,6 +281,111 @@ registry, the bridge manifest and MCP `tools/list`).
 - **Audit.** Every switch: a WARNING line `MODE SWITCH actor=<panel:user|telegram:user@chat> channel=<panel|telegram>
   <from> -> <to> expires=<iso|never>` (logger `mt5_trader.mode`), refusals and TTL reverts too, plus a `mode.changed`
   journal event (audit only, never read back as state) and the usual `UI action …` lines.
+
+### 2b-1. Account profiles (separate demo and live MT5 accounts)
+
+**Guards added by the final review** (apply with and without profiles where stated):
+
+- **Live bound to its account (every sync).** While the mode is live, the account the EA reports must match the
+  fingerprint live was applied for (saved `account_fp`; for an env-live boot with a live profile: that profile's
+  fingerprint; with neither: no binding, the single-account behaviour). Mismatch or no account: units stopped, WARNING
+  + alert; a runtime live falls back to the boot mode (saved choice reverted); an env-live boot is held in
+  `locked` (`Settings.account_lock`, memory only): the EA gets `mode: locked`, `live_ack: false`, new trade commands
+  are refused and queued ones finished with `live_account_mismatch`, until the account matches again. Env `MODE=live`
+  with any profile value but an incomplete live profile is locked as `live_profile_missing`. A runtime live needs an
+  account with login + server (`account_unknown`). A sync without an `account` block counts as no account. The live
+  grant to the EA is given only when the account check completed in that very sync (fail closed). A legacy
+  single-account env-live setup (no profile value at all) has NO binding. `connection.mode.account_lock` reports
+  `live_account_mismatch` / `live_profile_missing` / `null`.
+- **Pending switch.** The timeout is checked before the account match (an expired switch never applies live, also
+  right after a restart). While `account_switch` is in flight every switch is refused (`account_switch_pending`), except
+  the current mode (while `locked`: `dry` or `demo`, which cancels and then switches there), which cancels it (two steps, no phrase; `preview.mode_change.cancel_pending: true`,
+  `account_note: "switch.cancel"`): the saved choice is reverted; MT5 may still log into the other account and the
+  account guard keeps trading blocked until the account matches the mode.
+- **Env wins.** The saved record carries `boot_mode` (env `MODE` at switch time, inside the HMAC). A different env
+  `MODE` at boot: file renamed `*.rejected`, alert "saved mode file ignored: MODE in the environment changed"; the
+  `mt5-ini` helper uses the same function (`mode_state._record_problem(..., env_mode=...)`). Legacy files without
+  `boot_mode`: a saved live is honoured only while `MODE=live`.
+- **Acknowledgement** is also required when the positions or the account kind of the account left are unknown.
+- **Restart helper result.** `supervisorctl restart` is waited for at most 120 s in its worker thread; a non-zero exit
+  or a timeout cancels (live) / fails (demo) the pending switch at once. After a core restart with a pending switch
+  and another account reported at the first sync, the restart is requested once more (or an alert says it could not).
+- **Start-up helper exit 5:** a profile exists (panel or env) but no account can be chosen safely (also when the helper
+  crashes): no login line is written, the legacy single account is never used, MT5 keeps its own saved login and the
+  live account guard decides.
+- Mode file permissions are repaired to 600 at boot; a panel actor is stored as `panel:user-<8 hex>` (never the e-mail).
+
+Owner's decision: the demo and the live mode can use two different MT5 accounts. Code: `mode_control.py` (switch),
+`mt5_control.py` (the one restart helper), `runtime_config.py` (`mt5-ini` start-up selection), `mode_state.py`
+(read-only check of the saved file). With **no complete profile** nothing below applies (single account, §2b as is).
+
+- **Profiles.** Wizard group `mt5_accounts` (§3e): `MT5_DEMO_LOGIN/SERVER/PASSWORD`, `MT5_LIVE_LOGIN/SERVER/PASSWORD`.
+  A profile counts only when all three values are set (panel > env). The server must be written exactly as MT5 shows
+  it: the account is matched by login + server.
+- **Mode → profile.** `demo` selects the demo profile, `live` the live profile, `dry` never changes the account. When
+  the target profile is missing the switch works as in §2b and the preview says "no profile configured: the account
+  stays as it is" (`preview.mode_change.account_note: "profile.no_profile"`).
+- **Switch flow** (panel `mode.set`, Telegram `/mod`, after the normal confirmations) when the target profile's account
+  differs from the account the EA reports: (a) running units are stopped (`stop_units`); (b) the selection is saved
+  in `mode-state.json` with the TARGET profile's fingerprint plus `profile` and `account_switch: {target, requested_at,
+  from_mode, from_profile}` (covered by the HMAC); (c) MT5 is restarted through `mt5_control.TerminalControl`:
+  `supervisorctl -c /komuta/supervisord.conf restart mt5`, so `start-mt5.sh` closes the terminal gracefully (chart
+  layout saved) and starts again, and its `mt5-ini` helper logs in with the selected profile. Outside the image (no
+  supervisord config/socket/`supervisorctl`) a live switch is refused with `terminal_restart_unavailable`; a demo
+  switch then changes only the mode (note `profile.restart_unavailable`).
+- **Live target.** The effective mode stays what it was until an EA sync reports the account whose fingerprint matches
+  the live profile; then panel protection, EA link, account kind and the TTL are checked again and live is applied
+  (`MODE APPLIED` WARNING + alert). Without that account within `ACCOUNT_SWITCH_TIMEOUT_MIN` (default 10, 1-120) the
+  switch is cancelled: the saved selection goes back to the previous mode/profile, alert "account switch failed, mode
+  unchanged". The terminal is not restarted again automatically (check it on the remote screen).
+- **Demo target.** The mode changes at once (demo refuses a real account anyway) and MT5 restarts with the demo profile;
+  when no demo account reports in time the same failure alert is sent.
+- **Open-position guard.** Logging out of an account closes nothing: its positions and pending orders stay at the
+  broker, unmanaged by this system. The preview lists them (`account_switch.open_positions: {count, orders, units:
+  [{name, kind: bot|strategy|manual|other, magic, positions, orders}], account_kind, known, ack_required}`; only the
+  bridge and unit magics the EA reports are visible). Leaving a non-demo account with any of them needs
+  `ack_open_positions: true` in the PREVIEW params (bound into the params hash; the confirm dialog shows a checkbox and
+  previews again); otherwise the confirm is refused with `open_positions_ack_required`. Leaving a demo account shows
+  the counts only.
+- **Preview / result.** `preview.mode_change.account_switch`: `null` or `{from, to, restart: true, open_positions,
+  timeout_min}`; `account_note`: `null` or `profile.no_profile` / `profile.same_account` /
+  `profile.restart_unavailable` / `profile.dry_keeps_account`. A pending live returns `result.pending: true` and
+  `result.account_switch` (the `switching` object below) while `result.value` is still the old mode.
+- **Reporting.** `GET /ui/api/connection` and `GET /ui/api/overview` carry `profiles: {demo: {configured,
+  login_masked, server, source: ui|env|null}, live: {…}, active: demo|live|none|unknown, configured_any, switching:
+  {state: idle|restarting|waiting_for_account|failed, target, since, timeout_at, note_key, note}}` and
+  `account.profile` (= `active`). `active` is `none` for an account that matches no complete profile and `unknown`
+  without an account.
+- **Restart interplay.** The saved `account_switch` is the source of truth: after a process or container restart MT5
+  starts with the target profile, a pending live applies when that account reports, and the timeout still counts from
+  the original `requested_at` (a timed-out live switch makes the start-up helper use the previous profile).
+- **Start-up selection** (`mt5-ini`, every MT5 start): a valid saved selection's pending `account_switch` → its target,
+  else its `profile`, else the boot `MODE` (`live` → live profile, `demo`/`dry` → demo profile), else the legacy single
+  account. Exit code 4 = the selected profile has unsafe characters (nothing written, no fallback).
+- **Audit.** WARNING lines `ACCOUNT SWITCH requested actor=… channel=… profile <from> -> <to> mode …`, `MODE APPLIED
+  mode=live profile=live …`, `ACCOUNT SWITCH cancelled|failed|complete …`; logins only masked, never a password.
+
+### 2c. Restart report and stopped units over a limit (read-only)
+
+- `GET /ui/api/overview` and `GET /ui/api/connection` carry `restart_report`: `null` until the first EA sync after the
+  process started, then the once-per-boot report built by `recovery.py` (the same content as the Telegram alert):
+  `{boot_at, at, mode: {value, boot_value, restored, restore_pending}` (same names as the mode block)`, units: [{name,
+  kind, state, positions, floating, result: profit|loss|flat, loss_today, loss_limit, breach (reason|null),
+  high_priority, stopped_over_limit, kill_cleanup_pending}], other_positions: {positions, floating},
+  closed_while_down: {items: [{ticket, symbol, volume, price, reason (as the EA reports: sl, tp, stopout, manual,
+  command, unknown), result, unit|null}], per_unit: {<unit>|manual: result}, total}, commands_not_executed: [{cmd_id,
+  type, source, unit, status: expired|unknown, age_s, executed_late: false}], reconciled: [text],
+  units_stopped_by_restart: [name], quiet, high_priority, text}`. Profit and loss are both listed, running and stopped
+  units alike.
+- `text` lines are "Türkçe / English" pairs: in English render them with the preview split (`MT5_PREVIEW_RULES` in
+  `i18n-en.js` + the generic split of `actions.js`).
+- `GET /ui/api/units`: each unit carries `breach` (the limit reason or `null`, evaluated read-only) and
+  `stopped_over_limit` (a stopped / failed / never-started unit whose open positions exceed a limit). Such positions are
+  never closed automatically: close them (panel/Telegram) or restart the unit. Running units keep the kill-switch.
+- An overview card for the report is not built yet. It needs `restart_report.high_priority`, `.at`, `.quiet`,
+  `.mode.value` / `.mode.restored`, `.units[]` (name, state, positions, floating, result, breach, high_priority,
+  stopped_over_limit, kill_cleanup_pending), `.closed_while_down.total` / `.per_unit` / `.items[]` and
+  `.commands_not_executed[]` (type, unit, age_s, status).
 
 ## 3. Setup
 
@@ -378,6 +528,9 @@ masked preview. Saving in the panel overrides it; `DELETE` drops the panel value
 | `MT5_LOGIN` | text (digits) | `ui-secrets.json` | `…last3` | restart |
 | `MT5_SERVER` | text | `ui-settings.db` | value | restart |
 | `MT5_PASSWORD` | secret, write-only | `ui-secrets.json` | `…` only (no characters) | restart |
+| `MT5_DEMO_LOGIN`, `MT5_LIVE_LOGIN` (group `mt5_accounts`) | text (digits) | `ui-secrets.json` | `…last3` | next MT5 start (`restart.mt5_profile`) |
+| `MT5_DEMO_SERVER`, `MT5_LIVE_SERVER` | text | `ui-settings.db` | value | next MT5 start |
+| `MT5_DEMO_PASSWORD`, `MT5_LIVE_PASSWORD` | secret, write-only | `ui-secrets.json` | `…` only (no characters) | next MT5 start |
 | `DEFAULT_SYMBOL`, `DEFAULT_LOT` (≤ `MAX_LOT`), `SYMBOL_ALIASES` | text / number | `ui-settings.db` (the existing prefs) | value | at once |
 
 `ui-secrets.json` (mode 600) also keeps the chat ids and the login out of the `ui-settings.db` audit table that the settings
@@ -397,9 +550,12 @@ page lists. A secret is never in a response, a log line or an error message; the
 - `MT5_LOGIN`/`MT5_PASSWORD`/`MT5_SERVER`: always `restart.mt5_start_script`. `deploy/mt5/start-mt5.sh` runs
   `python -m mt5_trader.runtime_config mt5-ini <startup.ini>` when MetaTrader starts; it writes the three values
   (panel > env, all three required) into the temporary start file (mode 600, removed after 60 s) and prints only the masked
-  login. If the helper fails, the script falls back to the environment variables as before.
+  login. If the helper fails, the script falls back to the environment variables as before (not when a
+  `MT5_DEMO_LOGIN`/`MT5_LIVE_LOGIN` env value exists). With account profiles the helper picks the profile (§2b-1).
+- Profile fields: `restart.mt5_profile` (read at the next MT5 start: a mode switch that changes the account, or a
+  service restart); notes `note.mt5_profiles`, `note.mt5_profile_incomplete`.
 
-**Never editable from the panel** as a stored setting (not in the schema, `PUT`/`DELETE` answer 404; the runtime mode switch of §2b is never stored): `MODE`, `LIVE_ACK`, `CONFIRM_TRADES`,
+**Never editable from the panel** as a stored setting (not in the schema, `PUT`/`DELETE` answer 404; the mode switch of §2b lives in its own HMAC-signed `mode-state.json`): `MODE`, `LIVE_ACK`, `CONFIRM_TRADES`,
 `MAX_LOT`, `MAX_RISK_PERCENT`, `MAX_DEVIATION_POINTS`, `CMD_TTL_S`, the `BOT_*` ceilings, `EA_TOKEN`, `EA_HOST`/`EA_PORT`/`EA_MAGIC`,
 `BRIDGE_TOKEN`, `HOOK_SECRET`, `PASSWORD` (VNC), `HTTP_HOST`/`HTTP_PORT`, `DATA_DIR`, `VNC_*`, `AI_BOT_ENABLED` and every
 `UI_*` auth/session variable (`UI_LANGUAGE` is the one display preference). The list is `runtime_config.NEVER_EDITABLE`
@@ -417,7 +573,8 @@ page lists. A secret is never in a response, a log line or an error message; the
 | Misconfiguration | An unknown `UI_AUTH`, a missing password, `off` without `UI_ALLOW_INSECURE` → the UI is closed (403). |
 | CSRF | All write endpoints (`POST/PUT/DELETE /ui/api/...`) require `X-CSRF-Token` = the `skui_csrf` cookie and a same-host `Origin`/`Referer` (tested). |
 | Core safeguards | Every action calls the registered tool itself through its preview → confirm path: the mode, demo account, LIVE_ACK, EA offline, limits, `BOT_*` ceilings, risk rules and kill-switch checks cannot be bypassed. Only the fixed registry is reachable (no generic tool call, unknown params refused); the panel confirm id is single use, 60 s, bound to user + action + params; live mode also needs the typed phrase (tested). |
-| Mode switch | Only `mode.set` (no stack tool; bridge/MCP/plugins cannot reach it), protected panel only, two steps bound to user + params, phrase `LIVE I-ACCEPT-THE-RISK` for live, EA connected + account kind known + 10 min cooldown + 3 per hour for live, memory only (restart = boot mode), live expires after `MODE_OVERRIDE_TTL_HOURS`, earlier confirmations invalidated, running bots/strategies stopped without closing positions or the kill-switch, real-account warning, WARNING audit line (tested, `tests/test_mode_switch.py`). |
+| Mode switch | Only `mode.set` (no stack tool; bridge/MCP/plugins cannot reach it), protected panel only, two steps bound to user + params, phrase `LIVE I-ACCEPT-THE-RISK` for live, EA connected + account kind known + 10 min cooldown + 3 per hour for live, saved in the HMAC-signed `mode-state.json` and restored after a restart (live only for the same account fingerprint and a protected panel; tampered/expired files ignored with an alert), optional live timer `MODE_OVERRIDE_TTL_HOURS` (default 0), earlier confirmations invalidated, running bots/strategies stopped without closing positions or the kill-switch, real-account warning, WARNING audit line (tested, `tests/test_mode_switch.py`). |
+| Account profiles | Separate demo/live accounts (§2b-1): passwords write-only in `ui-secrets.json` (600); a switch that changes the account only through the same two human flows, units stopped first, restart only through `mt5_control.py`, live applied only when the live profile's account fingerprint reports (protection ON re-checked), timeout cancel, open-position acknowledgement for non-demo accounts (tested, `tests/test_account_profiles.py`). |
 | Secret leakage | The API and pages contain no secret values (tested: all GET endpoints + pages are scanned). Error texts and the log are masked with `redact`. The account number is only the last 3 digits. |
 | Headers | A strict CSP (no inline script/style, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `nosniff`, `/ui/api` `no-store`. Only `/ui/vnc/` gets its own CSP: the same rules plus `connect-src ws://<host> wss://<host>` (the request host, validated), `img-src data: blob:`, `frame-ancestors 'self'`; still no `unsafe-eval`/`unsafe-inline`; with `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` (tested: other pages keep the strict CSP). |
 | Remote screen `/ui/vnc/` | Off unless `VNC_PROXY_ENABLED=true` (then 404 everywhere). Static files: the same panel sign-in as `/ui`, an allow-list of file types inside the noVNC tree, `..`/encoded separators/directory listings refused, no request header forwarded (no cookie, no identity), only `Content-Type`/`Last-Modified` come back, size cap and timeout. WebSocket: a ticket from `POST /ui/api/vnc/ticket` (sign-in + CSRF): HMAC-signed with a random per-process key, valid 30 s, single use (a refused attempt also burns it), bound to the user and to the panel host; the handshake also needs an `Origin` of that host, else close 1008. At most 2 sessions, 4 MiB message cap, 15 min idle timeout. Upstream fixed to `127.0.0.1` (no SSRF). Logs: open/close with user id and duration; `ticket=` is masked in uvicorn's lines. The VNC password is still asked by noVNC. |
@@ -442,8 +599,8 @@ page lists. A secret is never in a response, a log line or an error message; the
 - **The panel can move money.** Since the owner's decision that everything the bot can do must also be doable in the panel,
   someone who takes over a signed-in panel session can open orders and start bots (within `MAX_LOT`, the risk rules, the
   `BOT_*` ceilings and the kill-switch, with the second step and, in live mode, the typed phrase). The mode can be
-  switched (runtime only, `mode.set` with the phrase and the preconditions, live expires after
-  `MODE_OVERRIDE_TTL_HOURS`); `CONFIRM_TRADES` and the limits still cannot be changed from the panel. Keep sign-in tight (`UI_ALLOWED_EMAILS`) and
+  switched (`mode.set` with the phrase and the preconditions; the choice is saved and restored after a restart, live
+  only for the same account); `CONFIRM_TRADES` and the limits still cannot be changed from the panel. Keep sign-in tight (`UI_ALLOWED_EMAILS`) and
   prefer `demo` until you trust the setup.
 - **Single replica.** Confirmation ids and session revocations are in memory.
 
@@ -452,14 +609,18 @@ page lists. A secret is never in a response, a log line or an error message; the
 | Variable | Default | Meaning |
 |---|---|---|
 | `UI_ENABLED` | `true` | `false` → `/ui` is not attached at all |
-| `UI_AUTH` | `auto` in code (`komuta` in the manifests and `.env.example`) | `auto` (Komuta identity if forwarded, else panel password), `komuta`, `password`, `off` (only with `UI_ALLOW_INSECURE=1`; not recommended) |
+| `UI_AUTH` | `auto` in code (`komuta.yaml`, `examples/komuta-arayuz.yaml` and `.env.example` also set `auto`; only `examples/komuta-kopru-acik.yaml` sets `komuta`) | `auto` (Komuta identity if forwarded, else panel password), `komuta`, `password`, `off` (only with `UI_ALLOW_INSECURE=1`; not recommended) |
 | `UI_ALLOWED_HOSTS` | — | hosts accepted for the identity token's `aud` (fill it in when the UI is published) |
 | `UI_ALLOWED_EMAILS` | — | allowed emails (if empty, everyone Komuta lets in) |
 | `UI_PASSWORD` | — | password mode (≥ 8 characters); if empty, first-time setup |
 | `UI_SETUP_CODE` | random (in the log) | the first-time setup code |
 | `UI_FORCE_PROTECTION` | `1` in the manifests | forbids switching protection off; mt5-trader already forbids it in code |
 | `UI_SESSION_SECRET` | random | the session signing key (for persistent sessions) |
-| `MODE_OVERRIDE_TTL_HOURS` | `12` | a runtime switch to live (§2b) reverts to the boot mode after this many hours; `0` = never (0 … 720) |
+| `MODE_OVERRIDE_TTL_HOURS` | `0` | a saved switch to live (§2b) reverts to the boot mode after this many hours; `0` = never (0 … 720) |
+| `ACCOUNT_SWITCH_TIMEOUT_MIN` | `10` | an account-changing switch (§2b-1) is cancelled (live) or reported failed (demo) when the target account has not synced within this many minutes (1 … 120); environment only |
+| `BOT_REQUIRE_SL` | `true` | strategy orders (`ctx.buy` / `ctx.sell`) must carry a stop loss (`sl_required`); environment only |
+| `BRIDGE_REQUIRE_SL` | `true` | bridge / MCP / plugin orders (`mt5.buy` / `mt5.sell`) must carry a stop loss; panel and Telegram orders never need one; environment only |
+| `LIMIT_BREACH_REMINDER_MIN` | `60` | reminder interval for a stopped unit whose positions exceed a limit (§2c); `0` = no reminder (0 … 10080) |
 | `UI_SESSION_TTL` | `43200` | session lifetime (s) |
 | `UI_COOKIE_SECURE` | `auto` | `auto`, `true`, `false` |
 | `DATA_DIR` | `data` (`/config/mt5-trader` in the image) | `ui-settings.db`, `ui-secrets.json`, `ui-setup.json` (wizard state) |

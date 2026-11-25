@@ -17,6 +17,7 @@ Guide: `docs/WRITE-A-STRATEGY.md`. Example: `strategies/ornek_ma_cross.py`.
        if bars[-1].close > bars[-2].close and not ctx.positions:
            await ctx.buy(0.01, sl=bars[-1].low)
    ```
+   - Every order needs a stop loss: `ctx.buy(volume, sl=<price>)` / `ctx.sell(volume, sl=<price>)` (`BOT_REQUIRE_SL`, default true; without it the order is refused with `sl_required`). Compute it from recent bars (e.g. the lowest low of the last 10 bars for a buy) or a fixed distance; the example rule is only an example. `ctx.modify` may move the SL but not remove it (`sl=0`).
    - `async def on_bar` (await ctx.buy; never block) or `def on_bar` (runs in a thread, ctx.buy returns the result). `bars[-1]` is the last closed bar. Orders only through `ctx.buy/sell/close/modify`.
    - Strategy code must be trusted code (same process as the core, has access to secrets).
    - State at the top of the file that it is not investment advice; a strategy is off by default.

@@ -46,7 +46,7 @@ flowchart LR
 4. **Limits** (for each bot/strategy; `bot.yaml`/`@strategy(limits=…)` can only give LOWER ones):
    | Variable | Default | Meaning |
    |---|---|---|
-   | `BOT_MAX_LOT` | `0.1` (≤ `MAX_LOT`) | the maximum lot of a single position |
+   | `BOT_MAX_LOT` | `0.1` as set in the manifests and `.env.example`; when unset the code falls back to `MAX_LOT` (never above it) | the maximum lot of a single position |
    | `BOT_MAX_POSITIONS` | `3` | the maximum open positions of that magic |
    | `BOT_DAILY_LOSS_PERCENT` | `3` | today's (UTC) realised + open loss ≥ this % of the start-of-day balance |
 5. **Kill-switch:** if a limit is breached or the mode/account protection breaks while running (e.g. switched to a real account in demo mode):
@@ -63,6 +63,15 @@ flowchart LR
    every input whose name contains "magic" must equal the bot's `magic` (the core and the EA check it twice).
    Closes are written with the position's own magic; the core also attributes the loss to a unit through the ticket→magic mapping.
 8. **A strategy error** does not crash the core: the error is a `strategy.error` event + a Telegram notification; after 3 consecutive errors the strategy stops.
+9. **Stop loss:** every strategy order needs `sl=` (`BOT_REQUIRE_SL`, default `true`; otherwise refused with
+   `sl_required`), it must lie within `SL_MAX_DISTANCE_PERCENT` (default 20) of the price (`sl_invalid`) and
+   `ctx.modify` cannot remove it. EA bots open their own orders inside MT5, so the core cannot
+   enforce an SL for them: make sure your EA sets one (the start preview says so).
+10. **Stopped units and restarts:** a unit that is not running (stopped by you, by a mode change or by the restart rule)
+    is never killed or closed automatically. If its open positions exceed a limit you get a high-priority alert,
+    repeated every `LIMIT_BREACH_REMINDER_MIN` minutes (default 60, `0` = none): close them (panel/Telegram) or restart
+    the unit. After a restart the first EA sync sends one restart report (units with positions, positions closed while
+    down, expired commands that were NOT executed late); a kill-switch close that was retrying keeps retrying.
 
 Note: an EA bot's orders are opened inside MT5; the core cannot stop them **in advance**. The protection is the kill-switch that monitors
 positions on every sync (≈1 s) and fires when the limit is exceeded. Your own EA should have its own risk settings too.

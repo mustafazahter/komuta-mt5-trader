@@ -13,12 +13,15 @@ from pydantic import Field
 from stack_kit import Stack, ToolError
 
 from .core import Trader
+from .origin import check_sl_band, forbid_sl_removal, open_reference, require_sl
 from .sizing import normalize_lot, SymbolSpec
 
-Price = Annotated[float, Field(gt=0, description="price / fiyat")]
-Lot = Annotated[float, Field(gt=0, le=1000, description="lot")]
+# allow_inf_nan=False: nan / inf are refused for every caller (a human typing inf is a bug too)
+Price = Annotated[float, Field(gt=0, allow_inf_nan=False, description="price / fiyat")]
+Lot = Annotated[float, Field(gt=0, le=1000, allow_inf_nan=False, description="lot")]
 Ticket = Annotated[int, Field(gt=0, description="MT5 ticket")]
-Pct = Annotated[float, Field(gt=0, le=100)]
+Pct = Annotated[float, Field(gt=0, le=100, allow_inf_nan=False)]
+Level = Annotated[float, Field(ge=0, allow_inf_nan=False)]   # SL/TP in modify (0 = remove)
 OrderType = Literal["auto", "market", "limit", "stop"]
 
 READ_TOOLS = ("mt5.positions", "mt5.orders", "mt5.account", "mt5.price", "mt5.status")
@@ -56,6 +59,20 @@ def _close_payloads(trader: Trader, ticket: int | None, symbol: str | None, perc
         else:
             out.append(("CLOSE_PARTIAL", {"ticket": t, "volume": vol}))
     return out
+
+
+def _reference(target: dict | None) -> float | None:
+    """Price an SL is measured against when modifying: current price of a position, the order price of a pending."""
+    if not target:
+        return None
+    for key in ("price_current", "price", "price_open"):
+        try:
+            v = float(target.get(key) or 0)
+        except (TypeError, ValueError):
+            continue
+        if v > 0:
+            return v
+    return None
 
 
 def register_tools(stack: Stack, trader: Trader) -> None:
@@ -99,12 +116,18 @@ def register_tools(stack: Stack, trader: Trader) -> None:
     async def _open_preview(side: str, symbol=None, price=None, volume=None, sl=None, tp=None,
                             risk_percent=None, order_type="auto") -> str:
         trader.guard_trading()
+        require_sl(trader.settings, sl, origin="tool")  # automation only; panel/Telegram are exempt (origin.py)
+        check_sl_band(trader.settings, sl, open_reference(trader, side, symbol, price), origin="tool")
         planned = await trader.plan_open(side, symbol, price, volume, sl, tp, risk_percent, order_type)
+        check_sl_band(trader.settings, sl, planned["plan"].entry, origin="tool")
         return planned["text"]
 
     async def _open(side: str, symbol, price, volume, sl, tp, risk_percent, order_type) -> dict:
         trader.guard_trading()
+        require_sl(trader.settings, sl, origin="tool")
+        check_sl_band(trader.settings, sl, open_reference(trader, side, symbol, price), origin="tool")
         planned = await trader.plan_open(side, symbol, price, volume, sl, tp, risk_percent, order_type)
+        check_sl_band(trader.settings, sl, planned["plan"].entry, origin="tool")
         result = await trader.submit("OPEN", planned["payload"], source=f"mt5.{side}")
         result["order"] = planned["payload"]
         return result
@@ -184,7 +207,9 @@ def register_tools(stack: Stack, trader: Trader) -> None:
         trader.guard_trading()
         if sl is None and tp is None:
             raise ToolError("sl veya tp ver / give sl or tp", code="invalid_args")
+        forbid_sl_removal(trader.settings, sl, origin="tool")
         target = trader.find_position(ticket) or trader.find_order(ticket)
+        check_sl_band(trader.settings, sl, _reference(target), origin="tool")
         what = f"{target.get('symbol')} {target.get('type')}" if target else ""
         parts = [f"DEĞİŞTİR / MODIFY #{ticket} {what}".rstrip()]
         if sl is not None:
@@ -195,11 +220,13 @@ def register_tools(stack: Stack, trader: Trader) -> None:
 
     @stack.tool("mt5.modify", "Pozisyon veya bekleyen emrin SL/TP'sini değiştir (0 = kaldır) / change SL/TP "
                 "(0 removes)", confirm=True, scope="trade", preview=modify_preview)
-    async def modify(ticket: Ticket, sl: Annotated[float, Field(ge=0)] | None = None,
-                     tp: Annotated[float, Field(ge=0)] | None = None) -> dict:
+    async def modify(ticket: Ticket, sl: Level | None = None, tp: Level | None = None) -> dict:
         trader.guard_trading()
         if sl is None and tp is None:
             raise ToolError("sl veya tp ver / give sl or tp", code="invalid_args")
+        forbid_sl_removal(trader.settings, sl, origin="tool")
+        check_sl_band(trader.settings, sl, _reference(trader.find_position(ticket) or trader.find_order(ticket)),
+                      origin="tool")
         if trader.settings.effective_mode != "dry" and not (trader.find_position(ticket) or trader.find_order(ticket)):
             raise ToolError(f"#{ticket} bulunamadı / not found", code="not_found")
         payload: dict = {"ticket": ticket}

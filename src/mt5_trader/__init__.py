@@ -86,6 +86,13 @@ def setup(stack: Stack, bot: Any = None, *, settings=None, store=None, serve_ea:
                        notifier=_notify)
     register_algo(stack, algo)
     stack.algo = algo  # type: ignore[attr-defined]
+    # crash/restart recovery (read-only): restart report at the first EA sync, reconcile of unknown commands,
+    # alerts for stopped units over a limit. Registered after the algo hook so it sees the restored mode/units.
+    from .recovery import Recovery
+
+    _modes = getattr(stack, "mode_control", None)
+    stack.recovery = Recovery(trader, algo, algo.notify,  # type: ignore[attr-defined]
+                              mode_info=_modes.info if _modes is not None else None)
     if run_algo:
         stack.background(algo.loop)
 

@@ -68,12 +68,25 @@ class Settings:
     ea_offline_s: float = 10.0
     quote_fresh_s: float = 10.0
     magic: int = 770088
-    mode_override_ttl_h: float = 12.0   # MODE_OVERRIDE_TTL_HOURS: a live override reverts after this (0 = never)
+    mode_override_ttl_h: float = 0.0    # MODE_OVERRIDE_TTL_HOURS: a live override reverts after this (0 = never)
+    # Stop-loss rule for AUTOMATION only (origin.py): Python strategies (BOT_REQUIRE_SL) and bridge/MCP/plugin/AI
+    # callers of mt5.buy/mt5.sell (BRIDGE_REQUIRE_SL). Human orders (panel registry, Telegram commands) never need one.
+    bot_require_sl: bool = True
+    bridge_require_sl: bool = True
+    limit_breach_reminder_min: float = 60.0  # LIMIT_BREACH_REMINDER_MIN: stopped unit over a limit (0 = no reminder)
+    sl_max_distance_percent: float = 20.0    # SL_MAX_DISTANCE_PERCENT: automation SL farther than this from entry -> sl_invalid
+    # ACCOUNT_SWITCH_TIMEOUT_MIN: a mode switch that changes the MT5 account profile (mode_control.py) is cancelled
+    # (live) or reported as failed (demo) when the target account has not synced within this many minutes
+    account_switch_timeout_min: float = 10.0
     # Runtime mode override, written ONLY by mode_control.ModeControl (panel ``mode.set`` / Telegram ``/mod <mode>``,
-    # both two-step + preconditions). Memory only: never read from the environment, never persisted; a restart
-    # returns to MODE/LIVE_ACK. An override to ``live`` is the runtime LIVE_ACK (granted by that switch only).
+    # both two-step + preconditions; restored at boot from the HMAC-checked DATA_DIR/mode-state.json). Never read
+    # from the environment. An override to ``live`` is the runtime LIVE_ACK (granted by that switch only).
     mode_override: str | None = field(default=None, repr=False)
     mode_override_expires_at: float | None = field(default=None, repr=False)
+    # Live account binding (mode_control._check_live_account): set while the effective mode would be live but the
+    # account the EA reports does not match the expected fingerprint. Live is then "locked" (no trading, no live grant
+    # to the EA) until the account matches again. Memory only.
+    account_lock: str | None = field(default=None, repr=False)
     clock: Callable[[], float] = field(default=time.time, repr=False, compare=False)
 
     # ------------------------------------------------------------------ derived
@@ -106,7 +119,8 @@ class Settings:
     def effective_mode(self) -> str:
         """``demo`` | ``dry`` | ``live`` | ``locked`` (live without LIVE_ACK, or an unknown MODE)."""
         ov = self.active_override()
-        return ov if ov is not None else self.boot_effective_mode
+        mode = ov if ov is not None else self.boot_effective_mode
+        return "locked" if mode == "live" and self.account_lock else mode
 
     @property
     def db_path(self) -> Path:
@@ -135,7 +149,12 @@ class Settings:
             price_wait_s=env_float("PRICE_WAIT_S", 3.0),
             ea_offline_s=env_float("EA_OFFLINE_S", 10.0),
             magic=env_int("EA_MAGIC", 770088),
-            mode_override_ttl_h=env_float("MODE_OVERRIDE_TTL_HOURS", 12.0),
+            mode_override_ttl_h=env_float("MODE_OVERRIDE_TTL_HOURS", 0.0),
+            bot_require_sl=env_bool("BOT_REQUIRE_SL", True),
+            bridge_require_sl=env_bool("BRIDGE_REQUIRE_SL", True),
+            limit_breach_reminder_min=env_float("LIMIT_BREACH_REMINDER_MIN", 60.0),
+            sl_max_distance_percent=env_float("SL_MAX_DISTANCE_PERCENT", 20.0),
+            account_switch_timeout_min=env_float("ACCOUNT_SWITCH_TIMEOUT_MIN", 10.0),
         )
         s.validate()
         return s
@@ -153,6 +172,12 @@ class Settings:
             raise ConfigError("MAX_DEVIATION_POINTS must be in 1..200")
         if not (math.isfinite(self.mode_override_ttl_h) and 0 <= self.mode_override_ttl_h <= 24 * 30):
             raise ConfigError("MODE_OVERRIDE_TTL_HOURS must be in 0..720 (0 = no expiry)")
+        if not (math.isfinite(self.sl_max_distance_percent) and 0 < self.sl_max_distance_percent <= 100):
+            raise ConfigError("SL_MAX_DISTANCE_PERCENT must be in (0, 100]")
+        if not (math.isfinite(self.limit_breach_reminder_min) and 0 <= self.limit_breach_reminder_min <= 7 * 24 * 60):
+            raise ConfigError("LIMIT_BREACH_REMINDER_MIN must be in 0..10080 (0 = no reminder)")
+        if not (math.isfinite(self.account_switch_timeout_min) and 1 <= self.account_switch_timeout_min <= 120):
+            raise ConfigError("ACCOUNT_SWITCH_TIMEOUT_MIN must be in 1..120 (minutes)")
         if self.cmd_ttl_s < 5:
             raise ConfigError("CMD_TTL_S must be >= 5")
         if self.ea_token and len(self.ea_token) < 8:

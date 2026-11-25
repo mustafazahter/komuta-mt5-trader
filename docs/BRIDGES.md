@@ -118,6 +118,18 @@ Single service (no bridge, `BRIDGE_MT5_URL=local`): [COMBINED.md](COMBINED.md).
 - **Incoming webhook** (e.g. TradingView): in a plugin `@hook("tv", body_secret_field="secret")` (skill: `add-hook`); if it will open
   a trade, call the tool through the `confirm` flow again.
 
+## Stop loss for automated orders: `BRIDGE_REQUIRE_SL`
+
+`mt5.buy` / `mt5.sell` called through the HTTP bridge, MCP, a plugin or an AI bot must carry `sl` (default
+`BRIDGE_REQUIRE_SL=true`), market and pending orders alike; otherwise the call answers
+`{"ok": false, "error": {"code": "sl_required", ...}}` already at the preview step, and nothing is queued.
+`mt5.modify` with `sl: 0` (removing the SL) is refused the same way; moving it is allowed. The SL must lie within
+`SL_MAX_DISTANCE_PERCENT` (default 20) of the entry / current price, else `sl_invalid` (the minimal stop distance
+is the broker's check). nan / inf are refused for every caller (`invalid_args`). Telegram commands and panel
+actions are a person's own orders and are exempt. If you wire your own system and want orders without an SL, set
+`BRIDGE_REQUIRE_SL=false` (environment only; you take the responsibility). Python strategies have their own switch,
+`BOT_REQUIRE_SL` ([WRITE-A-STRATEGY](WRITE-A-STRATEGY.md)).
+
 ## Preventing double orders in automation: `idempotency_key`
 
 n8n, a TradingView webhook or a script may send the same request **twice** (a retry on timeout, a network drop,

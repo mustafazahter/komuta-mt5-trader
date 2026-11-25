@@ -11,6 +11,12 @@ Her komutun panelde de bir karşılığı vardır (bot ve panel, MT5 + uzak ekra
 eşdeğerlik matrisi [ADMIN-UI.md → 2a](ADMIN-UI.md#2a-eylem-kaydı-telegram-eşdeğerliği). Panel kendi iki adımlı onayını (canlı
 modda yazılı ifadeyle) kullanır, `CONFIRM_TRADES=false` iken de.
 
+**Yalnız panelde olan korumalar.** Para eylemleri için canlı ifade, %50 yazım hatası koruması (güncel fiyattan uzak
+fiyat/SL/TP, güncel fiyat yoksa `no_quote`), hız sınırları (dakikada 30 eylem, 5 açık onay) ve "kill-switch kapatması
+sürerken yeni emir yok" yalnız panelde vardır. Telegram'da yalnız onay düğmesi vardır ve `CONFIRM_TRADES=false` iken
+Telegram işlem komutları tek adımda çalışır (`/mod` ile bot/strateji başlatma düğmesini korur). Mod korumaları,
+sınırlar ve `BOT_*` tavanları ikisinde de geçerlidir. Tam liste: [SAFETY.md](SAFETY.md).
+
 Bot yalnız `ALLOWED_CHAT_IDS` içindeki sohbetlere yanıt verir; başkalarına yalnız `/id` ve `/start` (chat id'yi söyler).
 
 ## İşlem açma: `/al`, `/sat`
@@ -78,9 +84,16 @@ Hepsi onay düğmesi ister. Bot yalnız kendi açtığı (magic numaralı) pozis
 |---|---|
 | `/mod dry` · `/mod demo` | onay düğmeli önizleme (eski → yeni, hesap, açık pozisyonlar); düğmeye yalnız gönderen basabilir |
 | `/mod live` | aynı önizleme (maskeli hesap no, sunucu, demo/gerçek) + onay düğmesi, ardından **60 sn içinde aynı sohbette `LIVE I-ACCEPT-THE-RISK` gönder** (aynı kullanıcı); yanlış ifade ya da süre dolması hiçbir şeyi değiştirmez |
+| hesap profilleriyle `/mod demo` · `/mod live` | hedef profil başka bir MT5 hesabıysa önizlemeye hesap değişimi (MT5 yeniden başlar, 1-3 dk bağlantı yok) ve ayrılan hesabın açık pozisyon / bekleyen emirleri eklenir. O hesap demo değilse ve bunlardan varsa düğmeden sonra (live için ifadeden sonra) **60 sn içinde aynı sohbette `ACIK` gönder**; yoksa hiçbir şey değişmez (`open_positions_ack_required`). Canlı geçiş "🔄 …" yanıtı verir ve ancak canlı hesap görününce canlı olur (uyarı); bkz. [KURULUM](SETUP.md) |
 
-Geçiş yalnız çalışma anıdır: yeniden başlatma `MODE` ortam değişkenine döner, canlı geçiş `MODE_OVERRIDE_TTL_HOURS`
-(varsayılan 12) sonra döner. Live için EA bağlı, hesap türü biliniyor, son 10 dakikada canlı geçiş yok ve saatte en çok 3
+Hesap geçişi sürerken diğer her `/mod <mod>` reddedilir (`account_switch_pending`); `/mod <mevcut mod>` bekleyen geçişi
+iptal eder (onay düğmesi; MT5 yine de diğer hesaba girebilir, hesap koruması hesap eşleşene kadar işlemi kapalı tutar);
+mod `locked` iken `/mod dry` ya da `/mod demo` geçişi iptal edip oraya geçer.
+Canlı kendi hesabına bağlı kalır: MT5 başka bir hesaba geçerse canlı durdurulur ve sohbete uyarı gider.
+
+Seçim kaydedilir ve yeniden başlatmadan sonra geri yüklenir (kayıtlı live yalnız aynı MT5 hesabı ve korumalı panelle;
+değilse açılış moduna dönülür ve sohbete uyarı gider). `MODE_OVERRIDE_TTL_HOURS` (varsayılan 0 = süresiz) canlı seçimi bu
+kadar saat sonra döndürebilir. Live için EA bağlı, hesap türü biliniyor, son 10 dakikada canlı geçiş yok ve saatte en çok 3
 olmalı; dry/demo'ya geçiş her zaman çalışır. Onay düğmesi `CONFIRM_TRADES=false` olsa da gösterilir. Önizleme
 durdurulacak bot/stratejileri listeler: her mod değişikliği (ve canlı sürenin dolması) çalışan birimleri pozisyonlarını
 kapatmadan durdurur; normal onayla yeniden başlatın. Açık pozisyonlar kapatılmaz; geçişten önce bekleyen onaylar

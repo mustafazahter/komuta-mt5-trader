@@ -88,6 +88,8 @@ class EASim:
     events_dropped: int = 0
     acct_key: str = ""                          # simulate: template applied but the EA did not load
     attach_silent: bool = False                        # simulate: ATTACH_EA executed, but no answer reaches the core
+    login: int = 1234567                               # account the terminal is logged in to (account profiles)
+    server: str = "Sim-Demo"
 
     def __post_init__(self) -> None:
         self._tickets = itertools.count(100001)
@@ -115,6 +117,7 @@ class EASim:
                 self.orders.remove(o)
                 side = "buy" if t.startswith("buy") else "sell"
                 pos = self._new_position(symbol, side, o["volume"], o["price"], o["sl"], o["tp"], ticket=o["ticket"])
+                pos["comment"] = o.get("comment", "kb")   # the filled order keeps its comment
                 self.events.append({"type": "pending_filled", "order": o["ticket"], "ticket": pos["ticket"],
                                     "deal": next(self._deals), "symbol": symbol, "side": side,
                                     "volume": o["volume"], "price": o["price"]})
@@ -175,7 +178,7 @@ class EASim:
         self.events.append(ev)
 
     def account_key(self) -> str:
-        return f"1234567|Sim-Demo|{self.trade_mode}"
+        return f"{self.login}|{self.server}|{self.trade_mode}"
 
     def mode_allows(self, mode, live_ack) -> bool:
         return (mode == "demo" and self.trade_mode == "demo") or (mode == "live" and bool(live_ack))
@@ -206,7 +209,7 @@ class EASim:
         return {
             "protocol": PROTOCOL,
             "ea_version": EA_VERSION,
-            "account": {"login": 1234567, "server": "Sim-Demo", "currency": "USD", "balance": round(self.balance, 2),
+            "account": {"login": self.login, "server": self.server, "currency": "USD", "balance": round(self.balance, 2),
                         "equity": round(self.balance, 2), "margin": 0.0, "margin_free": round(self.balance, 2),
                         "leverage": 500, "trade_mode": self.trade_mode, "margin_mode": "hedging",
                         "trade_allowed": self.terminal_algo, "terminal_trade_allowed": self.terminal_algo,
@@ -352,13 +355,14 @@ class EASim:
                 if not self._ours(m):
                     return False, f"magic {m} is not managed by this EA"
                 p = self._new_position(sym, side, cmd["volume"], price, cmd["sl"], cmd["tp"], magic=m)
+                p["comment"] = f"kb:{int(cmd['cmd_id']) % 1000000000}"   # EA mirror: comment kb:<cmd_id>
                 self._extra = {"type": "opened", "cmd_id": cmd["cmd_id"], "ticket": p["ticket"], "symbol": sym,
                                "side": side, "volume": cmd["volume"], "price": price, "sl": cmd["sl"], "tp": cmd["tp"]}
                 return True, ""
             otype = f"{side}_{order}"
             o = {"ticket": next(self._tickets), "symbol": sym, "type": otype, "volume": cmd["volume"],
                  "price": cmd["price"], "sl": cmd["sl"], "tp": cmd["tp"], "magic": int(cmd.get("magic") or self.magic),
-                 "comment": "kb",
+                 "comment": f"kb:{int(cmd['cmd_id']) % 1000000000}",
                  "time": int(time.time())}
             self.orders.append(o)
             self._extra = {"type": "placed", "cmd_id": cmd["cmd_id"], "ticket": o["ticket"], "symbol": sym,

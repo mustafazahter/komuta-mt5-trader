@@ -44,6 +44,10 @@
     var u = units[b.getAttribute("data-unit")];
     if (!u) return;
     var what = b.getAttribute("data-do");
+    if (what === "closepos") {
+      MT5A.closeUnit(u.name, positionsByOwner[u.name] || [], { after: function () { if (poller) poller.refresh(); } });
+      return;
+    }
     var refresh = function () { if (poller) poller.refresh(); };
     if (what === "start" && u.kind === "bot") {
       MT5A.form({ title: MT5.fmt("{0} başlatılsın mı?", u.name), eyebrow: KUI.t("EA botu"), after: refresh,
@@ -62,6 +66,21 @@
     return el("div", null, el("span", { text: label }), el("strong", { class: cls || null, text: value }));
   }
 
+  /* stopped but still over its limit (e.g. after a restart): a clear danger block with the reason and a manual close
+     through the confirm dialog (MT5A.closeUnit, one confirm per ticket); never anything automatic */
+  function overLimit(u) {
+    if (!u.breach && !u.stopped_over_limit) return null;
+    var nodes = [MT5.chip("badge-danger", "alert", u.stopped_over_limit ? "Durduruldu ama sınır aşıldı" : "Sınır aşıldı"),
+      el("span", { class: "small", text: KUI.t(u.breach || "") })];
+    if (u.stopped_over_limit && u.positions > 0) {
+      var b = el("button", { class: "btn btn-sm btn-danger", type: "button", "data-unit": u.kind + ":" + u.name, "data-do": "closepos" },
+        KUI.icon("x"), "Pozisyonları kapat");
+      MT5A.gate(b, MT5A.get("position.close"));
+      nodes.push(b);
+    }
+    return el("div", { class: "callout callout-danger unit-over", role: "alert" }, el("div", { class: "stack-sm grow" }, nodes));
+  }
+
   function card(u) {
     var st = STATE[u.state] || ["", "info", u.state];
     var lim = u.limits || {};
@@ -76,6 +95,7 @@
             u.errors ? el("span", { class: "neg", text: MT5.fmt("{0} hata", u.errors) }) : null)),
         MT5.chip(st[0], st[1], st[2])),
       u.reason ? el("p", { class: "small " + (u.killed ? "neg" : "muted"), text: u.reason }) : null,
+      overLimit(u),
       el("div", { class: "unit-figures" },
         figure("Pozisyon", String(u.positions)),
         figure("Açık K/Z", MT5.signed(u.floating), MT5.pnlClass(u.floating)),
@@ -115,7 +135,17 @@
     MT5.patch("#units", d.units.map(card));
   }
 
-  function load() { return Promise.all([KUI.api("/units"), MT5A.load()]).then(function (r) { render(r[0]); }); }
+  var positionsByOwner = {};
+  function load() {
+    return Promise.all([KUI.api("/units"), MT5A.load(), KUI.api("/trading").catch(function () { return null; })]).then(function (r) {
+      positionsByOwner = {};
+      ((r[2] && r[2].positions) || []).forEach(function (p) {
+        var o = p.owner || {};
+        if (o.kind === "bot" || o.kind === "strategy") (positionsByOwner[o.name] = positionsByOwner[o.name] || []).push(p);
+      });
+      render(r[0]);
+    });
+  }
 
   document.addEventListener("DOMContentLoaded", function () {
     $("#units").addEventListener("click", onClick);

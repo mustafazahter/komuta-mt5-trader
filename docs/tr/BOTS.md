@@ -46,7 +46,7 @@ flowchart LR
 4. **Sınırlar** (her bot/strateji için; `bot.yaml`/`@strategy(limits=…)` yalnız DAHA DÜŞÜK verebilir):
    | Değişken | Varsayılan | Anlam |
    |---|---|---|
-   | `BOT_MAX_LOT` | `0.1` (≤ `MAX_LOT`) | tek pozisyon azami lot |
+   | `BOT_MAX_LOT` | manifestlerde ve `.env.example`'da `0.1` verilir; verilmezse kod `MAX_LOT`'a döner (asla üstüne çıkmaz) | tek pozisyon azami lot |
    | `BOT_MAX_POSITIONS` | `3` | o magic'in azami açık pozisyonu |
    | `BOT_DAILY_LOSS_PERCENT` | `3` | bugünkü (UTC) gerçekleşen + açık zarar ≥ gün başı bakiyenin %'si |
 5. **Kill-switch:** sınır aşılırsa ya da çalışırken mod/hesap koruması bozulursa (ör. demo modda gerçek hesaba geçildi):
@@ -63,6 +63,16 @@ flowchart LR
    EA'yı yüklemeli ve adı "magic" içeren her girdi botun `magic`'ine eşit olmalı (çekirdek ve EA iki kez denetler).
    Kapanışlar pozisyonun kendi magic'iyle yazılır; çekirdek zararı ayrıca ticket→magic eşlemesiyle de birime atfeder.
 8. **Strateji hatası** çekirdeği çökertmez: hata `strategy.error` olayı + Telegram bildirimi; 3 ardışık hatada strateji durur.
+9. **Stop-loss:** her strateji emri `sl=` ister (`BOT_REQUIRE_SL`, varsayılan `true`; yoksa `sl_required` ile
+   reddedilir), fiyata `SL_MAX_DISTANCE_PERCENT` (varsayılan 20) içinde olmalı (`sl_invalid`) ve `ctx.modify` SL'yi
+   kaldıramaz. EA botları emirlerini MT5 içinde kendisi açar, çekirdek onlara SL
+   zorlayamaz: EA'nızın SL koyduğundan emin olun (başlatma önizlemesi de söyler).
+10. **Durmuş birimler ve yeniden başlatma:** çalışmayan birim (sizin, mod değişikliğinin ya da yeniden başlatma
+    kuralının durdurduğu) asla otomatik öldürülmez ya da kapatılmaz. Açık pozisyonları bir sınırı aşarsa yüksek
+    öncelikli uyarı gelir, her `LIMIT_BREACH_REMINDER_MIN` dakikada bir tekrarlanır (varsayılan 60, `0` = yok):
+    pozisyonları kapatın (panel/Telegram) ya da birimi yeniden başlatın. Yeniden başlatmadan sonra ilk EA senkronu tek bir
+    rapor gönderir (pozisyonlu birimler, kapalıyken kapanan pozisyonlar, geç GÖNDERİLMEYEN süresi dolmuş komutlar);
+    yeniden denenen bir kill-switch kapatması denemeye devam eder.
 
 Not: EA botunun emirleri MT5 içinde açılır; çekirdek onları **önceden** durduramaz. Koruma, her senkronda (≈1 sn)
 pozisyonları izleyip sınırı aşınca kill-switch'tir. Kendi EA'nın da kendi risk ayarları olsun.

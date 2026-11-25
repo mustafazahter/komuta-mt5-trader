@@ -10,13 +10,20 @@
     if (lastMode !== m) {
       md.setAttribute("data-mode", m);
       md.setAttribute("lang", m === "locked" ? document.documentElement.lang : "en");
-      md.textContent = (MT5.MODES[m] || { label: m }).label;
+      md.textContent = KUI.t((MT5.MODES[m] || { label: m }).label);
       if (lastMode === null) MT5.reveal([md]); else MT5.swap(md);
       lastMode = m;
     }
-    setText("mode-note", (MT5.MODES[m] || { note: "" }).note);
+    setText("mode-note", m === "locked" ? MT5.lockText(MT5.lockReason(o)) : (MT5.MODES[m] || { note: "" }).note);
     var tags = [MT5.chip("badge-outline", "lock", o.mode.confirm_trades ? "Onay zorunlu" : "Telegram onayı kapalı (ortam)")];
     if (o.mode.configured !== m) tags.push(MT5.chip("badge-danger", "alert", "MODE=" + o.mode.configured));
+    var lr = m === "locked" ? MT5.lockReason(o) : null;
+    if (m === "locked") tags.push(MT5.chip("badge-danger", "lock", lr === "live_account_mismatch" ? "Kilitli: hesap canlı profiliyle eşleşmiyor"
+      : lr === "live_profile_missing" ? "Kilitli: canlı hesap profili eksik" : "Kilitli: işlem kapalı"));
+    if (lr === "live_profile_missing") tags.push(el("button", { class: "btn btn-sm btn-primary", type: "button", "data-open-wizard": "3" }, KUI.icon("key"), "Canlı hesap profilini ayarla"));
+    if (o.mode.restored) tags.push(MT5.chip("badge-accent", "refresh", "Yeniden başlatma sonrası geri yüklendi"));
+    if (o.mode.restore_pending) tags.push(MT5.chip("badge-danger", "clock", "Canlı, hesap denetimini bekliyor"));
+    if (o.mode.override && !o.mode.override_expires_at) tags.push(MT5.chip("badge-outline", "clock", "süresiz"));
     MT5.patch("#mode-tags", tags);
 
     var a = o.account, cur = a.currency || "";
@@ -32,6 +39,8 @@
       : tm ? MT5.chip("badge-danger", "alert", tm) : MT5.chip("", "info", "Hesap bilinmiyor")]);
     setText("account-line", a.known ? [a.server, a.login ? MT5.fmt("hesap {0}", a.login) : ""].filter(Boolean).join(" · ") :
       "EA henüz hesap bilgisi göndermedi.");
+
+    renderRestart(o.restart_report, cur);
 
     // EA
     var ea = o.ea;
@@ -62,7 +71,104 @@
       (b.token_from_env ? "" : " · " + KUI.t("token geçici")));
   }
 
+  // ------------------------------------------------------------------ restart report (once per boot, until dismissed)
+  var RR_KEY = "mt5ui.restart-report.dismissed", lastPositions = [], rrKey = null;
+  function rrDismissed(at) { try { return localStorage.getItem(RR_KEY) === String(at); } catch (e) { return false; } }
+  function resultNode(v, cur) {
+    var r = v > 0 ? ["pos", "▲", "kâr"] : v < 0 ? ["neg", "▼", "zarar"] : ["", "■", "başa baş"];
+    return el("span", { class: "pnl rr-pnl " + r[0] }, el("span", { class: "side-mark", "aria-hidden": "true", text: r[1] }),
+      MT5.signed(v, cur), el("span", { class: "rr-word", text: " (" + KUI.t(r[2]) + ")" }));
+  }
+  var UNIT_STATE = { running: ["badge-success", "activity", "Çalışıyor"], starting: ["badge-accent", "clock", "Başlatılıyor"],
+    stopped: ["", "info", "Durdu"], killed: ["badge-danger", "shield", "Kill-switch"], failed: ["badge-danger", "alert", "Başlatılamadı"] };
+  function renderRestart(r, cur) {
+    var host = $("#restart-report");
+    if (!r || rrDismissed(r.at)) { host.hidden = true; rrKey = null; return; }
+    var pc = MT5A.get("position.close");
+    var key = JSON.stringify(r) + "|" + KUI.lang() + "|" + (pc ? pc.available : "-");
+    if (key === rrKey && !host.hidden) return;      // same report: keep open <details> and focus
+    rrKey = key;
+    var shown = host.hidden;
+    host.hidden = false;
+    var dismiss = el("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-label": "Raporu kapat" }, KUI.icon("x"), "Kapat");
+    dismiss.addEventListener("click", function () {
+      try { localStorage.setItem(RR_KEY, String(r.at)); } catch (e) { /* storage blocked: hidden for this page only */ }
+      host.hidden = true;
+    });
+    var mode = r.mode || {};
+    var nodes = [el("div", { class: "card-head" },
+      el("div", null, el("span", { class: "eyebrow", text: MT5.fmt("Yeniden başlatma raporu · {0}", MT5.clock(r.at)) }),
+        el("h2", { id: "rr-h", text: r.quiet ? "Sistem geri geldi; kapalıyken bir şey olmadı" : "Sistem yeniden başladı" })),
+      dismiss),
+      el("div", { class: "row" }, MT5.chip("badge-outline", "sliders", MT5.fmt("Mod: {0}", KUI.t((MT5.MODES[mode.value] || { label: mode.value || "—" }).label))),
+        mode.restored ? MT5.chip("badge-accent", "refresh", "geri yüklendi") : null,
+        mode.restore_pending ? MT5.chip("badge-danger", "clock", "canlı geri yükleme bekliyor") : null)];
+    if (r.high_priority) {
+      nodes.push(el("div", { class: "callout callout-danger", role: "alert" }, KUI.icon("alert"),
+        el("div", null, el("strong", { text: "YÜKSEK ÖNCELİK." }), " ",
+          el("span", { text: "En az bir birim sınırını aşmış durumda ve pozisyonları açık. Aşağıdan kontrol edip elle kapatın; hiçbir şey otomatik kapatılmaz." }))));
+    }
+    var units = r.units || [];
+    if (units.length) {
+      nodes.push(el("ul", { class: "rr-units" }, units.map(function (u) {
+        var st = UNIT_STATE[u.state] || ["", "info", u.state];
+        var close = null;
+        if (u.stopped_over_limit) {
+          close = el("button", { class: "btn btn-sm btn-danger", type: "button", "data-rr-close": u.name }, KUI.icon("x"), "Pozisyonları kapat");
+          MT5A.gate(close, MT5A.get("position.close"));
+        }
+        return el("li", { "data-key": u.name },
+          el("div", { class: "rr-unit-head" }, el("strong", { class: "t-mono", text: u.name }), MT5.chip(st[0], st[1], st[2]),
+            u.stopped_over_limit ? MT5.chip("badge-danger", "alert", "Durduruldu ama sınır aşıldı") : u.breach ? MT5.chip("badge-danger", "alert", "Sınır aşıldı") : null,
+            u.kill_cleanup_pending ? MT5.chip("badge-outline", "clock", "kill-switch kapatması sürüyor") : null),
+          el("div", { class: "rr-unit-figs" }, el("span", { class: "small muted", text: MT5.fmt("{0} pozisyon", u.positions) }), resultNode(u.floating, cur)),
+          u.breach ? el("span", { class: "small neg", text: KUI.t(u.breach) }) : null,
+          close);
+      })));
+    }
+    var cw = r.closed_while_down || {};
+    if (cw.items && cw.items.length) {
+      nodes.push(el("details", { class: "rr-more" },
+        el("summary", null, el("span", { text: MT5.fmt("Kapalıyken kapanan pozisyonlar ({0})", cw.items.length) }), " · ", resultNode(cw.total || 0, cur)),
+        el("ul", { class: "rr-list" }, cw.items.map(function (c) {
+          return el("li", null, el("span", { class: "t-mono", text: "#" + c.ticket }),
+            el("span", { class: "grow", text: [c.symbol, c.volume ? MT5.lot(c.volume) + " lot" : "", c.reason, c.unit].filter(Boolean).join(" · ") }),
+            resultNode(c.result || 0, cur));
+        }))));
+    }
+    var cmds = r.commands_not_executed || [];
+    if (cmds.length) {
+      nodes.push(el("details", { class: "rr-more" },
+        el("summary", { text: MT5.fmt("Uygulanmayan komutlar ({0})", cmds.length) }),
+        el("p", { class: "small muted", text: "Geç uygulanmadı: süresi doldu ya da sonucu bilinmiyor. Gerekirse pozisyonları kontrol edip yeniden verin." }),
+        el("ul", { class: "rr-list" }, cmds.map(function (c) {
+          return el("li", null, el("span", { class: "t-strong", text: c.type }),
+            el("span", { class: "grow small muted", text: [c.unit, MT5.fmt("{0} önce", MT5.duration(c.age_s || 0))].filter(Boolean).join(" · ") }),
+            MT5.chip(c.status === "expired" ? "badge-outline" : "badge-danger", c.status === "expired" ? "clock" : "alert",
+              c.status === "expired" ? "süresi doldu" : "sonucu bilinmiyor"));
+        }))));
+    }
+    if (r.text) {
+      nodes.push(el("details", { class: "rr-more" }, el("summary", { text: "Bildirim metni" }),
+        el("pre", { class: "act-preview", text: MT5A.previewText(r.text) })));
+    }
+    KUI.clear(host);
+    nodes.forEach(function (n) { if (n) host.appendChild(n); });
+    host.classList.toggle("is-high", !!r.high_priority);
+    host.classList.toggle("is-quiet", !!r.quiet);
+    if (shown) MT5.enter(host);
+  }
+  function onRestartClick(e) {
+    var b = e.target.closest("[data-rr-close]");
+    if (!b) return;
+    if (b.getAttribute("aria-disabled") === "true") { KUI.toast(b.title || KUI.t("Bu işlem şu an yapılamaz."), { kind: "info" }); return; }
+    var name = b.getAttribute("data-rr-close");
+    MT5A.closeUnit(name, lastPositions.filter(function (p) { return p.owner && p.owner.name === name && p.owner.kind !== "manual"; }),
+      { after: function () { if (poller) poller.refresh(); } });
+  }
+
   function renderPositions(t) {
+    lastPositions = t.positions || [];
     var cur = t.currency;
     setText("pos-sub", MT5.fmt("{0} pozisyon · {1} bekleyen emir", t.positions.length, t.orders.length));
     if (!t.positions.length) {
@@ -119,6 +225,7 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     $("#quick").addEventListener("click", onQuick);
+    $("#restart-report").addEventListener("click", onRestartClick);
     MT5A.onRegistry(gateQuick);
     MT5.ownShell();   // this page polls /overview itself: one request, one error state
     MT5.onOverview(renderOverview);

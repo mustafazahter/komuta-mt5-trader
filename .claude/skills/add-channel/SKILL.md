@@ -191,7 +191,7 @@ def test_confirm_gate_cannot_be_bypassed_on_<name>():
 - Never accept an approval from a user other than the asker, from a conversation other than the asking one, or a second time; never retry a wrong answer.
 - Never approve a preview the user cannot see in full; never cache or re-use a `confirm_id`.
 - Never treat an empty allow-list as "everyone"; never trust a spoofable sender (e-mail `From` without verified authentication, a display name).
-- Never let a channel change the mode (only the built-in Telegram `/mod <mode>` and the panel `mode.set` may, runtime only; `/mod <mode>` refuses non-Telegram contexts), `MODE`, `LIVE_ACK`, `CONFIRM_TRADES`, limits or the algo safeguards; never open the EA listener or move `/ea/sync`.
+- Never let a channel change the mode (only the built-in Telegram `/mod <mode>` and the panel `mode.set` may (the choice is persisted by `mode_control.py`); `/mod <mode>` refuses non-Telegram contexts), `MODE`, `LIVE_ACK`, `CONFIRM_TRADES`, limits or the algo safeguards; never open the EA listener or move `/ea/sync`.
 - Never echo or log a token, chat id, phone number, e-mail address or account number; never commit one.
 - Never send alerts to a channel by editing `stack_kit/`; never edit `stack_kit/` or `stack_ui/`.
 - Never claim a channel works from reading alone: say what the test proved and what only a live provider could show.

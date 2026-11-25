@@ -1,5 +1,6 @@
 import asyncio
 import json
+import tempfile
 from pathlib import Path
 
 import httpx
@@ -23,8 +24,14 @@ class Env:
 
     def __init__(self, mode="demo", live_ack="", account="demo", store=None, algo_bots=None, strategies=None,
                  **settings):
-        defaults = dict(result_wait_s=3.0, price_wait_s=0.5, ea_offline_s=10.0, cmd_ttl_s=30)
+        # The automation SL rule (BOT_REQUIRE_SL / BRIDGE_REQUIRE_SL, default ON in production) is off here because
+        # the older tests drive mt5.buy through the bridge to test other rules; tests/test_crash_recovery.py runs the
+        # SL matrix with the production defaults.
+        defaults = dict(result_wait_s=3.0, price_wait_s=0.5, ea_offline_s=10.0, cmd_ttl_s=30,
+                        bot_require_sl=False, bridge_require_sl=False)
         defaults.update(settings)
+        if "data_dir" not in defaults:  # the saved mode choice (mode-state.json) must never leak between tests
+            defaults["data_dir"] = tempfile.mkdtemp(prefix="mt5env-")
         self.settings = Settings(mode=mode, live_ack=live_ack, ea_token=EA_TOKEN, **defaults)
         self.stack = Stack("mt5-trader", "test")
         self.trader = setup(self.stack, settings=self.settings, store=store or Store(":memory:"),

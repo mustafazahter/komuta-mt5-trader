@@ -171,10 +171,20 @@ if [ -e "$MT5_EXE" ]; then
     # ("Accounts deleted due security reason"). Hesap bilgileri verildiyse her açılışta girilir.
     # Öncelik: panel kurulum sihirbazında kaydedilen değer > ortam değişkeni. Yardımcı şifreyi yalnız bu dosyaya
     # yazar (ekrana/loga yazmaz); çalışmazsa aşağıdaki eski ortam değişkeni yolu kullanılır.
+    # Hesap profilleri (MT5_DEMO_* / MT5_LIVE_*) varsa yardımcı her açılışta hesabı seçer: kayıtlı mod seçimi
+    # (DATA_DIR/mode-state.json, HMAC denetimli; bekleyen hesap değişimi önce) > açılış MODE'u (live -> canlı, demo/dry
+    # -> demo profili) > tek hesap. Çıkış 4: profil seçildi ama değeri güvensiz; çıkış 5: bir profil var (panel ya da
+    # ortam) ama hesap güvenle seçilemedi (yardımcı çökmesi dahil). 4/5: tek hesaba DÜŞÜLMEZ, giriş satırı yazılmaz;
+    # MT5 kendi kayıtlı girişini kullanır ve çekirdeğin canlı hesap koruması (hesap parmak izi) karar verir.
     "${MT5_TRADER_PY:-/opt/mt5-trader/bin/python}" -m mt5_trader.runtime_config mt5-ini "$INI_DIR/startup.ini"
     ini_rc=$?
-    if [ "$ini_rc" = "0" ] || [ "$ini_rc" = "3" ]; then
+    if [ "$ini_rc" = "4" ] || [ "$ini_rc" = "5" ]; then
+        log "UYARI: hesap profili güvenle seçilemedi (çıkış $ini_rc); giriş satırı yok, MT5 kayıtlı girişi kullanır; çekirdek canlı modu yalnız eşleşen hesapta açar"
+    elif [ "$ini_rc" = "0" ] || [ "$ini_rc" = "3" ]; then
         :
+    elif [ -n "${MT5_DEMO_LOGIN:-}${MT5_LIVE_LOGIN:-}" ]; then
+        # profil tanımlıyken yanlış hesaba girmemek için eski tek hesap yoluna düşülmez
+        log "UYARI: hesap profili yardımcısı çalışmadı; otomatik giriş atlandı (VNC ile kontrol et)"
     elif [ -n "${MT5_LOGIN:-}" ] && [ -n "${MT5_PASSWORD:-}" ] && [ -n "${MT5_SERVER:-}" ]; then
         printf '[Common]\r\nLogin=%s\r\nPassword=%s\r\nServer=%s\r\n' \
             "$MT5_LOGIN" "$MT5_PASSWORD" "$MT5_SERVER" >> "$INI_DIR/startup.ini"

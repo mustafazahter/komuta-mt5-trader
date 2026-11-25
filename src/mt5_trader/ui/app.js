@@ -376,12 +376,25 @@
     telegram_error: "Telegram beklenmeyen bir yanıt verdi; biraz sonra yeniden deneyin.",
     missing: "Önce bir bot token'ı girin.",
     not_found_vnc: "Uzak ekran bu kurulumda kapalı.",
+    invalid_password: "Mevcut şifre yanlış.",
+    open_positions_ack_required: "Ayrılan hesapta açık pozisyon/bekleyen emir var: hesap değişince bu sistem onları yönetmez. Onay kutusunu işaretleyip yeniden önizleyin.",
+    terminal_restart_unavailable: "MT5 terminali buradan yeniden başlatılamıyor; hesap değiştiren mod geçişi yapılamaz. Mod değişmedi.",
+    profile_switch_failed: "Hesap değişimi başarısız; mod değişmedi.",
+    sl_invalid: "Otomasyonun SL'si fiyattan çok uzak (SL_MAX_DISTANCE_PERCENT); emir reddedildi. Panel emirlerinde bu sınır yoktur.",
+    live_profile_missing: "Canlı hesap profili eksik: canlı mod bir hesaba bağlanamaz. Kurulum sihirbazında (MT5 hesapları) canlı hesabı tanımlayın.",
+    account_unknown: "Hesap numarası/sunucusu (ya da hesap türü) bilinmiyor: canlı mod bir hesaba bağlanamaz. EA bağlantısını ve MT5 girişini kontrol edin.",
+    live_account_mismatch: "Canlı mod başka bir MT5 hesabına bağlı: hesap canlı profiliyle eşleşene kadar işlem kapalı.",
+    account_switch_pending: "Hesap değişimi sürüyor: bitmesini bekleyin ya da iptal etmek için mevcut modu seçin.",
+    sl_required: "Bu kaynak (strateji ya da köprü) için SL zorunlu; emir reddedildi. Panel emirlerinde SL isteğe bağlıdır.",
+    mode_persist_failed: "Mod seçimi kaydedilemedi (disk); güvenlik için mod değişmedi.",
+    password_managed_by_env: "Panel şifresi UI_PASSWORD ortam değişkeninden geliyor; panelden değiştirilemez.",
+    ui_identity_required: "Koruma kapalıyken şifre değiştirilemez; korumalı bir oturumla girin.",
     no_quote: "Güncel fiyat alınamadı; fiyat/SL/TP kontrol edilemediği için işlem reddedildi (EA bağlı mı, sembol doğru mu?)",
     unprotected: "Bu panel korumasız çalışıyor; güvenlik için kurulum ayarları yalnızca korumalı oturumda değiştirilebilir."
   };
   var DETAIL_CODES = { invalid_params: 1, invalid_value: 1, kill_switch: 1, unavailable: 1, not_found: 1, invalid_args: 1,
-    no_price: 1, invalid_price: 1, already_running: 1, too_many_bots: 1, invalid_bot: 1, mode_unchanged: 1, account_unknown: 1,
-    live_cooldown: 1, live_hourly_cap: 1, protection_off: 1, invalid_mode: 1, channel_not_allowed: 1 };
+    no_price: 1, invalid_price: 1, already_running: 1, too_many_bots: 1, invalid_bot: 1, mode_unchanged: 1,
+    live_cooldown: 1, live_hourly_cap: 1, protection_off: 1, invalid_mode: 1, channel_not_allowed: 1, weak_password: 1 };
   function errorText(err) {
     if (!err) return KUI.t("Bir hata oluştu.");
     var code = err.code, msg = err.message;
@@ -389,6 +402,7 @@
       return KUI.t("Sonuç bilinmiyor: EA zamanında yanıt vermedi. Körlemesine yeniden denemeyin; önce pozisyonları ve bekleyen emirleri kontrol edin.");
     }
     if (ERRORS[code] && !DETAIL_CODES[code]) return KUI.t(ERRORS[code]);
+    if (/sonlu bir sayı olmalı|must be (a )?finite/.test(String(msg || ""))) return KUI.t("Fiyat, SL, TP ve lot sonlu bir sayı olmalı (nan / inf olmaz).");
     if (err.status === undefined || err instanceof TypeError) return KUI.t("Sunucuya ulaşılamadı.");
     if (msg && !/^HTTP \d+$/.test(msg) && !/^http_\d+$/.test(msg)) return bi(msg);
     return fmt("İşlem yapılamadı (HTTP {0}).", err.status);
@@ -399,11 +413,27 @@
   var listeners = [];
   var last = null;
   var shellOwned = false;
+  /* effective "locked": env-live boot whose account does not match the live profile (LIVE_ACK given), or live without
+     LIVE_ACK / an invalid MODE. Never shown as a normal mode word. */
+  /* reason from the API (mode.account_lock: live_account_mismatch | live_profile_missing), else LIVE_ACK / MODE */
+  function lockReason(o) {
+    var md = (o && o.mode) || {};
+    if (md.effective !== "locked" && md.value !== "locked") return null;
+    return md.account_lock || "ack";
+  }
+  var LOCK_TEXT = {
+    live_account_mismatch: "Canlı kilitli: MT5 canlı hesaptan başka bir hesap bildiriyor. Hesap eşleşene kadar işlem kapalı; dry ya da demo'ya geçebilirsiniz.",
+    live_profile_missing: "Canlı kilitli: canlı hesap profili eksik. Kurulum sihirbazında (MT5 hesapları) canlı hesabı tanımlayın ya da dry / demo'ya geçin.",
+    ack: "Kilitli: MODE=live ama LIVE_ACK yok ya da MODE geçersiz; işlem kapalı. Dry ya da demo'ya geçebilirsiniz."
+  };
+  function lockText(reason) {
+    return reason === "ack" || !LOCK_TEXT[reason] ? KUI.t(LOCK_TEXT.ack) : k("lock." + reason, LOCK_TEXT[reason]);
+  }
   function applyShell(o) {
     var m = o.mode.effective;
     KUI.$all("[data-mode-pill]").forEach(function (p) {
       var prev = p.getAttribute("data-mode");
-      p.title = fmt("İşlem modu: {0}", KUI.t((MODES[m] || { note: m }).note));
+      p.title = m === "locked" ? lockText(lockReason(o)) : fmt("İşlem modu: {0}", KUI.t((MODES[m] || { note: m }).note));
       if (prev === m && p.hasAttribute("data-filled")) return;
       p.setAttribute("data-mode", m);
       p.setAttribute("lang", m === "locked" ? document.documentElement.lang : "en");   // "LIVE", never "LİVE" under tr
@@ -622,7 +652,7 @@
     var vnc = t.closest("[data-vnc]");
     if (vnc) { e.preventDefault(); openVnc(vnc); return; }
     var wiz = t.closest("[data-open-wizard]");
-    if (wiz && window.MT5Wizard) { e.preventDefault(); window.MT5Wizard.open(); }
+    if (wiz && window.MT5Wizard) { e.preventDefault(); window.MT5Wizard.open(Number(wiz.getAttribute("data-open-wizard")) || 0); }
   });
 
   document.addEventListener("DOMContentLoaded", function () {
@@ -654,6 +684,7 @@
     duration: duration, timeAgo: timeAgo, en: en, fmt: fmt, bi: bi, k: k, errorText: errorText, errorToast: errorToast,
     owner: owner, sideCell: sideCell, td: td, emptyRow: emptyRow, emptyItem: emptyItem, chip: chip, announce: announce,
     onOverview: onOverview, refreshShell: refreshShell, ownShell: ownShell,
+    lockReason: lockReason, lockText: lockText, lastOverview: function () { return last; },
     onConnection: onConnection, refreshConnection: refreshConnection, ownConnection: ownConnection, openVnc: openVnc,
     wizardState: wizardState, setLanguage: setLanguage,
     live: live, patch: patch, setText: setText, reveal: reveal, swap: swap, flash: flash, enter: enter, reduced: reduced

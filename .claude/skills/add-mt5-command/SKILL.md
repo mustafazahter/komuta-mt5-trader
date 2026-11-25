@@ -52,4 +52,4 @@ the command calls it with `ctx.run_tool(...)`: the kit shows the preview with **
    `tests/test_actions_api.py::test_parity_every_telegram_command_and_tool_has_a_panel_equivalent_or_exclusion` fails
    otherwise. Plugin commands are a developer area and are not part of the registry.
 
-Never: a command that skips the confirm button, a new command that changes the mode (the only one is `/mod dry|demo|live` via `mode_control.py`: confirm button bound to chat + user, live phrase, runtime only), a command that prints the token/chat id.
+Never: a command that skips the confirm button, a new command that changes the mode (the only one is `/mod dry|demo|live` via `mode_control.py`: confirm button bound to chat + user, live phrase, persisted with HMAC + account fingerprint), a command that prints the token/chat id.

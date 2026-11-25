@@ -11,7 +11,7 @@
     { id: "language", label: "Dil" },
     { id: "access", label: "Panel erişimi" },
     { id: "telegram", label: "Telegram" },
-    { id: "mt5", label: "MT5 hesabı" },
+    { id: "mt5", label: "MT5 hesapları" },
     { id: "summary", label: "Özet" }
   ];
   var LATER_KEY = "mt5ui.wizard.later", RESUME_KEY = "mt5ui.wizard.resume";
@@ -81,6 +81,7 @@
   function open(at) {
     if (d) { go(at || 0); return; }
     d = build();
+    pwSkipped = false; pwSaved = false;           // a new wizard run starts fresh
     document.body.appendChild(d);
     document.documentElement.classList.add("act-open");
     if (typeof d.showModal === "function") d.showModal(); else d.setAttribute("open", "");
@@ -124,13 +125,14 @@
     (first || b).focus();
   }
   function stepTitle(id) {
-    return { language: "Dil seçin", access: "Panel erişimi", telegram: "Telegram botu (isteğe bağlı)", mt5: "MT5 hesabı (isteğe bağlı)", summary: "Özet" }[id];
+    return { language: "Dil seçin", access: "Panel erişimi", telegram: "Telegram botu (isteğe bağlı)", mt5: "MT5 hesapları (isteğe bağlı)", summary: "Özet" }[id];
   }
   function stepDone(id) {
     if (id === "language") { var f = fieldOf("UI_LANGUAGE"); return !!f && f.source !== "default"; }
     if (id === "access") return true;
     if (id === "telegram") return !!(fieldOf("TELEGRAM_BOT_TOKEN") || {}).filled;
-    if (id === "mt5") return ["MT5_LOGIN", "MT5_PASSWORD", "MT5_SERVER"].every(function (n) { return (fieldOf(n) || {}).filled; });
+    if (id === "mt5") return profileComplete("DEMO") || profileComplete("LIVE") ||
+      ["MT5_LOGIN", "MT5_PASSWORD", "MT5_SERVER"].every(function (n) { return (fieldOf(n) || {}).filled; });
     return !!state.done;
   }
   function renderFoot() {
@@ -201,7 +203,7 @@
       var locked = readOnly() || f.can_edit === false;      // unprotected session: show, never write
       var envLocked = !locked && f.source === "env" && f.filled && !overriding[name];
       var input = el("input", { class: "input", id: id, name: name, type: secret ? "password" : "text", autocomplete: secret ? "new-password" : "off",
-        spellcheck: "false", inputmode: name === "MT5_LOGIN" ? "numeric" : f.kind === "number" ? "decimal" : null,
+        spellcheck: "false", inputmode: /^MT5_(\w+_)?LOGIN$/.test(name) ? "numeric" : f.kind === "number" ? "decimal" : null,
         placeholder: placeholder(f), "aria-describedby": id + "-help " + id + "-err" });
       if (!secret && f.value !== undefined && f.value !== null && f.source === "ui") input.value = String(f.value);
       var err = el("span", { class: "error-text", id: id + "-err", "aria-live": "polite" });
@@ -249,7 +251,7 @@
         el("label", { for: id, text: MT5.k(f.label_key, f.label) }), sourceChip(f));
       var parts = [head, el("p", { class: "hint", id: id + "-help", text: MT5.k(f.help_key, f.help) })];
       var pv = previewOf(f);
-      if (f.filled && (secret || f.kind === "list" || name === "MT5_LOGIN" || envLocked)) {
+      if (f.filled && (secret || f.kind === "list" || /^MT5_(\w+_)?LOGIN$/.test(name) || envLocked)) {
         parts.push(el("p", { class: "wiz-preview" }, KUI.icon("lock", "muted"),
           el("span", { class: "muted", text: f.source === "env" ? "Ortam değişkeninden:" : "Kayıtlı:" }), " ", el("span", { class: "t-mono", text: pv })));
       }
@@ -286,8 +288,9 @@
   function placeholder(f) {
     if (f.kind === "secret") return f.filled ? t("değişmedi — yenisini yazın") : (f.name === "TELEGRAM_BOT_TOKEN" ? "123456789:ABC…" : "••••••••");
     if (f.name === "ALLOWED_CHAT_IDS") return "123456789, -1001234567890";
-    if (f.name === "MT5_LOGIN") return f.filled ? t("değişmedi — yenisini yazın") : "12345678";
-    if (f.name === "MT5_SERVER") return "Exness-MT5Trial9";
+    if (/^MT5_(\w+_)?LOGIN$/.test(f.name)) return f.filled ? t("değişmedi — yenisini yazın") : "12345678";
+    if (f.name === "MT5_LIVE_SERVER") return "Exness-MT5Real8";
+    if (/^MT5_(\w+_)?SERVER$/.test(f.name)) return "Exness-MT5Trial9";
     return "";
   }
 
@@ -328,11 +331,11 @@
       if (a.mode === "auto") items.push(["info", "Giriş yöntemi: otomatik. Komuta kimliği iletilirse onunla, iletilmezse panel parolasıyla girilir."]);
       else if (a.mode === "komuta") items.push(["info", "Giriş yöntemi: yalnız Komuta kimliği (UI_AUTH=komuta)."]);
       else if (a.mode === "password") items.push(["info", "Giriş yöntemi: yalnız panel parolası (UI_AUTH=password)."]);
-      if (a.password_source === "env") items.push(["lock", "Parola UI_PASSWORD ortam değişkeninden geliyor; değiştirmek için ortam değişkenini değiştirin."]);
-      else if (a.password_set) items.push(["key", "Parolayı unutursanız giriş sayfasındaki 'Parolamı unuttum' bağlantısı servis günlüğüne tek kullanımlık bir kod yazar."]);
+      if (a.password_set && a.password_source !== "env") items.push(["key", "Parolayı unutursanız giriş sayfasındaki 'Parolamı unuttum' bağlantısı servis günlüğüne tek kullanımlık bir kod yazar."]);
       items.push(["shield", "Giriş koruması bu panelde kapatılamaz: para hareketi yapan işlemler her zaman oturum + iki adımlı onay ister."]);
-      var nodes = [lead("Panele kimin girebileceği. Burada yeni bir şey ayarlamanız gerekmez; durum yalnız bilgi içindir."),
-        el("ul", { class: "wiz-list" }, items.map(function (x) { return el("li", null, KUI.icon(x[0], x[0] === "check" ? "pos" : "muted"), el("span", { text: x[1] })); }))];
+      var nodes = [lead("Panele kimin girebileceği ve isteğe bağlı panel şifresi."),
+        el("ul", { class: "wiz-list" }, items.map(function (x) { return el("li", null, KUI.icon(x[0], x[0] === "check" ? "pos" : "muted"), el("span", { text: x[1] })); })),
+        passwordBlock(a)];
       if (a.setup_required) {
         nodes.push(el("div", { class: "callout" }, KUI.icon("key"), el("div", { class: "stack-sm" },
           el("strong", { text: "Panel parolası henüz belirlenmedi." }),
@@ -367,15 +370,15 @@
         lead("MT5 hesabına iki yoldan girilir. Önerilen: uzak ekranda MT5'i açıp Dosya → İşlem Hesabına Giriş ile girin; oturum diskte kalır. Ya da aşağıya otomatik giriş bilgilerini yazın."),
         el("div", { class: "wiz-vnc-box" }, vnc,
           el("p", { class: "small muted", text: "Yeni sekmede noVNC açılır ve VNC şifresini sorar. Uzak ekran kapalıysa düğme pasiftir; nedeni üzerine gelince görünür." })),
-        el("h3", { class: "wiz-sub", text: "Otomatik giriş (isteğe bağlı)" }),
-        restartNote(),
-        fieldCard("MT5_LOGIN", { quietRestart: true }), fieldCard("MT5_SERVER", { quietRestart: true }), fieldCard("MT5_PASSWORD", { quietRestart: true }),
+        profilesSection(),
+        legacySection(),
         incompleteNote());
     },
 
     summary: function () {
       var lang = fieldOf("UI_LANGUAGE");
       var tok = fieldOf("TELEGRAM_BOT_TOKEN") || {}, ids = fieldOf("ALLOWED_CHAT_IDS") || {};
+      var profs = [["DEMO", "Demo hesap"], ["LIVE", "Canlı hesap"]].filter(function (x) { return profileFields(x[0]).length; });
       var mt5 = ["MT5_LOGIN", "MT5_PASSWORD", "MT5_SERVER"].map(fieldOf).filter(Boolean);
       var mt5Filled = mt5.filter(function (f) { return f.filled; }).length;
       function row(ok, title, text) {
@@ -389,7 +392,11 @@
         row(tok.filled && ids.filled ? true : tok.filled ? "partial" : false, t("Telegram botu"),
           tok.filled ? MT5.fmt("token {0} · {1} izinli sohbet", tok.preview || "…", ids.count || 0) : t("İsteğe bağlı; atlandı")),
         row(mt5Filled === 3 ? true : mt5Filled ? "partial" : false, t("MT5 otomatik giriş"),
-          mt5Filled === 3 ? t("Hesap numarası, sunucu ve şifre kayıtlı (servis yeniden başlatılınca geçerli)") : mt5Filled ? t("Üç bilgiden biri eksik") : t("Uzak ekrandan giriş yapılabilir")));
+          mt5Filled === 3 ? t("Hesap numarası, sunucu ve şifre kayıtlı (servis yeniden başlatılınca geçerli)") : mt5Filled ? t("Üç bilgiden biri eksik") : t("Uzak ekrandan giriş yapılabilir")),
+        profs.map(function (x) {
+          var fs = profileFields(x[0]), n = fs.filter(function (f) { return f.filled; }).length;
+          return row(n === fs.length ? true : n ? "partial" : false, t(x[1]), n === fs.length ? t("Tanımlı") : n ? t("Üç bilgiden biri eksik") : t("İsteğe bağlı; atlandı"));
+        }));
       var notes = (state.notes || []).filter(function (n) { return n.key !== "note.password_optional" && n.key !== "note.unprotected_read_only"; }).map(function (n) {
         return note(n, n.key === "note.allowlist_empty" || n.key === "note.mt5_autologin_incomplete" ? "danger" : null);
       });
@@ -398,11 +405,152 @@
         list, notes);
     }
   };
+  // ------------------------------------------------------------------ optional panel password (kit: POST /auth/password)
+  /* The password only ever goes to the kit's CSRF-protected POST /ui/api/auth/password ({new}, plus {current} when a
+     stored password exists); the inputs are cleared after every submit and nothing keeps it. */
+  var pwSkipped = false, pwSaved = false;
+  function passwordBlock(a) {
+    var host = el("div", { class: "wiz-pw" });
+    function render(open) {
+      if (state && state.auth) a = state.auth;    // fresh after a save
+      KUI.clear(host);
+      var parts = [el("h3", { class: "wiz-sub", text: "Panel şifresi" })];
+      var usable = a.mode === "auto" || a.mode === "password";
+      if (a.mode === "komuta") {
+        parts.push(note("Şifreyle giriş ortam ayarıyla kapalı (UI_AUTH=komuta): panele yalnız Komuta kimliğiyle girilir. Açmak için servis ortamında UI_AUTH=auto yapın; bu ayar bilerek panelden değiştirilemez."));
+      } else if (a.password_source === "env") {
+        parts.push(note("Panel şifresi UI_PASSWORD ortam değişkeninden geliyor; panelden değiştirilemez, ortam değişkeninden değiştirin."));
+      } else if (usable) {
+        if (pwSaved) {
+          parts.push(el("div", { class: "callout callout-success", role: "status" }, KUI.icon("check"),
+            el("span", { text: "Panel şifresi kaydedildi. Diğer tüm oturumlar kapatıldı; bu oturum açık kalır." })));
+        }
+        parts.push(el("p", { class: "small muted", text: "Şifre, Komuta girişi olmadan doğrudan erişim sağlar (ör. kendi sunucunuzda). Kurulum ve 'şifremi unuttum' kodları servis günlüğüne yazılır." }));
+        if (readOnly()) {
+          parts.push(el("p", { class: "small", text: a.password_set ? "Panel şifresi ayarlı." : "Panel şifresi ayarlı değil." }));
+        } else if (a.password_set) {
+          parts.push(el("div", { class: "row" }, MT5.chip("badge-success", "lock", "Panel şifresi ayarlı")));
+          if (open) parts.push(pwForm(true, function () { render(false); }));
+          else {
+            var change = el("button", { class: "btn btn-sm", type: "button" }, KUI.icon("key"), "Şifreyi değiştir");
+            change.addEventListener("click", function () { render(true); focusPw(); });
+            parts.push(el("div", { class: "row" }, change));
+          }
+        } else if (open) {
+          parts.push(pwForm(false, function () { render(false); }));
+        } else {
+          var setBtn = el("button", { class: "btn btn-primary btn-sm", type: "button" }, KUI.icon("key"), "Şifre belirle");
+          var skip = el("button", { class: "btn btn-ghost btn-sm", type: "button" }, "Şimdilik atla");
+          setBtn.addEventListener("click", function () { pwSkipped = false; render(true); focusPw(); });
+          skip.addEventListener("click", function () { pwSkipped = true; render(false); });
+          parts.push(el("p", { class: "t-strong", text: "Panel şifresi koymak ister misiniz? (isteğe bağlı)" }));
+          parts.push(el("div", { class: "row" }, setBtn, skip));
+          if (pwSkipped) parts.push(el("p", { class: "small muted", text: "Atlandı. İsterseniz daha sonra Kurulum sihirbazından (Hesap ve bağlantı sayfası) belirleyebilirsiniz." }));
+        }
+      }
+      parts.forEach(function (n) { host.appendChild(n); });
+    }
+    function focusPw() { var i = host.querySelector("input"); if (i) i.focus(); }
+    render(false);
+    return host;
+  }
+  function pwInput(name, label, auto) {
+    var id = "wiz-pw-" + name;
+    var input = el("input", { class: "input", id: id, name: name, type: "password", autocomplete: auto, spellcheck: "false",
+      "aria-describedby": id + "-err" });
+    var err = el("span", { class: "error-text", id: id + "-err", "aria-live": "polite" });
+    return { input: input, err: err, node: el("div", { class: "field" }, el("label", { for: id, text: label }), input, err) };
+  }
+  function pwForm(withCurrent, done) {
+    var cur = withCurrent ? pwInput("current", "Mevcut şifre", "current-password") : null;
+    var nw = pwInput("new", "Yeni şifre", "new-password");
+    var rep = pwInput("repeat", "Yeni şifre (tekrar)", "new-password");
+    var general = el("p", { class: "error-text", role: "alert" });
+    var save = el("button", { class: "btn btn-primary", type: "submit" }, KUI.icon("check"), withCurrent ? "Şifreyi değiştir" : "Şifreyi kaydet");
+    var cancel = el("button", { class: "btn btn-ghost", type: "button" }, "Vazgeç");
+    cancel.addEventListener("click", done);
+    var form = el("form", { class: "stack-sm wiz-pw-form", novalidate: true }, cur ? cur.node : null, nw.node, rep.node,
+      el("p", { class: "hint", text: "Uzun ve tahmin edilmesi zor bir şifre seçin; zayıf şifreyi sunucu nedeniyle birlikte reddeder." }),
+      general, el("div", { class: "row" }, save, cancel));
+    function clearAll() { [cur, nw, rep].forEach(function (x) { if (x) { x.input.value = ""; } }); }
+    function errors(map) {
+      [cur, nw, rep].forEach(function (x) { if (x) { x.err.textContent = ""; x.input.removeAttribute("aria-invalid"); } });
+      general.textContent = "";
+      Object.keys(map).forEach(function (kk) {
+        var x = { current: cur, "new": nw, repeat: rep }[kk];
+        if (x) { x.err.textContent = map[kk]; x.input.setAttribute("aria-invalid", "true"); } else general.textContent = map[kk];
+      });
+    }
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var body = { "new": nw.input.value };
+      if (cur) body.current = cur.input.value;
+      if (!body["new"]) { errors({ "new": t("Önce bir değer girin.") }); nw.input.focus(); return; }
+      if (body["new"] !== rep.input.value) { errors({ repeat: t("Şifreler eşleşmiyor.") }); rep.input.value = ""; rep.input.focus(); return; }
+      errors({});
+      var req = KUI.api("/auth/password", { method: "POST", body: body });
+      body = null;
+      clearAll();                          // the password never stays in the page
+      KUI.busy(save, req.then(function () {
+        pwSaved = true;
+        return MT5.wizardState(true).then(function (w) { state = w; }, function () {}).then(function () {
+          if (state && state.auth) { state.auth.password_set = true; }
+          done();
+        });
+      }).catch(function (err) {
+        var msg = MT5.errorText(err);
+        if (err && err.code === "weak_password") { errors({ "new": msg }); nw.input.focus(); }
+        else if (err && err.code === "invalid_password") { errors({ current: msg }); if (cur) cur.input.focus(); }
+        else errors({ general: msg });
+      }));
+    });
+    return form;
+  }
+
   /* GET /wizard can_edit:false (unprotected / unidentified session): every write would be 403 "unprotected" */
   function readOnly() { return !!state && state.can_edit === false; }
   function readOnlyNote() {
     return el("div", { class: "callout callout-danger wiz-ro-note", role: "alert" }, KUI.icon("lock"),
       el("strong", { text: "Bu panel korumasız çalışıyor; güvenlik için kurulum ayarları yalnızca korumalı oturumda değiştirilebilir." }));
+  }
+  // ------------------------------------------------------------------ MT5 account profiles (wizard group mt5_accounts)
+  function profileFields(kind) {
+    return (state.fields || []).filter(function (f) { return f.group === "mt5_accounts" && f.name.indexOf("MT5_" + kind + "_") === 0; });
+  }
+  function profileComplete(kind) {
+    var fs = profileFields(kind);
+    return fs.length > 0 && fs.every(function (f) { return f.filled; });
+  }
+  function anyProfileField() {
+    return (state.fields || []).some(function (f) { return f.group === "mt5_accounts" && f.filled; });
+  }
+  function profilesSection() {
+    var hasSchema = (state.fields || []).some(function (f) { return f.group === "mt5_accounts"; });
+    if (!hasSchema) return null;
+    function card(kind, title) {
+      var fs = profileFields(kind);
+      var filled = fs.filter(function (f) { return f.filled; }).length;
+      var chip = filled === fs.length ? MT5.chip("badge-success", "check", "Tanımlı") : filled ? MT5.chip("badge-danger", "alert", "Eksik") : MT5.chip("badge-outline", "info", "Tanımlı değil");
+      return el("div", { class: "wiz-profile" }, el("div", { class: "wiz-profile-head" }, el("h4", { class: "wiz-sub", text: title }), chip),
+        fs.map(function (f) { return fieldCard(f.name, { quietRestart: true }); }));
+    }
+    var notes = (state.notes || []).filter(function (n) { return n.key === "note.mt5_profiles" || n.key === "note.mt5_profile_incomplete"; });
+    var first = profileFields("DEMO")[0] || profileFields("LIVE")[0];
+    return el("div", { class: "stack" },
+      el("h3", { class: "wiz-sub", text: "Hesap profilleri (isteğe bağlı)" }),
+      el("p", { class: "small muted", text: "Mod değişince hesap da değişir: MT5 hedef hesapla yeniden başlatılır (yaklaşık 1-3 dakika bağlantı olmaz). Sunucu adını MT5'te göründüğü gibi aynen yazın." }),
+      first && first.restart_reason ? note(first.restart_reason) : null,
+      notes.map(function (n) { return note(n, n.key === "note.mt5_profile_incomplete" ? "danger" : null); }),
+      el("div", { class: "wiz-profiles" }, card("DEMO", t("Demo hesap")), card("LIVE", t("Canlı hesap"))));
+  }
+  /* the single-account auto-login (MT5_LOGIN …) only while no profile field is set */
+  function legacySection() {
+    if (anyProfileField() && !["MT5_LOGIN", "MT5_SERVER", "MT5_PASSWORD"].some(function (n) { return (fieldOf(n) || {}).filled; })) return null;
+    if (!fieldOf("MT5_LOGIN")) return null;
+    return el("div", { class: "stack" },
+      el("h3", { class: "wiz-sub", text: "Tek hesap otomatik giriş (profil yoksa)" }),
+      restartNote(),
+      fieldCard("MT5_LOGIN", { quietRestart: true }), fieldCard("MT5_SERVER", { quietRestart: true }), fieldCard("MT5_PASSWORD", { quietRestart: true }));
   }
   function restartNote() {
     var f = fieldOf("MT5_LOGIN");

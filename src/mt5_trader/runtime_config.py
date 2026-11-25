@@ -25,6 +25,14 @@ owned by someone else (combined service with ai-bot, a caller-supplied bot) it r
 ``restart_required``. ``MT5_LOGIN``/``MT5_PASSWORD``/``MT5_SERVER`` are read by the image start script
 (``deploy/mt5/start-mt5.sh`` -> ``python -m mt5_trader.runtime_config mt5-ini``) when MetaTrader starts, so
 they always need a service restart.
+
+Account profiles (owner's decision): ``MT5_DEMO_LOGIN/SERVER/PASSWORD`` and ``MT5_LIVE_LOGIN/SERVER/PASSWORD``
+(group ``mt5_accounts``, same storage and masking rules as the single account). When at least one profile is
+complete, the ``mt5-ini`` helper picks the account at every MT5 start (:func:`choose_profile`): the persisted mode
+selection (``DATA_DIR/mode-state.json``, HMAC checked; a pending ``account_switch`` first), else the boot ``MODE``
+(``live`` -> live profile, ``demo``/``dry`` -> demo profile), else the legacy single account. With no complete
+profile nothing changes (legacy ``MT5_LOGIN``/``MT5_SERVER``/``MT5_PASSWORD``). The runtime switch between the
+profiles lives in the mode switch (two human channels only, see CLAUDE.md).
 """
 
 from __future__ import annotations
@@ -62,8 +70,12 @@ NEVER_EDITABLE = frozenset({
     "BRIDGE_TOKEN", "HOOK_SECRET", "PASSWORD", "HTTP_HOST", "HTTP_PORT", "DATA_DIR", "VNC_PROXY_ENABLED",
     "VNC_UPSTREAM_PORT", "UI_AUTH", "UI_PASSWORD", "UI_SETUP_CODE", "UI_SESSION_SECRET", "UI_FORCE_PROTECTION",
     "UI_ALLOW_INSECURE", "UI_ALLOWED_HOSTS", "UI_ALLOWED_EMAILS", "UI_PUBLIC_URL", "UI_ENABLED",
-    "UI_COOKIE_SECURE", "AI_BOT_ENABLED",
+    "UI_COOKIE_SECURE", "AI_BOT_ENABLED", "BOT_REQUIRE_SL", "BRIDGE_REQUIRE_SL", "LIMIT_BREACH_REMINDER_MIN",
+    "ACCOUNT_SWITCH_TIMEOUT_MIN", "MODE_OVERRIDE_TTL_HOURS", "SL_MAX_DISTANCE_PERCENT",
 })
+PROFILES = ("demo", "live")
+# profile field -> the single-account field whose validation rule it reuses
+PROFILE_BASE = {f"MT5_{p.upper()}_{k}": f"MT5_{k}" for p in PROFILES for k in ("LOGIN", "SERVER", "PASSWORD")}
 
 # Turkish defaults for the user-visible keys (the front end translates the keys; keys are stable API)
 TEXT = {
@@ -99,6 +111,42 @@ TEXT = {
     "note.bot_optional": "Telegram botu isteğe bağlıdır; MT5 ve uzak ekran onsuz da çalışır.",
     "note.mt5_autologin_incomplete": "Otomatik giriş için hesap numarası, şifre ve sunucunun üçü de gerekli.",
     "note.never_editable": "MODE, LIVE_ACK, CONFIRM_TRADES, limitler ve tokenlar panelden değiştirilemez.",
+    "field.MT5_DEMO_LOGIN": "Demo hesap numarası",
+    "field.MT5_DEMO_LOGIN.help": "Demo moduna geçince kullanılan MT5 hesabı. Hesap numarası, şifre ve sunucunun üçü birlikte "
+                                 "verilmeli.",
+    "field.MT5_DEMO_SERVER": "Demo hesap sunucusu",
+    "field.MT5_DEMO_SERVER.help": "Demo hesabın sunucu adı, MT5'te göründüğü gibi (örn. Exness-MT5Trial9).",
+    "field.MT5_DEMO_PASSWORD": "Demo hesap şifresi",
+    "field.MT5_DEMO_PASSWORD.help": "Yalnız yazılır, geri gösterilmez. MT5 açılırken başlangıç dosyasına yazılır, 60 sn "
+                                    "sonra silinir.",
+    "field.MT5_LIVE_LOGIN": "Canlı (gerçek) hesap numarası",
+    "field.MT5_LIVE_LOGIN.help": "Canlı moda geçince kullanılan GERÇEK MT5 hesabı. Canlı mod yalnız bu hesap bağlanınca "
+                                 "etkin olur.",
+    "field.MT5_LIVE_SERVER": "Canlı hesap sunucusu",
+    "field.MT5_LIVE_SERVER.help": "Gerçek hesabın sunucu adı, MT5'te göründüğü gibi (örn. Exness-MT5Real8).",
+    "field.MT5_LIVE_PASSWORD": "Canlı hesap şifresi",
+    "field.MT5_LIVE_PASSWORD.help": "Yalnız yazılır, geri gösterilmez; şifreli değil, DATA_DIR/ui-secrets.json (izin 600) "
+                                    "içinde saklanır. MT5 açılırken başlangıç dosyasına yazılır, 60 sn sonra silinir.",
+    "restart.mt5_profile": "Hesap profilleri MT5 açılırken okunur: değişiklik bir sonraki MT5 açılışında (hesap değiştiren "
+                           "mod geçişi ya da servis yeniden başlatma) geçerli olur.",
+    "note.mt5_profile_incomplete": "Bir hesap profili eksik: hesap numarası, şifre ve sunucunun üçü de gerekli; eksik "
+                                   "profil kullanılmaz.",
+    "note.mt5_profiles": "Demo ve canlı hesap ayrı tanımlanırsa mod değişince MT5 o hesapla yeniden başlar (1-3 dk). "
+                         "Hiç profil yoksa tek hesap (MT5_LOGIN) kullanılır.",
+    # mode switch with account profiles (two human channels); front end translates the keys
+    "profile.no_profile": "Hedef mod için hesap profili tanımlı değil: hesap olduğu gibi kalır.",
+    "profile.same_account": "Bağlı hesap zaten bu profil: MT5 yeniden başlatılmaz.",
+    "profile.restart_unavailable": "MT5 yeniden başlatılamıyor (imaj dışında): hesap olduğu gibi kalır.",
+    "profile.dry_keeps_account": "dry modu hesabı değiştirmez.",
+    "switch.restarting": "MT5 hedef hesapla yeniden başlatılıyor.",
+    "switch.waiting_for_account": "Hedef hesabın EA senkronu bekleniyor.",
+    "switch.failed": "Hesap değişimi başarısız; mod değişmedi.",
+    "switch.failed_demo": "Demo hesap süresinde bağlanmadı; demo modu gerçek hesapta işlem yapmaz.",
+    "error.open_positions_ack_required": "Ayrılan hesapta açık pozisyon/bekleyen emir var: hesap değişince bunlar bu "
+                                         "sistemce yönetilmez. Onay kutusunu (Telegram'da ACIK) işaretleyin.",
+    "error.profile_switch_failed": "Hesap değişimi başarısız; mod değişmedi.",
+    "error.terminal_restart_unavailable": "MT5 terminali buradan yeniden başlatılamıyor (imajın içinde değil); hesap "
+                                          "değiştiren geçiş yapılamaz.",
     "note.unprotected_read_only": "Panel korumasız (UI_AUTH=off ya da kimliksiz kullanıcı): kurulum değerleri yalnız "
                                   "okunur. Komuta girişi veya panel parolasıyla girin.",
     "note.password_optional": "Komuta girişi iletiliyorsa parola sorulmaz; yoksa panel parolası zorunludur "
@@ -138,6 +186,12 @@ FIELDS: list[Field] = [
     Field("MT5_LOGIN", "text", "secret", "mt5", restart="restart.mt5_start_script"),
     Field("MT5_SERVER", "text", "setting", "mt5", restart="restart.mt5_start_script"),
     Field("MT5_PASSWORD", "secret", "secret", "mt5", restart="restart.mt5_start_script"),
+    Field("MT5_DEMO_LOGIN", "text", "secret", "mt5_accounts", restart="restart.mt5_profile"),
+    Field("MT5_DEMO_SERVER", "text", "setting", "mt5_accounts", restart="restart.mt5_profile"),
+    Field("MT5_DEMO_PASSWORD", "secret", "secret", "mt5_accounts", restart="restart.mt5_profile"),
+    Field("MT5_LIVE_LOGIN", "text", "secret", "mt5_accounts", restart="restart.mt5_profile"),
+    Field("MT5_LIVE_SERVER", "text", "setting", "mt5_accounts", restart="restart.mt5_profile"),
+    Field("MT5_LIVE_PASSWORD", "secret", "secret", "mt5_accounts", restart="restart.mt5_profile"),
     Field("DEFAULT_SYMBOL", "text", "pref", "trading", live="pref"),
     Field("DEFAULT_LOT", "number", "pref", "trading", live="pref"),
     Field("SYMBOL_ALIASES", "text", "pref", "trading", live="pref"),
@@ -147,6 +201,8 @@ SECRET_NAMES = [f.name for f in FIELDS if f.store == "secret"]
 SETTING_SCHEMA = [
     Setting("UI_LANGUAGE", "choice", "tr", "Panel dili", choices=list(LANGUAGES)),
     Setting("MT5_SERVER", "str", "", "MT5 sunucusu", pattern=MT5_SERVER_RE.pattern[1:-1], max_length=64),
+    Setting("MT5_DEMO_SERVER", "str", "", "Demo hesap sunucusu", pattern=MT5_SERVER_RE.pattern[1:-1], max_length=64),
+    Setting("MT5_LIVE_SERVER", "str", "", "Canlı hesap sunucusu", pattern=MT5_SERVER_RE.pattern[1:-1], max_length=64),
 ]
 assert not (set(BY_NAME) & NEVER_EDITABLE), "a money/security lock entered the wizard schema"
 assert {s.name for s in SETTING_SCHEMA} == {f.name for f in FIELDS if f.store == "setting"}
@@ -205,6 +261,11 @@ def validate(name: str, value: Any, *, max_lot: float | None = None) -> Any:
     if not isinstance(value, str):
         raise ValueError(f"{name}: metin bekleniyor / text expected")
     v = value.strip()
+    if name in PROFILE_BASE:  # same rules as the single account, message names the profile field
+        try:
+            return validate(PROFILE_BASE[name], v)
+        except ValueError as exc:
+            raise ValueError(str(exc).replace(PROFILE_BASE[name], name, 1)) from None
     if name == "UI_LANGUAGE":
         if v not in LANGUAGES:
             raise ValueError("UI_LANGUAGE: tr veya en / tr or en")
@@ -346,6 +407,26 @@ class RuntimeConfig:
         src = "ui" if any(r["source"] == "ui" for r in rs) else "env"
         return (rs[0]["value"] or None, rs[1]["value"] or None, rs[2]["value"] or None, src)
 
+    def profile(self, name: str, *, with_password: bool = False) -> dict:
+        """One account profile (``demo``/``live``): ``{login, server, configured, source[, password]}``. ``configured``
+        needs all three values; ``source`` is ``ui`` if any value comes from the panel, ``env`` if any from the
+        environment, else ``None``. The password is returned only with ``with_password`` (the ini helper)."""
+        if name not in PROFILES:
+            raise KeyError(name)
+        p = name.upper()
+        rs = {k: self.resolve(f"MT5_{p}_{k}") for k in ("LOGIN", "PASSWORD", "SERVER")}
+        srcs = {r["source"] for r in rs.values() if r["value"]}
+        login, password, server = (str(rs[k]["value"] or "").strip() or None for k in ("LOGIN", "PASSWORD", "SERVER"))
+        out = {"login": login, "server": server, "configured": bool(login and password and server),
+               "password_set": bool(password),
+               "source": "ui" if "ui" in srcs else ("env" if "env" in srcs else None)}
+        if with_password:
+            out["password"] = password
+        return out
+
+    def profiles_configured(self) -> bool:
+        return any(self.profile(n)["configured"] for n in PROFILES)
+
     # -- writes
     def save(self, name: str, value: Any) -> None:
         f = BY_NAME[name]
@@ -475,35 +556,137 @@ class TelegramControl:
 # --------------------------------------------------------------------------- start-script helper
 
 
-def write_mt5_ini(path: str | os.PathLike[str], config: RuntimeConfig | None = None) -> int:
-    """Append ``[Common] Login/Password/Server`` (panel > env) to the MT5 start-up ini. Exit codes: 0 written,
-    3 incomplete (nothing written). The password is written to the file only (mode 600), never printed."""
+def _ini_safe(login: str, password: str, server: str, *, strict: bool) -> bool:
+    """No control characters (no ini line injection); profiles also match the wizard's login/server rules."""
+    if not all(_no_controls(v) for v in (login, password, server)):
+        return False
+    if strict and not (MT5_LOGIN_RE.match(login) and MT5_SERVER_RE.match(server) and len(password) <= MAX_MT5_PASSWORD):
+        return False
+    return True
+
+
+def _switch_timeout_min() -> float:
+    from stack_kit import env_float
+
+    try:
+        v = float(env_float("ACCOUNT_SWITCH_TIMEOUT_MIN", 10.0))
+    except Exception:
+        v = 10.0
+    return min(max(v, 1.0), 120.0) if v == v else 10.0
+
+
+def choose_profile(cfg: RuntimeConfig, *, env_mode: str | None = None, now: float | None = None,
+                   timeout_min: float | None = None) -> tuple[str | None, str]:
+    """Which account profile MT5 logs in with at this start: ``(name | None, reason)``; ``None`` = legacy single
+    account (no complete profile, or none fits). Order: a pending ``account_switch`` in the persisted, HMAC-checked
+    mode selection (a timed-out live switch falls back to its previous profile), the selection's ``profile``, the
+    boot ``MODE`` (``live`` -> live, anything else -> demo), else ``None``."""
+    import time as _time
+
+    from .mode_state import read_selection
+
+    profs = {n: cfg.profile(n) for n in PROFILES}
+    if not any(p["configured"] for p in profs.values()):
+        return None, "no profile configured"
+    now = _time.time() if now is None else now
+    mode = (env_mode if env_mode is not None else (env_str("MODE", "demo") or "demo")).strip().lower()
+    rec = read_selection(cfg.base, now=now, env_mode=mode)   # the same check as the core's restore (env wins)
+    if rec is not None:
+        skip_saved = False
+        sw = rec.get("account_switch")
+        if isinstance(sw, dict) and sw.get("target") in PROFILES:
+            target = sw["target"]
+            timeout_s = (timeout_min if timeout_min is not None else _switch_timeout_min()) * 60
+            expired = now >= float(sw.get("requested_at") or 0) + timeout_s
+            if not expired and profs[target]["configured"]:
+                return target, "pending account switch"
+            if expired and target == "live":
+                prev = sw.get("from_profile")
+                if prev in PROFILES and profs[prev]["configured"]:
+                    return prev, "live account switch timed out: previous profile"
+                skip_saved = True  # never keep logging in to the live account of a switch that failed
+        p = rec.get("profile")
+        if not skip_saved and p in PROFILES and profs[p]["configured"]:
+            return p, "saved mode selection"
+    boot = "live" if mode == "live" else "demo"
+    if profs[boot]["configured"]:
+        return boot, f"boot MODE={mode}"
+    return None, f"no complete {boot} profile for the boot mode"
+
+
+def write_mt5_ini(path: str | os.PathLike[str], config: RuntimeConfig | None = None, *, env_mode: str | None = None,
+                  now: float | None = None) -> int:
+    """Append ``[Common] Login/Password/Server`` to the MT5 start-up ini: the selected account profile
+    (:func:`choose_profile`), else the single account (panel > env). Exit codes: 0 written, 3 nothing to write,
+    4 a profile was selected but its values are unsafe (nothing written; the start script must NOT fall back to the
+    environment), 5 a profile exists (panel or env) but no account can be chosen safely (nothing written; the start
+    script must NOT use the legacy/env account; MT5 then keeps its own saved login and the core's live account guard
+    decides). The password is written to the file only (mode 600), never printed or passed as an argument."""
     cfg = config or RuntimeConfig()
-    login, password, server, source = cfg.mt5_login()
-    if not (login and password and server):
-        print("[mt5] MT5_LOGIN / MT5_PASSWORD / MT5_SERVER eksik (panel ve ortam): MT5 kayıtlı girişi kullanacak "
-              "(VNC ile giriş yap)")
-        return 3
-    for v in (login, password, server):
-        if not _no_controls(v):
+    name, why = choose_profile(cfg, env_mode=env_mode, now=now)
+    if name is None and _any_profile(cfg):
+        print(f"[mt5] UYARI: hesap profili var ama güvenle seçilemedi ({why}); otomatik giriş atlandı, eski tek hesaba "
+              "düşülmez (MT5 kayıtlı girişini kullanır; canlı hesap koruması karar verir)")
+        return 5
+    if name is not None:
+        prof = cfg.profile(name, with_password=True)
+        login, password, server, source = prof["login"], prof["password"], prof["server"], prof["source"]
+        if not _ini_safe(login, password, server, strict=True):
+            print(f"[mt5] UYARI: {name} hesap profilinde geçersiz karakter; otomatik giriş atlandı")
+            return 4
+        label = f"{name} profili ({why})"
+    else:
+        login, password, server, source = cfg.mt5_login()
+        if not (login and password and server):
+            print("[mt5] MT5_LOGIN / MT5_PASSWORD / MT5_SERVER eksik (panel ve ortam): MT5 kayıtlı girişi kullanacak "
+                  "(VNC ile giriş yap)")
+            return 3
+        if not _ini_safe(login, password, server, strict=False):
             print("[mt5] UYARI: otomatik giriş değerinde geçersiz karakter; atlandı")
             return 3
+        label = "tek hesap"
     p = Path(path)
     fd = os.open(p, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
     with os.fdopen(fd, "a", encoding="utf-8", newline="") as fh:
         fh.write(f"[Common]\r\nLogin={login}\r\nPassword={password}\r\nServer={server}\r\n")
     os.chmod(p, 0o600)
-    print(f"[mt5] hesap bilgileri başlangıç dosyasında ({'panel' if source == 'ui' else 'ortam'}): "
+    print(f"[mt5] hesap bilgileri başlangıç dosyasında: {label}, {'panel' if source == 'ui' else 'ortam'}: "
           f"{mask_login(login)} @ {server}")
     return 0
+
+
+def _any_profile(cfg: RuntimeConfig) -> bool:
+    """Any demo/live profile value present (panel or env), complete or not."""
+    for n in PROFILES:
+        p = cfg.profile(n)
+        if p.get("login") or p.get("server") or p.get("password_set"):
+            return True
+    return False
+
+
+def _profile_traces(data_dir: str | os.PathLike[str] | None) -> bool:
+    """Crash path of the helper (config unreadable): is there any sign of a profile (env, or the panel store files)?"""
+    if any(os.environ.get(f"MT5_{p}_{k}") for p in ("DEMO", "LIVE") for k in ("LOGIN", "SERVER", "PASSWORD")):
+        return True
+    base = Path(data_dir) if data_dir else default_data_dir()
+    for f in ("ui-secrets.json", "ui-settings.db"):
+        try:
+            raw = (base / f).read_bytes()
+        except OSError:
+            continue
+        if b"MT5_DEMO_" in raw or b"MT5_LIVE_" in raw:
+            return True
+    return False
 
 
 def _main(argv: list[str]) -> int:
     if len(argv) == 2 and argv[0] == "mt5-ini":
         try:
             return write_mt5_ini(argv[1])
-        except Exception as exc:  # never print a value; the script falls back to the environment
+        except Exception as exc:  # never print a value
             print(f"[mt5] UYARI: panel ayarları okunamadı ({type(exc).__name__})")
+            if _profile_traces(None):
+                return 5      # a profile exists: never fall back to the legacy env account
             return 1
     print("usage: python -m mt5_trader.runtime_config mt5-ini <startup.ini>", file=sys.stderr)
     return 2

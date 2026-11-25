@@ -118,6 +118,18 @@ Tek servis (köprüsüz, `BRIDGE_MT5_URL=local`): [COMBINED.md](COMBINED.md).
 - **Gelen webhook** (ör. TradingView): plugin'de `@hook("tv", body_secret_field="secret")` (beceri: `add-hook`); işlem
   açacaksa aracı yine `confirm` akışıyla çağır.
 
+## Otomatik emirlerde stop-loss: `BRIDGE_REQUIRE_SL`
+
+HTTP köprüsü, MCP, bir eklenti ya da AI bot üzerinden çağrılan `mt5.buy` / `mt5.sell` `sl` taşımalı (varsayılan
+`BRIDGE_REQUIRE_SL=true`), piyasa ve bekleyen emirler için aynı; yoksa çağrı daha önizleme adımında
+`{"ok": false, "error": {"code": "sl_required", ...}}` döner ve hiçbir şey kuyruğa girmez. `sl: 0` ile `mt5.modify`
+(SL'yi kaldırmak) da aynı şekilde reddedilir; taşımak serbesttir. SL giriş / güncel fiyata
+`SL_MAX_DISTANCE_PERCENT` (varsayılan 20) içinde olmalı, yoksa `sl_invalid` (en küçük stop mesafesi aracı kurumun
+denetimidir). nan / inf her çağıran için reddedilir (`invalid_args`). Telegram komutları ve panel eylemleri bir kişinin
+kendi emirleridir, muaftır. Kendi sistemini bağlayıp SL'siz emir istiyorsan `BRIDGE_REQUIRE_SL=false` ver (yalnız ortam
+değişkeni; sorumluluk sende). Python stratejilerinin kendi anahtarı var: `BOT_REQUIRE_SL`
+([WRITE-A-STRATEGY](WRITE-A-STRATEGY.md)).
+
 ## Otomasyonda çift emir önleme: `idempotency_key`
 
 n8n, TradingView webhook'u veya bir betik aynı isteği **iki kez** gönderebilir (zaman aşımında yeniden deneme, ağ kopması,

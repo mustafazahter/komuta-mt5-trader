@@ -72,7 +72,9 @@ services:
       - name: MODE
         value: demo               # açılış modu: demo | dry | live (live yalnız LIVE_ACK=I-ACCEPT-THE-RISK ile)
       - name: MODE_OVERRIDE_TTL_HOURS
-        value: "12"               # panel/Telegram ile canlıya geçiş (yalnız bellekte) bu kadar saat sonra MODE'a döner
+        value: "0"                # 0 = süresiz; >0: panel/Telegram ile seçilen canlı mod bu kadar saat sonra MODE'a döner
+      - name: ACCOUNT_SWITCH_TIMEOUT_MIN
+        value: "10"               # ayrı demo/canlı hesap profilleriyle: hedef hesap bu kadar dk içinde görünmezse geçiş iptal
       - name: CONFIRM_TRADES
         value: "true"             # her para hareketi Telegram'da Onayla/İptal düğmesi
       - name: DEFAULT_SYMBOL
@@ -92,6 +94,12 @@ services:
         value: "3"
       - name: BOT_DAILY_LOSS_PERCENT
         value: "3"                # aşılırsa kill-switch: bot durur, pozisyonları kapanır
+      - name: BOT_REQUIRE_SL
+        value: "true"             # strateji emirleri SL'siz reddedilir (panel/Telegram elle emirleri muaf)
+      - name: BRIDGE_REQUIRE_SL
+        value: "true"             # köprü/MCP/eklenti emirleri SL'siz reddedilir; false = sorumluluk sende
+      - name: LIMIT_BREACH_REMINDER_MIN
+        value: "60"               # durmuş birim sınırı aşınca hatırlatma aralığı (dk; 0 = yok); otomatik kapatma yok
       # --- dinleyiciler: köprü yalnız konteyner içinde; EA dinleyicisi her zaman 127.0.0.1
       - name: HTTP_HOST
         value: 127.0.0.1

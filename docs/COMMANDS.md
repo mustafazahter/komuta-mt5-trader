@@ -11,6 +11,12 @@ Every command also has a panel equivalent (the bot and the panel are optional la
 see the parity matrix in [ADMIN-UI.md → 2a](ADMIN-UI.md#2a-action-registry-telegram-parity). The panel uses its own
 two-step confirmation (and a typed phrase in live mode), also when `CONFIRM_TRADES=false`.
 
+**Panel-only protections.** The live phrase for money actions, the 50% typo guard (price/SL/TP far from a fresh quote,
+`no_quote` without one), the rate limits (30 actions/min, 5 open confirmations) and "no new orders during a kill-switch
+cleanup" exist only in the panel. Telegram has only its confirm button, and with `CONFIRM_TRADES=false` Telegram trade
+commands run in one step (`/mod` and bot/strategy start keep their button). The mode guards, limits and `BOT_*`
+ceilings apply to both. Full list: [SAFETY.md](SAFETY.md).
+
 The bot answers only chats in `ALLOWED_CHAT_IDS`; to anyone else only `/id` and `/start` (tells the chat id).
 
 ## Opening trades: `/al` (buy), `/sat` (sell)
@@ -78,9 +84,16 @@ All of them need a confirm button. The bot manages only positions/orders it open
 |---|---|
 | `/mod dry` · `/mod demo` | preview (from → to, account, open positions) with a confirm button; only the sender can press it |
 | `/mod live` | the same preview (masked login, server, demo/real) + confirm button, then **send `LIVE I-ACCEPT-THE-RISK` in the same chat within 60 s** (same user); a wrong phrase or a timeout changes nothing |
+| `/mod demo` · `/mod live` with account profiles | when the target profile is another MT5 account the preview adds the account switch (MT5 restarts, 1-3 min offline) and the open positions / pending orders of the account being left. If that account is not a demo account and has any, **send `ACIK` in the same chat within 60 s** after the button (after the phrase for live); otherwise nothing changes (`open_positions_ack_required`). A live switch answers "🔄 …" and becomes live only when the live account reports (alert); see [SETUP](SETUP.md) |
 
-The switch is runtime only: a restart returns to the `MODE` environment variable, and a live switch reverts after
-`MODE_OVERRIDE_TTL_HOURS` (default 12). Live needs the EA connected, a known account kind, no live switch in the last
+While an account switch is in flight every other `/mod <mode>` is refused (`account_switch_pending`); `/mod <current mode>`
+cancels the pending switch (confirm button; MT5 may still log into the other account, the account guard keeps trading
+blocked until the account matches); while the mode is `locked`, `/mod dry` or `/mod demo` cancels it and switches there. Live stays bound to its account: if MT5 ends up on another account, live is
+stopped and the chat gets an alert.
+
+The choice is saved and restored after a restart (a saved live only for the same MT5 account and a protected panel;
+otherwise the boot mode returns and the chat gets an alert). `MODE_OVERRIDE_TTL_HOURS` (default 0 = never) can make a
+live choice revert after that many hours. Live needs the EA connected, a known account kind, no live switch in the last
 10 minutes and at most 3 per hour; switching to dry/demo always works. The confirm button is shown even with
 `CONFIRM_TRADES=false`. The preview lists the bots/strategies that will be stopped: every mode change (and a live
 expiry) stops running units without closing their positions; restart them with the normal confirmation. Open

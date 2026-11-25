@@ -73,6 +73,20 @@ a record in `dry`) → lot/SL/TP validation and risk rules (`MAX_LOT`, `MAX_RISK
 just before it is queued, the strategy state and limits are checked **again** (if the kill-switch fired in between, the order does not go).
 A blocked order raises `ToolError`; if you do not catch it, it counts as a strategy error.
 
+**A stop loss is required.** Every `ctx.buy` / `ctx.sell` must pass `sl=<price>` (a price level, not a distance);
+without it the order is refused with `ToolError` code `sl_required` (`BOT_REQUIRE_SL`, default `true`, environment
+only). `ctx.modify(ticket, sl=0)` (removing the SL) is refused the same way; moving it is fine. The SL must lie within
+`SL_MAX_DISTANCE_PERCENT` (default 20) of the entry / current price, else `sl_invalid`; nan / inf are refused
+(`invalid_args`). Keep it simple, e.g.
+the lowest low of the last bars for a buy:
+
+```python
+recent = bars[-10:]
+await ctx.buy(0.01, sl=min(b.low for b in recent))   # sell: sl=max(b.high for b in recent)
+```
+
+That rule is only an example (the same one `strategies/ornek_ma_cross.py` uses); use your own.
+
 ## Error isolation
 
 An exception in `on_bar` does not affect the core: a `strategy.error` event + a Telegram ⚠️; after **3 consecutive errors** the strategy stops
@@ -96,7 +110,7 @@ from mt5_trader.algo import StrategyDef
 
 async def on_bar(ctx, bars):
     if not ctx.positions:
-        await ctx.buy(0.01)
+        await ctx.buy(0.01, sl=bars[-1].low - 5)   # a stop loss is required (BOT_REQUIRE_SL)
 
 def test_mine():
     async def go():
@@ -123,4 +137,5 @@ call `mt5.strategy_start` in two steps with `curl`; the simulator produces fixed
 
 - The strategy file is loaded at start; a broken file does not crash the service (`/botlar` → error).
 - Do not write code that switches off the limits/kill-switch; do not bypass the core's `trader.submit` and put commands to the EA directly in the queue.
+- Pass an SL with every order (`sl=`); do not try to open without one or remove it later.
 - There is no backtesting for your own strategy in this repo; try it on a demo account first.

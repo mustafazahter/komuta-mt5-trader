@@ -6,6 +6,7 @@ import asyncio
 import logging
 import re
 import sqlite3
+from pathlib import Path
 
 import httpx
 import pytest
@@ -89,7 +90,7 @@ def test_transition_matrix(boot_mode, boot_ack, boot_eff, target):
     run(go())
 
 
-def test_runtime_only_new_instance_starts_in_boot_mode(tmp_path):
+def test_choice_lives_only_in_the_mode_file_not_the_db_or_env(tmp_path):
     async def go():
         db = tmp_path / "t.db"
         e = Env(mode="demo", store=Store(db))
@@ -103,8 +104,11 @@ def test_runtime_only_new_instance_starts_in_boot_mode(tmp_path):
         values = " ".join(str(r[0]) for r in con.execute("SELECT value FROM settings"))
         con.close()
         assert not any("mode" in k for k in keys) and "override" not in values
+        # persistence is ONLY the HMAC'd mode-state.json in DATA_DIR (tests/test_mode_persistence.py): another
+        # DATA_DIR (no file) boots in the environment mode
         e2 = Env(mode="demo", store=Store(db))
         assert e2.settings.effective_mode == "demo" and modes(e2).info()["override"] is False
+        assert (Path(e.settings.data_dir) / "mode-state.json").exists()
         await e2.aclose()
         # a fresh Settings object never carries an override, whatever the environment says
         assert Settings().mode_override is None and Settings().active_override() is None
@@ -115,12 +119,12 @@ def test_runtime_only_new_instance_starts_in_boot_mode(tmp_path):
 
 def test_live_override_expires_back_to_boot_mode(caplog):
     async def go():
-        e = Env(mode="demo")
+        e = Env(mode="demo", mode_override_ttl_h=12)
         c = with_clock(e)
         await online(e)
         m = modes(e)
         info = m.apply("live", actor="t", channel="telegram")
-        assert info["override_expires_at"] is not None and e.settings.mode_override_ttl_h == 12.0
+        assert info["override_expires_at"] is not None and e.settings.mode_override_ttl_h == 12
         c.t += 12 * H - 1
         assert e.settings.effective_mode == "live"
         c.t += 2
@@ -239,7 +243,7 @@ def test_unprotected_panel_refuses_every_mode_change(tmp_path):
 
 def test_panel_live_switch_phrase_and_preview(tmp_path):
     async def go():
-        ui = await UI(tmp_path, with_units=False).login()
+        ui = await UI(tmp_path, with_units=False, mode_override_ttl_h=12).login()
         e = ui.env
         await online(e)
         e.sim.bot_open(e.settings.magic, "buy", 0.02)
@@ -361,7 +365,7 @@ def test_live_switch_preconditions_recheck_at_confirm(tmp_path):
 
 def test_mode_change_invalidates_pending_confirmations(tmp_path):
     async def go():
-        ui = await UI(tmp_path, with_units=False).login()
+        ui = await UI(tmp_path, with_units=False, mode_override_ttl_h=12).login()
         e = ui.env
         c = with_clock(e)
         await online(e)
@@ -426,7 +430,7 @@ def test_ea_receives_new_mode_bot_policy_and_positions_untouched():
 
 def test_audit_lines(tmp_path, caplog):
     async def go():
-        ui = await UI(tmp_path, with_units=False).login()
+        ui = await UI(tmp_path, with_units=False, mode_override_ttl_h=12).login()
         e = ui.env
         await online(e)
         with caplog.at_level(logging.INFO):
@@ -437,7 +441,7 @@ def test_audit_lines(tmp_path, caplog):
         switch = [r for r in caplog.records if r.name == "mt5_trader.mode" and "MODE SWITCH actor=" in r.getMessage()]
         assert len(switch) == 1 and switch[0].levelno == logging.WARNING
         msg = switch[0].getMessage()
-        assert "actor=panel:admin" in msg and "channel=panel" in msg and "demo -> live" in msg
+        assert "actor=panel:user-" in msg and "admin" not in msg and "channel=panel" in msg and "demo -> live" in msg
         assert re.search(r"expires=\d{4}-\d\d-\d\dT", msg)
         assert any("UI action refused" in x and "mode.set" in x and "mode_unchanged" in x for x in lines)
         joined = "\n".join(lines)
@@ -480,6 +484,12 @@ def test_no_tool_bridge_mcp_or_plugin_can_change_the_mode():
         for path in [*(ROOT / "src" / "mt5_trader").glob("*.py"), *(ROOT / "plugins").glob("*.py"),
                      *(ROOT / "strategies").glob("*.py"), *(ROOT / "stack_kit").glob("*.py")]:
             if path.name in allowed and path.parent.name == "mt5_trader":
+                continue
+            if path.name == "core.py" and path.parent.name == "mt5_trader":
+                # the core only READS the live-account check flag (fail closed), never switches
+                text = path.read_text(encoding="utf-8")
+                assert "mode_override" not in text and ".apply(" not in text
+                assert text.count("mode_control") == 1 and 'getattr(self, "mode_control", None)' in text
                 continue
             if path.name == "algo.py" and path.parent.name == "mt5_trader":
                 # the algo layer may only apply a pending TTL expiry (tick), never switch
@@ -547,7 +557,7 @@ def test_telegram_status_and_non_live_switch():
 
 def test_telegram_live_switch_with_phrase_reply_and_status():
     async def go():
-        e = Env(mode="demo")
+        e = Env(mode="demo", mode_override_ttl_h=12)
         await online(e)
         fake = FakeTelegram()
         bot = tbot(e, fake)
@@ -696,7 +706,7 @@ def test_strategy_started_in_dry_is_stopped_by_switch_to_live_and_sends_nothing(
 
 def test_live_to_demo_with_real_account_stops_units_no_kill_no_close_and_warns():
     async def go():
-        e = Env(mode="demo", account="real", strategies=buying_strategy(), algo_bots={"demo-bot": make_bot()})
+        e = Env(mode="demo", account="real", strategies=buying_strategy(), algo_bots={"demo-bot": make_bot()}, mode_override_ttl_h=12)
         c = with_clock(e)
         await online(e)
         m = modes(e)
@@ -736,7 +746,7 @@ def test_live_to_demo_with_real_account_stops_units_no_kill_no_close_and_warns()
 
 def test_ttl_expiry_before_sync_stops_a_strategy_before_its_next_order():
     async def go():
-        e = Env(mode="demo", strategies=buying_strategy())
+        e = Env(mode="demo", strategies=buying_strategy(), mode_override_ttl_h=12)
         c = with_clock(e)
         e.sim.bars[("XAUUSD", "H1")] = bars_up_to(51, 2000)
         await online(e)
@@ -751,7 +761,7 @@ def test_ttl_expiry_before_sync_stops_a_strategy_before_its_next_order():
 
 def test_ttl_expiry_warning_log_with_real_account(caplog):
     async def go():
-        e = Env(mode="demo", account="real")
+        e = Env(mode="demo", account="real", mode_override_ttl_h=12)
         c = with_clock(e)
         await online(e)
         modes(e).apply("live", actor="t", channel="panel")
@@ -935,7 +945,7 @@ def test_strategy_start_refused_when_mode_changes_between_guard_and_state(monkey
 
 def test_ttl_expiry_is_applied_before_a_strategy_order_without_any_sync():
     async def go():
-        e = Env(mode="demo", strategies=buying_strategy(), result_wait_s=0.3)
+        e = Env(mode="demo", strategies=buying_strategy(), result_wait_s=0.3, mode_override_ttl_h=12)
         c = with_clock(e)
         await online(e)
         modes(e).apply("live", actor="t", channel="panel")
@@ -981,7 +991,7 @@ def test_telegram_mod_refused_with_empty_or_changed_allow_list(monkeypatch):
 
 def test_panel_confirm_refused_after_ttl_revert_applied_by_tick(tmp_path):
     async def go():
-        ui = await UI(tmp_path, with_units=False).login()
+        ui = await UI(tmp_path, with_units=False, mode_override_ttl_h=12).login()
         e = ui.env
         c = with_clock(e)
         await online(e)

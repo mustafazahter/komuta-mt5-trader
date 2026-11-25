@@ -75,17 +75,43 @@ and apply when the service restarts.
 
 **Changing the trading mode.** The **boot mode** is the environment: `MODE` (`demo`/`dry`/`live`) and `LIVE_ACK` are
 changed in the Komuta console (service environment variables) followed by a redeploy; `live` also needs
-`LIVE_ACK=I-ACCEPT-THE-RISK`. At runtime the mode can also be switched, in memory only (a restart returns to the boot mode):
+`LIVE_ACK=I-ACCEPT-THE-RISK`. At runtime the mode can also be switched; the choice is saved in `DATA_DIR` and restored after a restart
+(a saved live only for the same MT5 account; otherwise the boot mode returns with a Telegram alert):
 
 - **Panel:** action `mode.set` (Actions → "Modu değiştir") → preview (shows the masked account, server, demo/real, open
   positions) → confirm; for live also type `LIVE I-ACCEPT-THE-RISK`. The panel must be protected (signed in).
 - **Telegram:** `/mod dry`, `/mod demo` or `/mod live` → "Onayla" button; for live, then send `LIVE I-ACCEPT-THE-RISK`
   in the same chat within 60 s.
 - Live needs the EA connected, a known account kind, no live switch in the last 10 minutes and fewer than 3 in the last
-  hour. A runtime live switch reverts to the boot mode after `MODE_OVERRIDE_TTL_HOURS` (default 12, `0` = never).
-  Switching to dry/demo always works. Every mode change stops running bots/strategies (positions are not closed;
+  hour. A live switch reverts to the boot mode only if `MODE_OVERRIDE_TTL_HOURS` is set (default `0` = never).
+  Switching to dry/demo always works. If you change `MODE` in the environment and restart, the saved choice is ignored
+  (alert) and MT5 logs in with the account of the new boot mode: the environment wins. With `MODE=live` and any account
+  profile value, complete the live profile: otherwise live is locked (`live_profile_missing`). Without any profile
+  (single account) `MODE=live` trades on whatever account MT5 is logged into (no account binding). Every mode change stops running bots/strategies (positions are not closed;
   restart them with the normal confirmation). With a real account, demo/dry refuse every trade including closing:
   manage open positions from the remote screen or switch back. Details: [SECURITY](SECURITY.md#runtime-mode-switch-panel--telegram-only).
+
+**Separate demo and live accounts (account profiles, optional).** Instead of one account you can give two: a demo
+account and a real (live) account. Then switching to demo logs MT5 in to the demo account and switching to live logs it
+in to the real account; `dry` keeps whatever account is connected. Without any profile everything above stays as it is.
+
+- **Add the two accounts:** panel setup wizard, group "MT5 accounts": `MT5_DEMO_LOGIN`, `MT5_DEMO_SERVER`,
+  `MT5_DEMO_PASSWORD` and `MT5_LIVE_LOGIN`, `MT5_LIVE_SERVER`, `MT5_LIVE_PASSWORD` (all three per account; the server
+  exactly as MT5 shows it, e.g. `Exness-MT5Trial9` / `Exness-MT5Real8`). Or as environment variables (passwords as
+  `sensitive: true` secrets with `valueFrom.secret`). Passwords are write-only and never shown back; logins are masked.
+- **Which account MT5 starts with:** the saved mode choice (a pending account switch first), else the boot `MODE`
+  (`live` → live account, `demo`/`dry` → demo account), else the single `MT5_LOGIN` account.
+- **What a switch does:** after the normal confirmations, running bots/strategies stop, the choice is saved and MT5
+  restarts with the other account. **Expected downtime: about 1-3 minutes** (graceful MT5 close, start, broker login,
+  EA reconnect); no orders can be sent meanwhile. Switching to **live** becomes effective only when the EA reports the
+  live account; if it does not show up within `ACCOUNT_SWITCH_TIMEOUT_MIN` (default 10 minutes) the switch is cancelled
+  and the mode stays as it was (Telegram alert). Switching to **demo** changes the mode at once (demo never trades a
+  real account). Live still needs the phrase and every precondition.
+- **Open positions:** logging out of an account closes nothing; its positions and pending orders stay open at the broker
+  and are no longer managed by this system (no SL/TP changes, no closes from the panel or Telegram until you switch back).
+  The preview lists them. Leaving a real account with open positions/orders needs an explicit acknowledgement: the
+  checkbox in the panel dialog, or typing `ACIK` after the phrase in Telegram. Close them first if you do not want them
+  left open.
 
 ## 3. Verify the EA is connected
 
@@ -105,9 +131,12 @@ docker compose up --build        # the image is linux/amd64 only
 
 Remote screen: `http://127.0.0.1:3000` (password in `.env` → `PASSWORD`). Bridge/MCP: `http://127.0.0.1:8081` (only from this machine).
 
-Optional variables in `.env.example`: `MODE_OVERRIDE_TTL_HOURS=12` (a temporary mode switch from the panel/Telegram returns
+Optional variables in `.env.example`: `MODE_OVERRIDE_TTL_HOURS=0` (a live choice from the panel/Telegram returns
 to the boot mode after this many hours; 0 = never), `VNC_PROXY_ENABLED=false` (remote screen under `/ui/vnc/`),
 `VNC_UPSTREAM_PORT=3000`, `VNC_MAX_SESSIONS=2` (1-2), `VNC_IDLE_TIMEOUT_S=900` (at least 30). See [ADMIN-UI](ADMIN-UI.md#6-environment-variables).
+`BOT_REQUIRE_SL=true` and `BRIDGE_REQUIRE_SL=true`: strategy and bridge/MCP orders must carry a stop loss (panel and
+Telegram orders never need one); `LIMIT_BREACH_REMINDER_MIN=60`: reminder interval for a stopped bot/strategy whose
+positions exceed a limit (`0` = no reminder). See [SECURITY](SECURITY.md#stop-loss-rule-and-crash-recovery).
 
 > The Docker build was **not tried** in this repo (the development machine did not run amd64 Docker). The image is built on exactly the same
 > image as tradegram's working one on Komuta; the differences: package names, the core, the EA and the names in the scripts.

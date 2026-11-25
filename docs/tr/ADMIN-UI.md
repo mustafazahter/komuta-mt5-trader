@@ -51,6 +51,41 @@ Seçim tarayıcıda (`kui-lang`) ve sunucuda (`PUT /ui/api/wizard/UI_LANGUAGE`) 
 yoksa tarayıcı dili kullanılır. `<html lang>`, `<title>`, ipuçları ve aria etiketleri buna uyar; sayılar, tarihler ve para
 etkin yerel ayarla (`Intl`) yazılır. Dil değişince sayfa yeniden yüklenir.
 
+**Yeniden başlatma raporu (genel bakış).** `/overview` içinde `restart_report` varsa en üstte bir kart çıkar: yeniden
+başlatma sonrası mod (geri yüklendi / canlı geri yükleme bekliyor), açık pozisyonlu her birim (durum rozeti, işaret, ok ve
+kâr/zarar sözcüğüyle K/Z, sınır aşımı), kapalıyken kapanan pozisyonlar (toplamla) ve uygulanmayan komutlar (süresi doldu /
+sonucu bilinmiyor) için açılır listeler, bildirim metni ve bir birim sınırı aşmışsa YÜKSEK ÖNCELİK uyarısı. Sessiz sürüm
+sistemin geri geldiğini ve bir şey olmadığını söyler. **Kapat** her rapor (`at`) için tarayıcıda hatırlanır.
+
+**Durduruldu ama sınır aşıldı.** `stopped_over_limit` olan birim (botlar sayfası, yeniden başlatma raporu) sınır nedeniyle
+birlikte tehlike kutusu ve **Pozisyonları kapat** gösterir: tek pozisyon doğrudan `position.close` onayına gider, birden
+fazlaysa her ticket için ayrı onaylı bir liste açılır. Hiçbir şey otomatik kapatılmaz.
+
+**Mod geri yükleme, hesap profilleri.** Mod kartı "yeniden başlatma sonrası geri yüklendi", bekleyen canlı durumunu ("canlı,
+hesap denetimini bekliyor") ve süre yoksa "süresiz" gösterir. Hesap ve bağlantı sayfası demo ve canlı profilleri (maskeli
+numara, sunucu, kaynak, parmak iziyle eşleşen ETKİN), hesap kartında `account.profile` ve `profiles.switching.state`
+`idle` değilken ilerleme panelini (MT5 yeniden başlatılıyor → hesap bekleniyor → etkin / başarısız) `timeout_at`'e geri
+sayımla gösterir (sayfa `/connection`'ı 5 sn'de bir sorgular, sekme gizliyken durur). Sihirbazın 4. adımı "MT5 hesapları"
+demo ve canlı profil kartları (`mt5_accounts` alanları, yalnız yazılan şifreler, ortam rozeti / geçersiz kıl / sıfırla) ve
+yalnız hiçbir profil alanı dolu değilken tek hesap alanlarını içerir.
+
+**Hesap değiştiren mod geçişi.** `mode.set` penceresi `mode_change.account_switch` (nereden → nereye, MT5 yeniden başlar,
+önce birimler durur, ~1-3 dk, zaman aşımı) ve `account_note` gösterir. `open_positions.ack_required` ise ZORUNLU bir kutu
+("ayrıldığım hesaptaki pozisyonlar brokerda açık ve yönetimsiz kalır", sayılar ve birimlerle) çıkar; işaretlenince
+`ack_open_positions: true` ile yeni önizleme istenir (bayrak önizleme parametre özetine dahildir; yeni onay kimliği ve geri
+sayım) ve Onayla ancak o zaman açılır. Bekleyen canlı sonucu, canlının canlı hesap bağlanınca uygulanacağını ve zaman
+aşımında otomatik iptal edileceğini söyler. Emir formunda SL isteğe bağlıdır (stratejiler ve köprü çağıranlar SL vermeli;
+`sl_required`).
+
+**İsteğe bağlı panel şifresi (sihirbaz 2. adım).** `UI_AUTH=auto` ya da `password` ve henüz şifre yoksa adım
+"Panel şifresi koymak ister misiniz? (isteğe bağlı)" diye sorar: **Şifre belirle** (yeni + tekrar) ya da **Şimdilik atla**
+(yalnız bu çalıştırma için). Kayıtlı şifre varsa **Şifreyi değiştir** (mevcut + yeni + tekrar) sunar. Yalnız kitin CSRF
+korumalı `POST /ui/api/auth/password` ucuna gönderir (`{new}`, kayıtlı şifre varsa ayrıca `current`), her gönderimden sonra
+alanları temizler ve hiçbir şey saklamaz; sunucunun `weak_password` / `invalid_password` / `password_managed_by_env`
+mesajları alanın altında görünür; başarıda diğer oturumlar kapatılır. `UI_AUTH=komuta` iken yalnız şifreyle girişin kapalı
+olduğunu ve ortamda `UI_AUTH=auto` ile açıldığını anlatır (panelden değiştirilemez); `UI_PASSWORD` varsa şifrenin ortamdan
+geldiğini söyler; korumasız oturumda salt okunurdur.
+
 **İlk açılış kurulum sihirbazı.** `GET /ui/api/wizard` `done: false` dedikçe genel bakış 5 adımlı sihirbazı açar: dil,
 panel erişimi (nasıl giriş yaptığınız; parola yoksa servis günlüğündeki kurulum kodu), Telegram (**Test et** düğmeli token,
 izinli sohbet kimlikleri; isteğe bağlı), MT5 hesabı (yeniden başlatma notuyla otomatik giriş alanları ve seçenek olarak
@@ -91,7 +126,7 @@ Yapar (hepsi girişli, hepsi CSRF korumalı):
 Asla yapmaz (testler doğrular: `tests/test_ui.py::test_write_surface_is_known_and_money_only_through_the_registry`,
 `tests/test_actions_api.py`):
 
-- modu `mode.set` eylemi (§2b: iki adım, korumalı panel, canlı için ifade + ön koşullar, yalnız çalışma anı) dışında
+- modu `mode.set` eylemi (§2b: iki adım, korumalı panel, canlı için ifade + ön koşullar, HMAC imzalı mod dosyasına kaydedilir) dışında
   herhangi bir yolla değiştirme, `MODE`/`LIVE_ACK`'i ortama yazma ya da modu kalıcı kaydetme, `CONFIRM_TRADES`'i
   kapatma, `MAX_LOT`, `MAX_RISK_PERCENT` veya `BOT_*` üst sınırlarını yükseltme, kill-switch'i atlatma, bir eylemle
   `EA_TOKEN`/`BRIDGE_TOKEN` ya da herhangi bir `UI_*` değerini ayarlama (bunlar yalnız ortam değişkenidir; Telegram botu
@@ -185,7 +220,7 @@ düğmesini kaldırır).
 | `/pozisyonlar`, `/bekleyen` | `mt5.positions`, `mt5.orders` | sayfa: `GET /ui/api/trading` | read | — |
 | `/bakiye` | `mt5.account` | sayfa: `GET /ui/api/overview`, `GET /ui/api/connection` | read | — |
 | `/mod` | `mt5.status` | sayfa: `GET /ui/api/overview`, `GET /ui/api/connection` (mod durumu) | read | — |
-| `/mod dry\|demo\|live` | — (bilerek araç yok, `mode_control.py`) | `mode.set` (`mode`: `dry`/`demo`/`live`, grup `system`) | money | 2 adım; hedef live: `LIVE I-ACCEPT-THE-RISK` ifadesi + ön koşullar (§2b) |
+| `/mod dry\|demo\|live` | — (bilerek araç yok, `mode_control.py`) | `mode.set` (`mode`: `dry`/`demo`/`live`, isteğe bağlı bool `ack_open_positions`, grup `system`) | money | 2 adım; hedef live: `LIVE I-ACCEPT-THE-RISK` ifadesi + ön koşullar (§2b); hesap profilleri: açık pozisyon onayı = Telegram `ACIK` (§2b-1) |
 | `/botlar`, `/botdurum`, `/strateji liste\|durum` | `mt5.bots`, `mt5.bot_status`, `mt5.strategies` | sayfa: `GET /ui/api/units` | read | — |
 | `/otoislem` | `mt5.autotrading` | sayfa: `GET /ui/api/overview` (`account.terminal_trade_allowed`) | read | — |
 
@@ -202,11 +237,21 @@ Kod: `src/mt5_trader/mode_control.py`; `mode.set` kayıt girdisinin **yığın a
 köprü, MCP, eklenti ya da yapay zekâ ajanı ona ulaşamaz (`tests/test_mode_switch.py` araç kaydını, köprü manifestini ve
 MCP `tools/list`'i tarar).
 
-- **Yalnız çalışma anı.** Açılış modu ortamdaki `MODE`'dur (+ `LIVE_ACK`). Geçiş etkin modu bellekte değiştirir; diske
-  veya ortama hiçbir şey yazılmaz, yeniden başlatma/yeniden dağıtım açılış moduna döner. Canlıya geçiş, çalışma anı
-  LIVE_ACK'idir ve yalnız o başarılı geçişle verilir.
-- **Süre.** Canlı geçiş `MODE_OVERRIDE_TTL_HOURS` (varsayılan 12, `0` = süresiz) sonra açılış moduna döner. Açılış moduna
-  geri geçmek değişikliği siler; açılış modu zaten live ise döndürülecek bir şey yoktur.
+- **Yeniden başlatmada korunur.** Açılış modu ortamdaki `MODE`'dur (+ `LIVE_ACK`). Geçiş etkin modu değiştirir ve
+  seçimi `DATA_DIR/mode-state.json`'a kaydeder (600, atomik, `DATA_DIR/mode-state.key` ile HMAC imzalı; alanlar
+  `version, mode, selected_at, actor (kimlikler maskeli), channel, expires_at, account_fp, live_ack_by_switch, hmac`;
+  `account_fp` hesap no+sunucunun tuzlu özetidir, ham hesap no asla). Yazma bellekteki değişiklikle aynı adımdadır;
+  başarısız olursa geçiş reddedilir (`mode_persist_failed`). Açılış moduna geri geçmek dosyayı siler. Ortama hiçbir şey
+  yazılmaz. Canlıya geçiş çalışma anı LIVE_ACK'idir ve yalnız o geçişle verilir.
+- **Açılışta geri yükleme.** Bozuk dosya (anahtar yok, okunamıyor, değiştirilmiş, başka sürüm, süresi dolmuş) WARNING ve
+  Telegram uyarısıyla yok sayılır ve `*.rejected` olur. dry/demo hemen geri yüklenir. Kayıtlı live ilk EA senkronunda
+  yalnız hesap parmak izi eşleşirse ve panel koruması kapalı değilse geri yüklenir; o zamana kadar açılış modu
+  gösterilir (`restore_pending: true`); değilse açılış modu, dosya silinir, "canlı geri yüklenmedi" uyarısı. Geri yükleme
+  `MODE RESTORED mode=… selected_at=… actor=…` yazar ve izinli sohbetleri uyarır; panelde `connection.mode.restored` /
+  `restored_at` / `restored_note` gösterir. Birimler yeniden başlatmadan sonra yalnız `mode_at_start` geri yüklenen (ya da
+  bekleyen) modla aynıysa devam eder.
+- **Süre (isteğe bağlı).** `MODE_OVERRIDE_TTL_HOURS` (varsayılan `0` = süresiz): canlı seçim bu kadar saat sonra açılış
+  moduna döner (mutlak, yeniden başlatmalarda korunur).
 - **İki adım.** `POST /actions/mode.set` `{"params": {"mode": "live"}}` → önizleme (`preview.mode_change`: `from`, `to`,
   `boot_value`, `account: {login_masked, server, kind: demo|real|unknown}`, `ea_online`, `open_positions`,
   `pending_orders`, `units_to_stop` (`[{name, kind, pending_orders}]`), `pending_orders_warning` (metin ya da null), `real_account_warning` (metin ya da null), `expires_at`,
@@ -238,6 +283,106 @@ MCP `tools/list`'i tarar).
 - **Denetim.** Her geçiş: WARNING satırı `MODE SWITCH actor=<panel:kullanıcı|telegram:kullanıcı@sohbet>
   channel=<panel|telegram> <eski> -> <yeni> expires=<iso|never>` (logger `mt5_trader.mode`), retler ve süre dolması da;
   ayrıca `mode.changed` günlük olayı (yalnız denetim, durum olarak geri okunmaz) ve olağan `UI action …` satırları.
+
+### 2b-1. Hesap profilleri (ayrı demo ve canlı MT5 hesabı)
+
+**Son incelemenin eklediği korumalar** (belirtildiği yerde profilli ve profilsiz):
+
+- **Canlı kendi hesabına bağlı (her senkron).** Mod canlıyken EA'nın bildirdiği hesap, canlının uygulandığı parmak
+  iziyle (kayıtlı `account_fp`; ortamdan canlı açılışta canlı profil varsa onun parmak izi; ikisi de yoksa bağ yok, tek
+  hesap davranışı) eşleşmelidir. Eşleşmezse ya da hesap yoksa: birimler durur, WARNING + uyarı; çalışma anı canlısı
+  açılış moduna döner (kayıtlı seçim geri alınır); ortamdan canlı açılış `locked` tutulur (`Settings.account_lock`,
+  yalnız bellekte): EA `mode: locked`, `live_ack: false` alır, yeni işlem komutları reddedilir ve kuyruktakiler
+  `live_account_mismatch` ile biter; hesap yeniden eşleşene kadar. Herhangi bir profil değeri varken canlı profili
+  eksik ortam `MODE=live` `live_profile_missing` olarak kilitlenir. Çalışma anı canlısı hesap no + sunucusu olan bir
+  hesap ister (`account_unknown`). `account` bloğu olmayan senkron hesap yok sayılır. EA'ya canlı izni yalnız hesap
+  denetimi o senkronda tamamlandıysa verilir (kapalı başarısızlık). Eski tek hesaplı ortam-canlı kurulumda (hiç profil
+  değeri yok) bağ YOKTUR. `connection.mode.account_lock` `live_account_mismatch` / `live_profile_missing` / `null` bildirir.
+- **Bekleyen geçiş.** Zaman aşımı hesap eşleşmesinden önce denetlenir (süresi dolmuş geçiş, yeniden başlatmadan hemen
+  sonra da, asla canlı uygulamaz). `account_switch` sürerken her geçiş reddedilir (`account_switch_pending`); yalnız
+  mevcut mod (`locked` iken: `dry` ya da `demo`, iptal edip oraya geçer) onu iptal eder (iki adım, ifade yok; `preview.mode_change.cancel_pending: true`, `account_note: "switch.cancel"`): kayıtlı
+  seçim geri alınır; MT5 yine de diğer hesaba girebilir ve hesap koruması hesap moda uyana kadar işlemi kapalı tutar.
+- **Ortam üstündür.** Kayıt `boot_mode`'u (geçiş anındaki ortam `MODE`'u, HMAC içinde) taşır. Açılışta ortam `MODE`'u
+  farklıysa: dosya `*.rejected` olur, "saved mode file ignored: MODE in the environment changed" uyarısı; `mt5-ini`
+  yardımcısı aynı işlevi kullanır (`mode_state._record_problem(..., env_mode=...)`). `boot_mode` alanı olmayan eski
+  dosyalar: kayıtlı live yalnız `MODE=live` iken geçerlidir.
+- **Onay**, ayrılan hesabın pozisyonları ya da hesap türü bilinmiyorsa da gerekir.
+- **Yeniden başlatma sonucu.** `supervisorctl restart` işçi iş parçacığında en çok 120 sn beklenir; sıfır olmayan çıkış
+  ya da zaman aşımı bekleyen geçişi hemen iptal eder (live) / başarısız sayar (demo). Bekleyen geçişle çekirdek yeniden
+  başlar ve ilk senkronda başka hesap bildirilirse yeniden başlatma bir kez daha istenir (ya da yapılamadığı bildirilir).
+- **Başlangıç yardımcısı çıkış 5:** bir profil var (panel ya da ortam) ama hesap güvenle seçilemiyor (yardımcı çökerse
+  de): giriş satırı yazılmaz, eski tek hesap asla kullanılmaz, MT5 kendi kayıtlı girişini kullanır ve canlı hesap
+  koruması karar verir.
+- Mod dosyası izinleri açılışta 600'e düzeltilir; panel kullanıcısı `panel:user-<8 hex>` olarak saklanır (e-posta asla).
+
+Sahibin kararı: demo ve canlı mod iki ayrı MT5 hesabı kullanabilir. Kod: `mode_control.py` (geçiş), `mt5_control.py`
+(tek yeniden başlatma yardımcısı), `runtime_config.py` (`mt5-ini` açılış seçimi), `mode_state.py` (kayıtlı dosyanın salt
+okunur denetimi). **Hiç tam profil yoksa** aşağıdakilerin hiçbiri uygulanmaz (tek hesap, §2b olduğu gibi).
+
+- **Profiller.** Sihirbaz grubu `mt5_accounts` (§3e): `MT5_DEMO_LOGIN/SERVER/PASSWORD`, `MT5_LIVE_LOGIN/SERVER/PASSWORD`.
+  Profil yalnız üç değer de varsa sayılır (panel > ortam). Sunucu adı MT5'te göründüğü gibi yazılmalı: hesap, hesap
+  numarası + sunucuyla eşleştirilir.
+- **Mod → profil.** `demo` demo profilini, `live` canlı profili seçer, `dry` hesabı hiç değiştirmez. Hedef profil yoksa
+  geçiş §2b'deki gibi çalışır ve önizleme "hesap profili yok: hesap olduğu gibi kalır" der
+  (`preview.mode_change.account_note: "profile.no_profile"`).
+- **Geçiş akışı** (panel `mode.set`, Telegram `/mod`, olağan onaylardan sonra) hedef profilin hesabı EA'nın bildirdiği
+  hesaptan farklıysa: (a) çalışan birimler durdurulur (`stop_units`); (b) seçim `mode-state.json`'a HEDEF profilin parmak
+  izi, `profile` ve `account_switch: {target, requested_at, from_mode, from_profile}` ile kaydedilir (HMAC kapsar);
+  (c) MT5 `mt5_control.TerminalControl` ile yeniden başlatılır: `supervisorctl -c /komuta/supervisord.conf restart mt5`;
+  böylece `start-mt5.sh` terminali düzgün kapatır (grafik düzeni kaydedilir), yeniden açılır ve `mt5-ini` yardımcısı
+  seçilen profille giriş yapar. İmajın dışında (supervisord ayarı/soketi/`supervisorctl` yok) canlı geçiş
+  `terminal_restart_unavailable` ile reddedilir; demo geçişi o zaman yalnız modu değiştirir (`profile.restart_unavailable`).
+- **Canlı hedef.** Etkin mod, canlı profilin parmak iziyle eşleşen hesap bir EA senkronunda görünene kadar değişmez; sonra
+  panel koruması, EA bağlantısı, hesap türü ve süre yeniden denetlenir ve live uygulanır (`MODE APPLIED` WARNING + uyarı).
+  O hesap `ACCOUNT_SWITCH_TIMEOUT_MIN` (varsayılan 10, 1-120) içinde görünmezse geçiş iptal edilir: kayıtlı seçim önceki
+  mod/profile döner, uyarı "hesap değişimi başarısız, mod değişmedi". Terminal kendiliğinden yeniden başlatılmaz (uzak
+  ekrandan bakın).
+- **Demo hedef.** Mod hemen değişir (demo zaten gerçek hesabı reddeder) ve MT5 demo profiliyle yeniden başlar; demo hesap
+  süresinde görünmezse aynı başarısızlık uyarısı gönderilir.
+- **Açık pozisyon koruması.** Hesaptan çıkmak hiçbir şeyi kapatmaz: pozisyonlar ve bekleyen emirler aracı kurumda kalır,
+  bu sistem onları artık yönetmez. Önizleme bunları listeler (`account_switch.open_positions: {count, orders, units:
+  [{name, kind: bot|strategy|manual|other, magic, positions, orders}], account_kind, known, ack_required}`; yalnız EA'nın
+  bildirdiği köprü ve birim magic'leri görünür). Demo olmayan bir hesaptan bunlarla ayrılmak ÖNİZLEME parametrelerinde
+  `ack_open_positions: true` ister (parametre özetine bağlanır; onay penceresi bir kutu gösterir ve yeniden önizler);
+  yoksa onay `open_positions_ack_required` ile reddedilir. Demo hesaptan ayrılırken yalnız sayılar gösterilir.
+- **Önizleme / sonuç.** `preview.mode_change.account_switch`: `null` ya da `{from, to, restart: true, open_positions,
+  timeout_min}`; `account_note`: `null` ya da `profile.no_profile` / `profile.same_account` /
+  `profile.restart_unavailable` / `profile.dry_keeps_account`. Bekleyen canlı geçiş `result.pending: true` ve
+  `result.account_switch` (aşağıdaki `switching` nesnesi) döner; `result.value` hâlâ eski moddur.
+- **Raporlama.** `GET /ui/api/connection` ve `GET /ui/api/overview` içinde `profiles: {demo: {configured, login_masked,
+  server, source: ui|env|null}, live: {…}, active: demo|live|none|unknown, configured_any, switching: {state:
+  idle|restarting|waiting_for_account|failed, target, since, timeout_at, note_key, note}}` ve `account.profile`
+  (= `active`) bulunur. Hiçbir tam profile uymayan hesapta `active` `none`, hesap yokken `unknown`'dır.
+- **Yeniden başlatma.** Kayıtlı `account_switch` tek doğruluk kaynağıdır: süreç ya da kapsayıcı yeniden başlarsa MT5 hedef
+  profille açılır, bekleyen canlı geçiş o hesap görününce uygulanır ve süre ilk `requested_at`'ten sayılmaya devam eder
+  (süresi dolmuş canlı geçişte açılış yardımcısı önceki profili kullanır).
+- **Açılış seçimi** (`mt5-ini`, her MT5 açılışı): geçerli kayıtlı seçimin bekleyen `account_switch`'i → hedefi, yoksa
+  `profile`'ı, yoksa açılış `MODE`'u (`live` → canlı profil, `demo`/`dry` → demo profili), yoksa eski tek hesap. Çıkış kodu
+  4 = seçilen profilde güvensiz karakter (hiçbir şey yazılmaz, başka hesaba düşülmez).
+- **Denetim.** WARNING satırları `ACCOUNT SWITCH requested actor=… channel=… profile <eski> -> <yeni> mode …`,
+  `MODE APPLIED mode=live profile=live …`, `ACCOUNT SWITCH cancelled|failed|complete …`; hesap numarası yalnız maskeli,
+  şifre asla.
+
+### 2c. Yeniden başlatma raporu ve sınırı aşan durmuş birimler (salt okunur)
+
+- `GET /ui/api/overview` ve `GET /ui/api/connection` `restart_report` taşır: süreç başladıktan sonraki ilk EA
+  senkronuna kadar `null`, sonra `recovery.py`'nin her açılışta bir kez kurduğu rapor (Telegram uyarısıyla aynı içerik):
+  `{boot_at, at, mode: {value, boot_value, restored, restore_pending}` (mod bloğuyla aynı adlar)`, units: [{name, kind,
+  state, positions, floating, result: profit|loss|flat, loss_today, loss_limit, breach (neden|null), high_priority,
+  stopped_over_limit, kill_cleanup_pending}], other_positions: {positions, floating}, closed_while_down: {items:
+  [{ticket, symbol, volume, price, reason (EA'nın bildirdiği: sl, tp, stopout, manual, command, unknown), result,
+  unit|null}], per_unit: {<birim>|manual: sonuç}, total}, commands_not_executed: [{cmd_id, type, source, unit, status:
+  expired|unknown, age_s, executed_late: false}], reconciled: [metin], units_stopped_by_restart: [ad], quiet,
+  high_priority, text}`. Kâr ve zarar birlikte, çalışan ve durmuş birimler birlikte listelenir.
+- `text` satırları "Türkçe / English" çiftleridir: İngilizcede önizleme ayrımıyla gösterin (`i18n-en.js`'deki
+  `MT5_PREVIEW_RULES` + `actions.js`'deki genel ayrım).
+- `GET /ui/api/units`: her birim `breach` (sınır nedeni ya da `null`, salt okunur hesaplanır) ve `stopped_over_limit`
+  (açık pozisyonları sınırı aşan durmuş / başarısız / hiç başlatılmamış birim) taşır. Bu pozisyonlar asla otomatik
+  kapatılmaz: kapatın (panel/Telegram) ya da birimi yeniden başlatın. Çalışan birimlerde kill-switch aynen sürer.
+- Rapor için genel bakış kartı henüz yok. Kartın ihtiyacı: `restart_report.high_priority`, `.at`, `.quiet`,
+  `.mode.value` / `.mode.restored`, `.units[]` (name, state, positions, floating, result, breach, high_priority,
+  stopped_over_limit, kill_cleanup_pending), `.closed_while_down.total` / `.per_unit` / `.items[]` ve
+  `.commands_not_executed[]` (type, unit, age_s, status).
 
 ## 3. Kurulum
 
@@ -380,6 +525,9 @@ kaydetmek onu ezer; `DELETE` panel değerini siler ve ortam değeri yeniden geç
 | `MT5_LOGIN` | metin (rakam) | `ui-secrets.json` | `…son3` | yeniden başlatma |
 | `MT5_SERVER` | metin | `ui-settings.db` | değer | yeniden başlatma |
 | `MT5_PASSWORD` | gizli, yalnız yazılır | `ui-secrets.json` | yalnız `…` (hiç karakter yok) | yeniden başlatma |
+| `MT5_DEMO_LOGIN`, `MT5_LIVE_LOGIN` (grup `mt5_accounts`) | metin (rakam) | `ui-secrets.json` | `…son3` | sonraki MT5 açılışı (`restart.mt5_profile`) |
+| `MT5_DEMO_SERVER`, `MT5_LIVE_SERVER` | metin | `ui-settings.db` | değer | sonraki MT5 açılışı |
+| `MT5_DEMO_PASSWORD`, `MT5_LIVE_PASSWORD` | gizli, yalnız yazılır | `ui-secrets.json` | yalnız `…` (hiç karakter yok) | sonraki MT5 açılışı |
 | `DEFAULT_SYMBOL`, `DEFAULT_LOT` (≤ `MAX_LOT`), `SYMBOL_ALIASES` | metin / sayı | `ui-settings.db` (mevcut tercihler) | değer | hemen |
 
 `ui-secrets.json` (izin 600) sohbet kimliklerini ve hesap numarasını, ayarlar sayfasının listelediği `ui-settings.db`
@@ -398,9 +546,12 @@ testi token'ı yalnız `api.telegram.org`'a gönderir ve geri yansıtmaz.
 - `MT5_LOGIN`/`MT5_PASSWORD`/`MT5_SERVER`: her zaman `restart.mt5_start_script`. `deploy/mt5/start-mt5.sh` MetaTrader
   açılırken `python -m mt5_trader.runtime_config mt5-ini <startup.ini>` çalıştırır; yardımcı üç değeri (panel > ortam, üçü
   de gerekli) geçici başlangıç dosyasına yazar (izin 600, 60 sn sonra silinir) ve yalnız maskeli hesap numarasını yazdırır.
-  Yardımcı çalışmazsa betik eskisi gibi ortam değişkenlerini kullanır.
+  Yardımcı çalışmazsa betik eskisi gibi ortam değişkenlerini kullanır (ortamda `MT5_DEMO_LOGIN`/`MT5_LIVE_LOGIN` varsa
+  kullanmaz). Hesap profilleri varsa yardımcı profili seçer (§2b-1).
+- Profil alanları: `restart.mt5_profile` (sonraki MT5 açılışında okunur: hesabı değiştiren mod geçişi ya da servis yeniden
+  başlatma); notlar `note.mt5_profiles`, `note.mt5_profile_incomplete`.
 
-**Panelden kayıtlı ayar olarak asla değiştirilemez** (şemada yok, `PUT`/`DELETE` 404 döner; §2b'deki çalışma anı mod geçişi hiç kaydedilmez): `MODE`, `LIVE_ACK`, `CONFIRM_TRADES`, `MAX_LOT`,
+**Panelden kayıtlı ayar olarak asla değiştirilemez** (şemada yok, `PUT`/`DELETE` 404 döner; §2b'deki mod geçişi ayrı, HMAC imzalı `mode-state.json`'da tutulur): `MODE`, `LIVE_ACK`, `CONFIRM_TRADES`, `MAX_LOT`,
 `MAX_RISK_PERCENT`, `MAX_DEVIATION_POINTS`, `CMD_TTL_S`, `BOT_*` tavanları, `EA_TOKEN`, `EA_HOST`/`EA_PORT`/`EA_MAGIC`,
 `BRIDGE_TOKEN`, `HOOK_SECRET`, `PASSWORD` (VNC), `HTTP_HOST`/`HTTP_PORT`, `DATA_DIR`, `VNC_*`, `AI_BOT_ENABLED` ve tüm `UI_*`
 kimlik/oturum değişkenleri (`UI_LANGUAGE` tek görünüm tercihidir). Liste `runtime_config.NEVER_EDITABLE`'dır (içe
@@ -418,7 +569,8 @@ aktarmada ve `tests/test_setup_api.py`'de denetlenir).
 | Yanlış yapılandırma | Bilinmeyen `UI_AUTH`, eksik parola, `off` ama `UI_ALLOW_INSECURE` yok → arayüz kapalı (403). |
 | CSRF | Tüm yazma uçları (`POST/PUT/DELETE /ui/api/...`) `X-CSRF-Token` = `skui_csrf` çerezi ve aynı-host `Origin`/`Referer` ister (testli). |
 | Çekirdek korumaları | Her eylem kayıtlı aracın kendisini önizleme → onay yoluyla çağırır: mod, demo hesap, LIVE_ACK, EA çevrimdışı, sınırlar, `BOT_*` üst sınırları, risk kuralları ve kill-switch kontrolleri atlanamaz. Yalnız sabit kayda ulaşılır (genel araç çağrısı yok, bilinmeyen parametre reddedilir); panel onay kimliği tek kullanımlık, 60 sn, kullanıcı + eylem + parametreye bağlı; canlı modda ayrıca yazılı ifade gerekir (testli). |
-| Mod değiştirme | Yalnız `mode.set` (yığın aracı yok; köprü/MCP/eklentiler ulaşamaz), yalnız korumalı panel, kullanıcı + parametrelere bağlı iki adım, live için `LIVE I-ACCEPT-THE-RISK` ifadesi, live için EA bağlı + hesap türü biliniyor + 10 dk bekleme + saatte 3, yalnız bellekte (yeniden başlatma = açılış modu), canlı `MODE_OVERRIDE_TTL_HOURS` sonra döner, önceki onaylar geçersiz, çalışan bot/stratejiler pozisyon kapatmadan ve kill-switch olmadan durdurulur, gerçek hesap uyarısı, WARNING denetim satırı (testli, `tests/test_mode_switch.py`). |
+| Mod değiştirme | Yalnız `mode.set` (yığın aracı yok; köprü/MCP/eklentiler ulaşamaz), yalnız korumalı panel, kullanıcı + parametrelere bağlı iki adım, live için `LIVE I-ACCEPT-THE-RISK` ifadesi, live için EA bağlı + hesap türü biliniyor + 10 dk bekleme + saatte 3, HMAC imzalı `mode-state.json`'a kaydedilir ve yeniden başlatmada geri yüklenir (live yalnız aynı hesap parmak izi ve korumalı panelle; değiştirilmiş/süresi dolmuş dosya uyarıyla yok sayılır), isteğe bağlı canlı zamanlayıcı `MODE_OVERRIDE_TTL_HOURS` (varsayılan 0), önceki onaylar geçersiz, çalışan bot/stratejiler pozisyon kapatmadan ve kill-switch olmadan durdurulur, gerçek hesap uyarısı, WARNING denetim satırı (testli, `tests/test_mode_switch.py`). |
+| Hesap profilleri | Ayrı demo/canlı hesap (§2b-1): şifreler yalnız yazılır, `ui-secrets.json` (600); hesabı değiştiren geçiş yalnız aynı iki insan akışıyla, önce birimler durur, yeniden başlatma yalnız `mt5_control.py` ile, live yalnız canlı profilin hesap parmak izi görününce (koruma AÇIK yeniden denetlenir), süre dolunca iptal, demo olmayan hesapta açık pozisyon onayı (testli, `tests/test_account_profiles.py`). |
 | Sır sızıntısı | API ve sayfalar sır değeri içermez (testli: tüm GET uçları + sayfalar taranır). Hata metinleri ve günlük `redact` ile maskelenir. Hesap numarası yalnız son 3 hane. |
 | Başlıklar | Sıkı CSP (satır içi script/style yok, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `nosniff`, `/ui/api` `no-store`. Yalnız `/ui/vnc/` kendi CSP'sini alır: aynı kurallar + `connect-src ws://<host> wss://<host>` (doğrulanmış istek host'u), `img-src data: blob:`, `frame-ancestors 'self'`; yine `unsafe-eval`/`unsafe-inline` yok; ayrıca `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` (testli: diğer sayfalar sıkı CSP'yi korur). |
 | Uzak ekran `/ui/vnc/` | `VNC_PROXY_ENABLED=true` değilse kapalı (her yerde 404). Statik dosyalar: `/ui` ile aynı panel girişi, noVNC ağacında izinli dosya türleri listesi, `..`/kodlanmış ayraç/dizin listesi reddedilir, hiçbir istek başlığı iletilmez (çerez, kimlik yok), yalnız `Content-Type`/`Last-Modified` döner, boyut sınırı ve zaman aşımı. WebSocket: `POST /ui/api/vnc/ticket` (giriş + CSRF) ile alınan anahtar: süreç başına rastgele anahtarla HMAC imzalı, 30 sn geçerli, tek kullanımlık (reddedilen deneme de yakar), kullanıcıya ve panel host'una bağlı; el sıkışma ayrıca o host'un `Origin`'ini ister, yoksa 1008 ile kapanır. En çok 2 oturum, 4 MiB mesaj sınırı, 15 dk boşta kalma süresi. Hedef `127.0.0.1`'e sabit (SSRF yok). Günlük: kullanıcı kimliği ve süreyle açılış/kapanış; uvicorn satırlarında `ticket=` maskelenir. VNC şifresini yine noVNC sorar. |
@@ -442,8 +594,8 @@ aktarmada ve `tests/test_setup_api.py`'de denetlenir).
   (`localStorage` anahtarı `mt5ui.hide.config-banner`).
 - **Panel para hareket ettirebilir.** Sahibin "botun yapabildiği her şey panelden de yapılabilmeli" kararından beri, girişli bir
   panel oturumunu ele geçiren kişi emir açabilir ve bot başlatabilir (`MAX_LOT`, risk kuralları, `BOT_*` üst sınırları ve
-  kill-switch içinde, ikinci adımla ve canlı modda yazılı ifadeyle). Mod değiştirilebilir (yalnız çalışma anı, ifade ve ön
-  koşullarla `mode.set`, canlı `MODE_OVERRIDE_TTL_HOURS` sonra döner); `CONFIRM_TRADES` ve sınırlar yine panelden
+  kill-switch içinde, ikinci adımla ve canlı modda yazılı ifadeyle). Mod değiştirilebilir (ifade ve ön koşullarla `mode.set`;
+  seçim kaydedilir ve yeniden başlatmada geri yüklenir, canlı yalnız aynı hesap için); `CONFIRM_TRADES` ve sınırlar yine panelden
   değiştirilemez. Girişi dar tutun (`UI_ALLOWED_EMAILS`) ve kuruluma güvenene kadar `demo` tercih edin.
 - **Tek replika.** Onay kimlikleri ve oturum iptalleri bellektedir.
 
@@ -452,14 +604,18 @@ aktarmada ve `tests/test_setup_api.py`'de denetlenir).
 | Değişken | Varsayılan | Anlam |
 |---|---|---|
 | `UI_ENABLED` | `true` | `false` → `/ui` hiç bağlanmaz |
-| `UI_AUTH` | kodda `auto` (manifestlerde ve `.env.example`'da `komuta`) | `auto` (iletilirse Komuta kimliği, yoksa panel parolası), `komuta`, `password`, `off` (yalnız `UI_ALLOW_INSECURE=1` ile; önerilmez) |
+| `UI_AUTH` | kodda `auto` (`komuta.yaml`, `examples/komuta-arayuz.yaml` ve `.env.example` da `auto` verir; yalnız `examples/komuta-kopru-acik.yaml` `komuta` verir) | `auto` (iletilirse Komuta kimliği, yoksa panel parolası), `komuta`, `password`, `off` (yalnız `UI_ALLOW_INSECURE=1` ile; önerilmez) |
 | `UI_ALLOWED_HOSTS` | — | kimlik jetonunun `aud`'u için kabul edilen host'lar (arayüz yayınlanınca doldurun) |
 | `UI_ALLOWED_EMAILS` | — | izinli e-postalar (boşsa Komuta'nın izin verdiği herkes) |
 | `UI_PASSWORD` | — | parola modu (≥ 8 karakter); boşsa ilk kurulum |
 | `UI_SETUP_CODE` | rastgele (günlükte) | ilk kurulum kodu |
 | `UI_FORCE_PROTECTION` | manifestlerde `1` | korumayı kapatmayı yasaklar; mt5-trader kodda zaten yasaklar |
 | `UI_SESSION_SECRET` | rastgele | oturum imza anahtarı (kalıcı oturum için) |
-| `MODE_OVERRIDE_TTL_HOURS` | `12` | çalışma anında canlıya geçiş (§2b) bu kadar saat sonra açılış moduna döner; `0` = süresiz (0 … 720) |
+| `MODE_OVERRIDE_TTL_HOURS` | `0` | kaydedilen canlıya geçiş (§2b) bu kadar saat sonra açılış moduna döner; `0` = süresiz (0 … 720) |
+| `ACCOUNT_SWITCH_TIMEOUT_MIN` | `10` | hesabı değiştiren geçiş (§2b-1) hedef hesap bu kadar dakika içinde senkron olmazsa iptal edilir (canlı) ya da başarısız bildirilir (demo) (1 … 120); yalnız ortam |
+| `BOT_REQUIRE_SL` | `true` | strateji emirleri (`ctx.buy` / `ctx.sell`) stop-loss taşımalı (`sl_required`); yalnız ortam değişkeni |
+| `BRIDGE_REQUIRE_SL` | `true` | köprü / MCP / eklenti emirleri (`mt5.buy` / `mt5.sell`) stop-loss taşımalı; panel ve Telegram emirleri hiç istemez; yalnız ortam değişkeni |
+| `LIMIT_BREACH_REMINDER_MIN` | `60` | pozisyonları sınırı aşan durmuş birim için hatırlatma aralığı (§2c); `0` = hatırlatma yok (0 … 10080) |
 | `UI_SESSION_TTL` | `43200` | oturum süresi (sn) |
 | `UI_COOKIE_SECURE` | `auto` | `auto`, `true`, `false` |
 | `DATA_DIR` | `data` (imajda `/config/mt5-trader`) | `ui-settings.db`, `ui-secrets.json`, `ui-setup.json` (sihirbaz durumu) |

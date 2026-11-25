@@ -97,9 +97,9 @@ def build_setup_router(stack, trader, *, config: rc.RuntimeConfig, prefs, http_t
             if f.name == "ALLOWED_CHAT_IDS":
                 ids = config.chat_ids() if value else []
                 out.update(preview=rc.mask_chat_ids(ids) or None, count=len(ids))
-            elif f.name == "MT5_LOGIN":
+            elif f.name in ("MT5_LOGIN", "MT5_DEMO_LOGIN", "MT5_LIVE_LOGIN"):
                 out["preview"] = rc.mask_login(value)
-            elif f.name == "MT5_PASSWORD":
+            elif f.name in ("MT5_PASSWORD", "MT5_DEMO_PASSWORD", "MT5_LIVE_PASSWORD"):
                 out["preview"] = "…" if value else None  # a password never shows any of its characters
             elif f.kind == "secret":
                 out["preview"] = ("…" + value[-4:]) if value and len(value) >= 12 else ("…" if value else None)
@@ -160,6 +160,12 @@ def build_setup_router(stack, trader, *, config: rc.RuntimeConfig, prefs, http_t
         mt5 = [by[n]["filled"] for n in ("MT5_LOGIN", "MT5_PASSWORD", "MT5_SERVER")]
         if any(mt5) and not all(mt5):
             notes.append(rc.text("note.mt5_autologin_incomplete"))
+        notes.append(rc.text("note.mt5_profiles"))
+        for prof in rc.PROFILES:
+            got = [by[f"MT5_{prof.upper()}_{k}"]["filled"] for k in ("LOGIN", "PASSWORD", "SERVER")]
+            if any(got) and not all(got):
+                notes.append(rc.text("note.mt5_profile_incomplete"))
+                break
         return {"ok": True, "done": done, "completed_at": st.get("completed_at"), "step_hint": hint,
                 "language": config.language(), "can_edit": can_edit, "auth": auth_view(request, user), "fields": fields,
                 "bot": bot_view(), "notes": notes, "never_editable": sorted(rc.NEVER_EDITABLE)}

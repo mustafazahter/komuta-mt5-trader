@@ -232,8 +232,12 @@
     var text = String((pv && pv.text) || "");
     if (!mc) return text;
     var warn = mc.real_account_warning || "", pend = mc.pending_orders_warning || "";
+    var drop = ["Durdurulacak birimler"];
+    if (mc.account_switch) drop = drop.concat(["HESAP DEĞİŞİMİ", "Ayrılan hesap", "⚠️ Açık pozisyon/emir onayı", "Canlı mod ancak canlı hesap"]);
+    if (mc.account_note) drop = drop.concat(["Hesap profili yok", "MT5 yeniden başlatılamıyor", "MT5 hâlâ diğer hesaba girebilir"]);
     return text.split("\n").filter(function (line) {
-      return line.indexOf("Durdurulacak birimler") !== 0 && !(warn && line === warn) && !(pend && line === pend);
+      for (var i = 0; i < drop.length; i++) if (line.indexOf(drop[i]) === 0) return false;
+      return !(warn && line === warn) && !(pend && line === pend);
     }).join("\n");
   }
   function modeChangeParts(pv) {
@@ -250,6 +254,22 @@
         })),
         el("span", { class: "hint", text: "Pozisyonları kapanmaz; yeniden başlatma onay ister." })));
     }
+    if (mc.account_switch) {
+      var sw = mc.account_switch, op = sw.open_positions || {};
+      out.push(el("div", { class: "act-switch-block" },
+        el("strong", { class: "label" }, KUI.icon("refresh"), " ", t("Hesap değişimi")),
+        el("p", { class: "act-switch-route" }, el("span", { class: "badge badge-outline", text: profileLabel(sw.from) }), " → ",
+          el("span", { class: "badge badge-accent", text: profileLabel(sw.to) })),
+        el("span", { class: "hint", text: "MT5 yeniden başlar; önce birimler durdurulur. Yaklaşık 1-3 dakika bağlantı olmaz." }),
+        sw.timeout_min ? el("span", { class: "hint", text: MT5.fmt("Hesap {0} dk içinde bağlanmazsa geçiş iptal edilir.", MT5.num(sw.timeout_min, 1)) }) : null,
+        op.known === false ? el("span", { class: "small", text: "Ayrılan hesaptaki pozisyonlar bilinmiyor (EA bağlı değil ya da hesap türü bilinmiyor)." })
+          : op.count || op.orders ? el("span", { class: "small", text: MT5.fmt("Ayrılan hesapta {0} açık pozisyon, {1} bekleyen emir.", op.count || 0, op.orders || 0) }) : null));
+    }
+    if (mc.account_note) {
+      var warnNote = !!mc.cancel_pending;     // cancelling a pending switch: MT5 may still log into the other account
+      out.push(el("div", { class: "callout" + (warnNote ? " callout-danger" : ""), role: warnNote ? "alert" : null }, KUI.icon(warnNote ? "alert" : "info"),
+        el("span", { text: MT5.k(mc.account_note, ACCOUNT_NOTES[mc.account_note] || mc.account_note) })));
+    }
     if (mc.pending_orders_warning) {
       out.push(el("div", { class: "callout callout-danger", role: "alert" }, KUI.icon("alert"), el("span", { text: MT5.bi(mc.pending_orders_warning) })));
     }
@@ -257,6 +277,31 @@
       out.push(el("div", { class: "callout callout-danger", role: "alert" }, KUI.icon("alert"), el("span", { text: MT5.bi(mc.real_account_warning) })));
     }
     return out;
+  }
+  var ACCOUNT_NOTES = {
+    "profile.no_profile": "Hedef mod için hesap profili tanımlı değil: hesap olduğu gibi kalır.",
+    "profile.same_account": "Bağlı hesap zaten bu profil: MT5 yeniden başlatılmaz.",
+    "profile.restart_unavailable": "MT5 yeniden başlatılamıyor (imaj dışında): hesap olduğu gibi kalır.",
+    "profile.dry_keeps_account": "dry modu hesabı değiştirmez.",
+    "switch.cancel": "Bekleyen hesap değişimi iptal edilir: mod aynı kalır, kayıtlı seçim geri alınır. MT5 hâlâ diğer hesaba girebilir; hesap koruması, hesap moda uyana kadar işlemi kapalı tutar."
+  };
+  function profileLabel(p) { return t(p === "demo" ? "Demo hesap" : p === "live" ? "Canlı hesap" : "Bilinmeyen hesap"); }
+  /* mode.set account switch with open positions on the account being left: a mandatory acknowledgement that is part of
+     the PREVIEW params (bound into the confirm hash), so ticking it re-requests the preview with ack_open_positions */
+  function ackBlock(sw, acked, onChange) {
+    var op = sw.open_positions || {}, id = nextId("ack");
+    var box = el("input", { type: "checkbox", class: "act-ack-box", id: id });
+    box.checked = !!acked;
+    box.addEventListener("change", function () { box.disabled = true; onChange(box.checked); });
+    var names = (op.units || []).map(function (u) { return u && typeof u === "object" ? u.name : String(u); }).filter(Boolean);
+    return el("div", { class: "callout callout-danger act-ack" + (acked ? " is-acked" : "") }, KUI.icon("alert"),
+      el("div", { class: "grow stack-sm" },
+        el("span", { class: "badge badge-danger act-ack-req", text: "ZORUNLU" }),
+        el("label", { for: id, class: "act-ack-label" }, box,
+          el("span", { text: "Ayrıldığım hesaptaki pozisyonlar ve bekleyen emirler brokerda açık kalır ve bu sistem tarafından yönetilmez." })),
+        el("span", { class: "small", text: (op.known === false ? t("Pozisyonlar bilinmiyor") : MT5.fmt("{0} açık pozisyon, {1} bekleyen emir", op.count || 0, op.orders || 0))
+          + (op.account_kind === "unknown" ? " · " + t("hesap türü bilinmiyor") : "") + (names.length ? " · " + names.join(", ") : "") }),
+        el("span", { class: "hint", text: acked ? "Onay önizlemeye eklendi." : "İşaretleyince önizleme onayla yeniden alınır; ardından Onayla açılır." })));
   }
   function paramValue(a, name, v) {
     var p = param(a, name);
@@ -300,6 +345,10 @@
     if (st === "pending") return "Gönderildi; EA yanıtı bekleniyor.";
     if (st === "done") return "EA onayladı.";
     if (st === "multi") return "Komutlar gönderildi.";
+    if (r.pending && r.account_switch) {
+      var sw = r.account_switch, mins = sw.timeout_at && sw.since ? Math.round((Date.parse(sw.timeout_at) - Date.parse(sw.since)) / 60000) : null;
+      return MT5.fmt("Canlı mod, canlı hesap bağlanınca uygulanacak; {0} dk içinde bağlanmazsa otomatik iptal edilir. İlerlemeyi Hesap ve bağlantı sayfasında izleyin.", mins === null || isNaN(mins) ? "—" : mins);
+    }
     if (r.boot_value !== undefined && r.value) return MT5.fmt("Mod artık {0}.", KUI.t((MT5.MODES[r.value] || { label: r.value }).label));
     if (r.state === "running") return "Başlatıldı.";
     if (r.state === "stopped") return "Durduruldu.";
@@ -315,7 +364,7 @@
     var actionId = choice ? choice.id : null;
     var a0 = actionId ? get(actionId) : null;
     var d = dialogShell(spec.title || label(a0) || actionId, spec.eyebrow || "");
-    var pending = null, params = null, timer = null, sent = false, finished = false, formView = null;
+    var pending = null, params = null, timer = null, sent = false, finished = false, formView = null, ackChanged = null;
     var resolveP, promise = new Promise(function (r) { resolveP = r; });
     function after() { if (spec.after) { try { spec.after(); } catch (e) { console.error(e); } } }
     function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
@@ -401,6 +450,26 @@
         el("pre", { class: "act-preview", text: previewText(modeChangeText(pv)) }),
         paramList(a, pv.params || params)
       ].concat(modeChangeParts(pv));
+      var ackGate = false;
+      var swc = pv.mode_change && pv.mode_change.account_switch;
+      if (ackChanged) {
+        parts.unshift(el("div", { class: "callout callout-success", role: "status" }, KUI.icon("check"),
+          el("span", { text: ackChanged === "added" ? "Onay eklendi: yeni önizleme alındı, onay süresi yeniden başladı." : "Onay kaldırıldı: yeni önizleme alındı." })));
+        ackChanged = null;
+      }
+      if (swc && swc.open_positions && swc.open_positions.ack_required) {
+        var acked = !!(params && params.ack_open_positions === true);
+        ackGate = !acked;
+        parts.push(ackBlock(swc, acked, function (checked) {
+          var np = {};
+          Object.keys(params || {}).forEach(function (kk) { np[kk] = params[kk]; });
+          if (checked) np.ack_open_positions = true; else delete np.ack_open_positions;
+          ackChanged = checked ? "added" : "removed";
+          stopTimer();
+          pending = null;           // the old confirm id is simply left to expire; nothing was sent
+          doPreview(np, null);
+        }));
+      }
       var phraseInput = null;
       if (pending.live_phrase_required) {
         var phraseId = nextId("phrase");
@@ -416,11 +485,12 @@
         ok.disabled = true;
         phraseInput.addEventListener("input", function () {
           var match = norm(phraseInput.value) === norm(pending.live_phrase);
-          ok.disabled = !match;
+          ok.disabled = !match || ackGate;
           phraseInput.setAttribute("aria-invalid", phraseInput.value && !match ? "true" : "false");
         });
         phraseInput.addEventListener("keydown", function (e) { if (e.key === "Enter" && !ok.disabled) { e.preventDefault(); ok.click(); } });
       }
+      if (ackGate) { ok.disabled = true; ok.title = t("Önce zorunlu onay kutusunu işaretleyin."); }
       parts.push(general);
       d.setBody(parts);
       var back = null;
@@ -595,7 +665,7 @@
     var fRisk = field(param(a, "risk_percent"), undefined, "bakiyenin %'si; SL zorunlu");
     var fType = field(param(a, "order_type"));
     var fPrice = field(param(a, "price"), undefined, "fiyatla limit/stop (otomatik)");
-    var fSl = field(param(a, "sl"));
+    var fSl = field(param(a, "sl"), undefined, "SL burada isteğe bağlı; stratejiler ve köprü çağıranlar SL vermeli");
     var fTp = field(param(a, "tp"));
     fRisk.node.hidden = true;
 
@@ -739,6 +809,38 @@
   function form(spec) {
     return load().then(function () { return flow(spec); }, function (err) { MT5.errorToast(err); return null; });
   }
+  /* closeUnit(name, positions, opts): close a stopped-over-limit unit's positions by hand, never automatically.
+     One position -> straight to the position.close confirm; several -> a short list, one confirm per ticket
+     (positions.close_symbol is not used: it would also close other owners' positions on that symbol). */
+  function closeUnit(name, positions, opts) {
+    opts = opts || {};
+    positions = positions || [];
+    return load().then(function () {
+      if (!positions.length) { KUI.toast(MT5.fmt("{0}: açık pozisyon bulunamadı (liste yenileniyor).", name), { kind: "info" }); if (opts.after) opts.after(); return null; }
+      if (positions.length === 1) {
+        var p = positions[0];
+        return run("position.close", { ticket: p.ticket, percent: 100 }, { title: MT5.fmt("#{0} kapatılsın mı?", p.ticket), after: opts.after });
+      }
+      var d = dialogShell(MT5.fmt("{0}: pozisyonları kapat", name), t("Durduruldu ama sınır aşıldı"));
+      d.setBody([el("p", { class: "small muted", text: "Her pozisyon ayrı ayrı önizlenir ve onaylanır. Hiçbir şey otomatik kapatılmaz." }),
+        el("ul", { class: "act-close-list" }, positions.map(function (p) {
+          var b = el("button", { class: "btn btn-sm", type: "button" }, KUI.icon("x"), "Kapat");
+          b.addEventListener("click", function () {
+            d.close();
+            run("position.close", { ticket: p.ticket, percent: 100 }, { title: MT5.fmt("#{0} kapatılsın mı?", p.ticket), after: opts.after });
+          });
+          return el("li", null, el("span", { class: "t-mono", text: "#" + p.ticket }), el("span", { class: "grow", text: p.symbol + " · " + MT5.lot(p.volume) + " lot" }),
+            el("span", { class: "pnl " + MT5.pnlClass(p.profit), text: MT5.signed(p.profit) }), b);
+        }))]);
+      var close = el("button", { class: "btn", type: "button", text: "Kapat" });
+      close.addEventListener("click", function () { d.close(); });
+      d.setFoot([el("span", { class: "grow" }), close]);
+      d.open();
+      d.focusFirst();
+      return null;
+    }, function (err) { MT5.errorToast(err); return null; });
+  }
+
   /* order ticket in a dialog (overview quick actions) */
   function orderDialog(side, opts) {
     opts = opts || {};
@@ -749,5 +851,5 @@
   }
 
   window.MT5A = { load: load, get: get, has: has, onRegistry: onRegistry, label: label, param: param, reason: reason, gate: gate,
-    field: field, run: run, form: form, orderDialog: orderDialog, mountOrderTicket: mountOrderTicket, previewText: previewText };
+    field: field, run: run, form: form, orderDialog: orderDialog, closeUnit: closeUnit, mountOrderTicket: mountOrderTicket, previewText: previewText };
 })();

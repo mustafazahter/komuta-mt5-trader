@@ -411,7 +411,7 @@ def test_connection_shape_and_no_secrets(tmp_path, monkeypatch):
             assert c["vnc"] == {"available": True, "reason": None, "open_path": "/ui/vnc/"}
             await ui.env.sync(2)  # simulated EA: demo account 1234567
             c = (await ui.client.get("/ui/api/connection")).json()
-            assert set(c) == {"ok", "mode", "account", "ea", "vnc", "autologin", "steps"}
+            assert set(c) == {"ok", "mode", "account", "ea", "vnc", "autologin", "steps", "restart_report", "profiles"}
             m = c["mode"]
             assert m["value"] == "demo" and m["boot_value"] == "demo" and m["can_change_in_panel"] is True
             assert m["override"] is False and m["override_expires_at"] is None
@@ -420,7 +420,7 @@ def test_connection_shape_and_no_secrets(tmp_path, monkeypatch):
             assert any("LIVE_ACK" in x for x in m["how_to_change"]) and "LIVE I-ACCEPT-THE-RISK" in m["live_requires"]
             a = c["account"]
             assert a["connected"] is True and a["login_masked"] == "…567" and a["kind"] == "demo"
-            assert set(a) == {"connected", "login_masked", "server", "kind", "currency", "leverage"}
+            assert set(a) == {"connected", "login_masked", "server", "kind", "currency", "leverage", "profile"}
             assert c["ea"]["connected"] is True and c["ea"]["last_sync_seconds"] is not None
             assert c["autologin"] == {"configured": True, "login_masked": "…432", "server": "Exness-MT5Trial9",
                                       "source": "env"}

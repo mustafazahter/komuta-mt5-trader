@@ -73,6 +73,20 @@ kayıt) → lot/SL/TP doğrulama ve risk kuralları (`MAX_LOT`, `MAX_RISK_PERCEN
 kuyruğa koymadan hemen önce strateji durumu ve sınırlar **yeniden** denetlenir (kill-switch o arada tetiklendiyse emir gitmez).
 Engellenen emir `ToolError` fırlatır; yakalamazsan strateji hatası sayılır.
 
+**Stop-loss zorunlu.** Her `ctx.buy` / `ctx.sell` `sl=<fiyat>` vermeli (mesafe değil fiyat seviyesi); yoksa emir
+`sl_required` kodlu `ToolError` ile reddedilir (`BOT_REQUIRE_SL`, varsayılan `true`, yalnız ortam değişkeni).
+`ctx.modify(ticket, sl=0)` (SL'yi kaldırmak) da aynı şekilde reddedilir; taşımak serbesttir. SL giriş / güncel
+fiyata `SL_MAX_DISTANCE_PERCENT` (varsayılan 20) içinde olmalı, yoksa `sl_invalid`; nan / inf reddedilir
+(`invalid_args`). Basit tut, ör. alışta son
+mumların en düşüğü:
+
+```python
+recent = bars[-10:]
+await ctx.buy(0.01, sl=min(b.low for b in recent))   # satış: sl=max(b.high for b in recent)
+```
+
+Bu kural yalnız örnektir (`strategies/ornek_ma_cross.py` de bunu kullanır); kendi kuralını koy.
+
 ## Hata yalıtımı
 
 `on_bar`'daki istisna çekirdeği etkilemez: `strategy.error` olayı + Telegram ⚠️; **3 ardışık hatada** strateji durur
@@ -96,7 +110,7 @@ from mt5_trader.algo import StrategyDef
 
 async def on_bar(ctx, bars):
     if not ctx.positions:
-        await ctx.buy(0.01)
+        await ctx.buy(0.01, sl=bars[-1].low - 5)   # stop-loss zorunlu (BOT_REQUIRE_SL)
 
 def test_benim():
     async def go():
@@ -123,4 +137,5 @@ Gerçek akışı yerelde görmek için: çekirdeği ve EA simülatörünü başl
 
 - Strateji dosyası açılışta yüklenir; bozuk dosya servisi çökertmez (`/botlar` → hata).
 - Sınırları/kill-switch'i kapatan kod yazma; çekirdeğin `trader.submit`'ini atlayıp EA'ya doğrudan komut kuyruğa koyma.
+- Her emirde SL ver (`sl=`); SL'siz açmaya ya da sonradan kaldırmaya çalışma.
 - Kendi stratejin için geriye dönük test bu repoda yok; önce demo hesapta dene.

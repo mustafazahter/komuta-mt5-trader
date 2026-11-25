@@ -7,6 +7,7 @@ hesapta dene. Ayrıntı: docs/WRITE-A-STRATEGY.md
 from mt5_trader.algo import strategy
 
 FAST, SLOW = 10, 30
+SL_LOOKBACK = 10   # SL: son 10 kapanmış barın en düşüğü (alış) / en yükseği (satış). YALNIZ ÖRNEK: kendi kuralını koy.
 
 
 def sma(values: list[float], n: int) -> float:
@@ -31,9 +32,11 @@ async def on_bar(ctx, bars):
             await ctx.close(p["ticket"])
     if ctx.positions:
         return
+    # Stratejiler SL'siz emir açamaz (BOT_REQUIRE_SL, varsayılan açık): sl=<fiyat> ver.
+    recent = bars[-SL_LOOKBACK:]
     if crossed_up:
-        await ctx.buy(0.01)
+        await ctx.buy(0.01, sl=min(b.low for b in recent))
         ctx.notify("SMA10 SMA30'u yukarı kesti: alış")
     else:
-        await ctx.sell(0.01)
+        await ctx.sell(0.01, sl=max(b.high for b in recent))
         ctx.notify("SMA10 SMA30'u aşağı kesti: satış")

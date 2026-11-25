@@ -75,17 +75,42 @@ başlayınca uygulanır.
 
 **İşlem modunu değiştirmek.** **Açılış modu** ortamdır: `MODE` (`demo`/`dry`/`live`) ve `LIVE_ACK` Komuta konsolunda
 (servis ortam değişkenleri) değiştirilir, ardından yeniden dağıtılır (redeploy); `live` ayrıca `LIVE_ACK=I-ACCEPT-THE-RISK`
-ister. Çalışma anında mod ayrıca yalnız bellekte değiştirilebilir (yeniden başlatma açılış moduna döner):
+ister. Çalışma anında mod ayrıca değiştirilebilir; seçim `DATA_DIR`'a kaydedilir ve yeniden başlatmadan sonra geri yüklenir
+(kayıtlı live yalnız aynı MT5 hesabı için; değilse Telegram uyarısıyla açılış moduna dönülür):
 
 - **Panel:** `mode.set` eylemi (Eylemler → "Modu değiştir") → önizleme (maskeli hesap, sunucu, demo/gerçek, açık
   pozisyonlar) → onay; live için ayrıca `LIVE I-ACCEPT-THE-RISK` yazılır. Panel korumalı (girişli) olmalı.
 - **Telegram:** `/mod dry`, `/mod demo` veya `/mod live` → "Onayla" düğmesi; live için ardından 60 sn içinde aynı
   sohbette `LIVE I-ACCEPT-THE-RISK` gönderilir.
-- Live için EA bağlı, hesap türü biliniyor, son 10 dakikada canlı geçiş yok ve son bir saatte 3'ten az olmalı. Çalışma anı
-  canlı geçişi `MODE_OVERRIDE_TTL_HOURS` (varsayılan 12, `0` = süresiz) sonra açılış moduna döner. dry/demo'ya geçiş her
+- Live için EA bağlı, hesap türü biliniyor, son 10 dakikada canlı geçiş yok ve son bir saatte 3'ten az olmalı. Canlı geçiş
+  yalnız `MODE_OVERRIDE_TTL_HOURS` verilirse açılış moduna döner (varsayılan `0` = süresiz). Ortamda `MODE`'u değiştirip yeniden başlatırsanız kayıtlı seçim yok sayılır (uyarı) ve MT5
+  yeni açılış modunun hesabıyla girer: ortam üstündür. `MODE=live` ve herhangi bir hesap profili değeri varsa canlı
+  profili tamamlayın: aksi halde canlı kilitlenir (`live_profile_missing`). Hiç profil yoksa (tek hesap) `MODE=live`, MT5
+  hangi hesaba girdiyse orada işlem yapar (hesap bağı yok). dry/demo'ya geçiş her
   zaman çalışır. Her mod değişikliği çalışan bot/stratejileri durdurur (pozisyonlar kapatılmaz; normal onayla yeniden
   başlatın). Gerçek hesapta demo/dry kapatma dahil her işlemi reddeder: açık pozisyonları uzak ekrandan yönetin ya da
   geri geçin. Ayrıntı: [GÜVENLİK](SECURITY.md#çalışma-anında-mod-değiştirme-yalnız-panel--telegram).
+
+**Ayrı demo ve canlı hesap (hesap profilleri, isteğe bağlı).** Tek hesap yerine iki hesap verebilirsin: bir demo hesap ve
+bir gerçek (canlı) hesap. O zaman demo'ya geçince MT5 demo hesaba, canlıya geçince gerçek hesaba girer; `dry` bağlı hesabı
+değiştirmez. Hiç profil yoksa yukarıdakilerin hepsi olduğu gibi kalır.
+
+- **İki hesabı ekle:** panel kurulum sihirbazı, "MT5 hesapları" grubu: `MT5_DEMO_LOGIN`, `MT5_DEMO_SERVER`,
+  `MT5_DEMO_PASSWORD` ve `MT5_LIVE_LOGIN`, `MT5_LIVE_SERVER`, `MT5_LIVE_PASSWORD` (her hesap için üçü de; sunucu MT5'te
+  göründüğü gibi, ör. `Exness-MT5Trial9` / `Exness-MT5Real8`). Ya da ortam değişkeni olarak (şifreler `sensitive: true`
+  secret, `valueFrom.secret` ile). Şifreler yalnız yazılır, geri gösterilmez; hesap numaraları maskelidir.
+- **MT5 hangi hesapla açılır:** kayıtlı mod seçimi (bekleyen hesap değişimi önce), yoksa açılış `MODE`'u (`live` → canlı
+  hesap, `demo`/`dry` → demo hesap), yoksa tek `MT5_LOGIN` hesabı.
+- **Geçiş ne yapar:** olağan onaylardan sonra çalışan bot/stratejiler durur, seçim kaydedilir ve MT5 diğer hesapla yeniden
+  başlar. **Beklenen kesinti: yaklaşık 1-3 dakika** (MT5'in düzgün kapanması, açılış, aracı kurum girişi, EA'nın yeniden
+  bağlanması); bu sürede emir gönderilemez. **Canlıya** geçiş ancak EA canlı hesabı bildirince etkin olur;
+  `ACCOUNT_SWITCH_TIMEOUT_MIN` (varsayılan 10 dakika) içinde görünmezse geçiş iptal edilir ve mod olduğu gibi kalır
+  (Telegram uyarısı). **Demo'ya** geçişte mod hemen değişir (demo gerçek hesapta asla işlem yapmaz). Canlı yine ifade ve
+  tüm ön koşulları ister.
+- **Açık pozisyonlar:** hesaptan çıkmak hiçbir şeyi kapatmaz; o hesabın pozisyonları ve bekleyen emirleri aracı kurumda
+  açık kalır ve bu sistem onları artık yönetmez (geri geçene kadar panel ya da Telegram'dan SL/TP değişikliği, kapatma
+  yok). Önizleme bunları listeler. Gerçek hesaptan açık pozisyon/emirle ayrılmak açık onay ister: panel penceresindeki
+  kutu ya da Telegram'da ifadeden sonra `ACIK` yazmak. Açık kalmasını istemiyorsan önce kapat.
 
 ## 3. EA'nın bağlandığını doğrula
 
@@ -105,9 +130,12 @@ docker compose up --build        # imaj yalnız linux/amd64
 
 Uzak ekran: `http://127.0.0.1:3000` (şifre `.env` → `PASSWORD`). Köprü/MCP: `http://127.0.0.1:8081` (yalnız bu makineden).
 
-`.env.example`'daki isteğe bağlı değişkenler: `MODE_OVERRIDE_TTL_HOURS=12` (panel/Telegram'dan geçici mod değişikliği bu kadar
+`.env.example`'daki isteğe bağlı değişkenler: `MODE_OVERRIDE_TTL_HOURS=0` (panel/Telegram'dan canlı seçim bu kadar
 saat sonra açılış moduna döner; 0 = dönmez), `VNC_PROXY_ENABLED=false` (`/ui/vnc/` altında uzak ekran),
 `VNC_UPSTREAM_PORT=3000`, `VNC_MAX_SESSIONS=2` (1-2), `VNC_IDLE_TIMEOUT_S=900` (en az 30). Bkz. [ADMIN-UI](ADMIN-UI.md#6-ortam-değişkenleri).
+`BOT_REQUIRE_SL=true` ve `BRIDGE_REQUIRE_SL=true`: strateji ve köprü/MCP emirleri stop-loss taşımalı (panel ve
+Telegram emirleri hiç istemez); `LIMIT_BREACH_REMINDER_MIN=60`: pozisyonları sınırı aşan durmuş bot/strateji için
+hatırlatma aralığı (`0` = hatırlatma yok). Bkz. [SECURITY](SECURITY.md#stop-loss-kuralı-ve-çökme-sonrası-kurtarma).
 
 > Docker build bu repoda **denenmedi** (geliştirme makinesi amd64 Docker'ı çalıştırmadı). İmaj, tradegram'ın
 > Komuta'da çalışan imajının aynısı üzerine kuruludur; farklar: paket adları, çekirdek, EA ve betiklerdeki adlar.

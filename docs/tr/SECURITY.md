@@ -36,11 +36,12 @@ panel eylemi `mode.set` ([ADMIN-UI §2b](ADMIN-UI.md#2b-mod-değiştirme-modeset
 | Kural | Neden |
 |---|---|
 | **Araç yok.** Modu değiştiren yığın aracı, köprü yolu, MCP aracı veya eklenti kancası yoktur; `ModeControl` `panel`/`telegram` dışındaki her kanalı reddeder, diğer kanalların (ai-bot'un WhatsApp/Teams/Slack/e-posta) bağlamları da reddedilir | gözetimsiz bir yapay zekâ ajanı ya da sızmış bir köprü token'ı sistemi asla canlıya alamamalı (`tests/test_mode_switch.py` kaydı, köprü manifestini ve MCP `tools/list`'i tarar) |
-| **Yalnız bellekte, asla kaydedilmez.** Yeniden başlatma veya yeniden dağıtım ortamdaki `MODE`/`LIVE_ACK`'e döner | canlı geçiş yeniden dağıtımdan sessizce sağ çıkmamalı; kalıcı tek gerçek ortamdır |
-| **Canlının süresi dolar.** Canlı geçiş `MODE_OVERRIDE_TTL_HOURS` (varsayılan 12, `0` = süresiz) sonra açılış moduna döner | unutulmuş bir canlı geçiş kendiliğinden biter |
+| **Kaydedilir, korumalı geri yükleme.** Son çalışma anı seçimi (dry, demo ya da live) `DATA_DIR/mode-state.json` dosyasına kaydedilir (600, atomik geçici dosya+yeniden adlandırma, anahtarı `DATA_DIR/mode-state.key`'de duran HMAC, MT5 hesap no+sunucunun tuzlu parmak izi; ham hesap no ya da sır asla yazılmaz) ve açılışta geri yüklenir; ortamdaki `MODE`'a geri geçmek dosyayı siler. Eksik/okunamayan/değiştirilmiş/yanlış sürüm/süresi dolmuş dosya yok sayılır (WARNING + Telegram uyarısı, dosya `*.rejected` olur). Kayıtlı **live** yalnız ilk EA senkronunda, hesap parmak izi eşleşirse ve panel koruması kapalı değilse uygulanır; değilse açılış modu kalır, dosya silinir ve "canlı geri yüklenmedi, yeniden geçin" uyarısı gider. Ortamdaki `LIVE_ACK` asla kopyalanmaz: geri yüklenen live, kayıtlı iki adımlı geçişe dayanır. Yazma hatası geçişi reddeder | sahibin seçimi yeniden dağıtımdan sağ çıkar, ama asla başka bir hesaba ya da değiştirilmiş bir dosyayla |
+| **Canlı hesap bağı; ortam üstün; aynı anda tek geçiş.** Bağ, canlı geçilmiş ya da geri yüklenmişse (kayıtlı hesap parmak izi) ya da ortamdan canlı açılışta canlı profil tamsa vardır: her senkron o hesabı bildirmelidir, yoksa canlı durdurulur (çalışma anı) ya da işlem kapatılır (`live_account_mismatch`); bir profil değeri varken canlı profili eksik ortam canlısı kilitlenir (`live_profile_missing`); çalışma anı canlısı hesap no + sunucusu olan bir hesap ister (`account_unknown`). Eski tek hesaplı ortam-canlı kurulumda (hiç profil değeri yok) bağ YOKTUR. Başka bir ortam `MODE`'u altında yapılmış kayıtlı seçim yok sayılır (çekirdek ve `mt5-ini` aynı denetimi paylaşır). Hesap geçişi sürerken diğer her geçiş reddedilir (`account_switch_pending`); mevcut mod (ya da `locked` iken `dry`/`demo`) onu iptal eder | bağın olduğu yerde canlı başka hesapta işlem yapmaz; bilinçli ortam değişikliği dosyayla ezilmez; iki geçiş yarışamaz |
+| **İsteğe bağlı canlı zamanlayıcı.** `MODE_OVERRIDE_TTL_HOURS` (varsayılan `0` = süresiz, 0 … 720) canlı seçimi bu kadar saat sonra açılış moduna döndürür; bitiş zamanı mutlaktır ve kaydedilir, yeniden başlatmalarda da geçerlidir | varsayılan kapalı: canlı kullanan biri sessizce demo/dry'a düşmesin; güvenlik zamanlayıcısı olarak kullanılabilir |
 | **Canlı ifadesi + ön koşullar.** Hedef live için `LIVE I-ACCEPT-THE-RISK` yazılır (panel: onay adımında; Telegram: onay düğmesinden sonra 60 sn içinde aynı sohbette aynı kullanıcıdan mesaj olarak), EA bağlı, hesap türü (demo/gerçek) biliniyor ve maskeli hesap no + sunucuyla gösteriliyor, panel koruması açık, son 10 dakikada canlı geçiş yok, süreç başına saatte en çok 3 canlı geçiş | insan hangi hesabın canlıya geçtiğini görür; yanlış bir tıkla ya da döngüyle çeviremez |
 | **Bağ.** Panel: `confirm_id` kullanıcı + eylem + parametrelere bağlı (tek kullanım, 60 sn); korumasız panel her mod değişikliğini reddeder. Telegram: onay düğmesi ve ifade, soran sohbet VE kullanıcıya bağlı; yabancı sohbetler yok sayılır | her para eylemiyle aynı bağ |
-| **Koruma sistemin özelliğidir.** Panel bağlıysa canlı için İKİ kanalda da "panel koruması açık" (girişli, `unprotected` değil, `UI_AUTH=off` değil) gerekir: korumasız panel Telegram'daki `/mod live`'ı da engeller. Panelsiz kurulum: Telegram'dan canlıya geçiş yalnız boş olmayan `ALLOWED_CHAT_IDS` içindeki bir sohbetten (bot başkasına yanıt vermez), ifade ve diğer ön koşullarla | zayıf korunan bir panel, Telegram geçişinin içinden geçtiği bir delik olmamalı |
+| **Koruma sistemin özelliğidir.** Panel bağlıysa canlı için İKİ kanalda da "panel koruması açık" (girişli, `unprotected` değil, `UI_AUTH=off` değil) gerekir: korumasız panel Telegram'daki `/mod live`'ı da engeller. Her Telegram `/mod` (her hedef, panelli ya da panelsiz) yalnız boş olmayan `ALLOWED_CHAT_IDS` içindeki bir sohbetten çalışır (bot başkasına yanıt vermez); canlı ayrıca ifade ve diğer ön koşulları ister | zayıf korunan bir panel, Telegram geçişinin içinden geçtiği bir delik olmamalı |
 | **Risk azaltmak kolay.** dry/demo'ya geçiş yalnız açık ikinci adım ister ve EA kapalıyken de çalışır | canlıdan çıkış asla engellenmemeli |
 | **Yan etkiler.** Etkin modun her değişimi (iki yönde geçiş ve canlı sürenin dolması) çalışan/başlayan her EA botunu ve Python stratejisini pozisyonları KAPATMADAN ve kill-switch OLMADAN durdurur (botlara DETACH_EA da gider); önizleme bunları listeler (`units_to_stop`); normal onayla yeniden başlatın. Değişimden önce verilmiş onaylar (panel, Telegram düğmeleri, köprü, MCP) sonra reddedilir; EA yeni modu bir sonraki senkronda alır; açık pozisyon/emirler asla kapatılmaz | bir modda onaylanan başka modda çalışmaz: dry'da başlatılan strateji kendiliğinden canlı işleme başlayamaz |
 | **Gerçek hesap + demo/dry.** İkisi de kapatma dahil her işlem komutunu reddeder. Önizleme uyarır: "bu mod kapatma dahil her işlemi reddeder; pozisyonlar açık kalır ve bu sistem onları yönetmez; uzak ekrandan yönetin ya da geri geçin". Gerçek hesapta canlı sürenin dolup demo/dry/kilitli moda dönmesi bunu WARNING olarak yazar ve izinli Telegram sohbetlerine gönderir. Hiçbir şey otomatik kapatılmaz | sahip, açık gerçek pozisyonların yönetimsiz kaldığını her zaman bilir |
@@ -50,8 +51,30 @@ panel eylemi `mode.set` ([ADMIN-UI §2b](ADMIN-UI.md#2b-mod-değiştirme-modeset
 `CONFIRM_TRADES`, `MAX_LOT`/`MAX_RISK_PERCENT`/`BOT_*` tavanları, `EA_TOKEN`/`BRIDGE_TOKEN` ve `UI_*` yalnız ortam
 değişkenidir.
 
-**Canlıya geçmek** (gerçek para — kendi sorumluluğun): ya çalışma anında geç (yukarıda; süre dolunca ve yeniden
-başlatmada döner) ya da canlıyı açılış modu yap: Komuta'da servis ortamında `MODE=live` ve `LIVE_ACK` değişkenini
+### Hesap profilleri (ayrı demo ve canlı hesap)
+
+- **Canlı şifrenin saklanması.** Panel sihirbazında girilen `MT5_LIVE_PASSWORD` (ve `MT5_DEMO_PASSWORD`) yalnız yazılır
+  olarak `DATA_DIR/ui-secrets.json`'da tutulur (izin 600, log maskelemesine kayıtlı; hiçbir yanıtta, log satırında, denetim
+  olayında ya da süreç argümanında yer almaz; hesap numarası yalnız `…son3`). Diskte şifrelenmez: kapsayıcının kalıcı
+  diskine erişen biri okuyabilir (kayıtlı MT5 girişi gibi). Diskte olmasını istemiyorsan Komuta `sensitive` secret
+  (`valueFrom.secret`) kullan. Her MT5 açılışında `mt5-ini` yardımcısı seçilen profili geçici başlangıç dosyasına yazar
+  (`/tmp` altında özel klasörde izin 600, 60 sn sonra silinir); kontrol karakteri içeren değerler reddedilir ve başka bir
+  hesaba düşülmez.
+- **Hesabı kim değiştirebilir.** Yalnız iki insan mod geçiş akışı (korumalı panelde `mode.set`, sohbet + kullanıcıya bağlı
+  onay düğmeli Telegram `/mod`, live için ayrıca ifade). Köprü, MCP, araç, eklenti ya da webhook asla. Terminal yeniden
+  başlatması TEK yerde yapılır (`mt5_control.py`: imajın içinde `supervisorctl restart mt5`; başka yerde reddedilir).
+  Çalışan birimler yeniden başlatmadan önce durdurulur.
+- **Bekleyen canlı geçişte hesap denetimi.** Canlıya geçiş live'ı hemen etkinleştirmez: EA, tuzlu parmak izi (hesap
+  numarası + sunucu) canlı profille eşleşen hesabı bildirene ve panel koruması hâlâ AÇIK olana kadar mod değişmez; aksi
+  halde `ACCOUNT_SWITCH_TIMEOUT_MIN` (varsayılan 10) sonra geçiş iptal edilir, kayıtlı seçim geri alınır ve uyarı gider.
+  Bekleyen geçiş HMAC ile kaydedilir (değiştirilirse dosya reddedilir) ve yeniden başlatmadan sonra da geçerlidir.
+- **Açık pozisyon koruması.** Hesaptan çıkmak hiçbir şeyi kapatmaz; pozisyonlar ve bekleyen emirler aracı kurumda açık
+  kalır ve geri geçene kadar yönetilmez. Demo olmayan bir hesaptan bunlarla ayrılmak, insan açıkça onaylamadıkça
+  (panel kutusu, Telegram `ACIK`) reddedilir (`open_positions_ack_required`). Yalnız EA'nın bildirdiği pozisyonlar (köprü ve
+  birim magic'leri) sayılır; terminalde elle açılan işlemler görünmez.
+
+**Canlıya geçmek** (gerçek para — kendi sorumluluğun): ya çalışma anında geç (yukarıda; kaydedilir ve yeniden
+başlatmada aynı hesap için geri yüklenir) ya da canlıyı açılış modu yap: Komuta'da servis ortamında `MODE=live` ve `LIVE_ACK` değişkenini
 `I-ACCEPT-THE-RISK` olarak ayarla, MT5'te gerçek hesaba gir. Önce `MAX_LOT` ve `MAX_RISK_PERCENT`'i küçült.
 
 ## Onay akışı
@@ -64,6 +87,10 @@ başlatmada döner) ya da canlıyı açılış modu yap: Komuta'da servis ortam�
   her çağıran ya da hatalı bir alarm önizlemesiz emir açar). `BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true` kısayolu her
   durumda kapatır (köprüyü dışarı açan manifestler bunu açık getirir).
 - Telegram'da onay düğmesine yalnız komutu yazan kullanıcı, aynı ve izinli sohbetten basabilir; düzenlenen mesaj (edited_message) komut çalıştırmaz.
+- **Yalnız panelde olan korumalar.** Para eylemleri için canlı ifade, %50 yazım hatası koruması (güncel fiyat yoksa
+  `no_quote`), hız sınırları ve "kill-switch kapatması sürerken yeni emir yok" yalnız panelde vardır. Telegram'da yalnız
+  onay düğmesi vardır ve `CONFIRM_TRADES=false` iken Telegram işlem komutları tek adımda çalışır (`/mod` ile
+  bot/strateji başlatma düğmesini korur). Tam liste: [SAFETY.md](SAFETY.md).
 - Otomasyonda çift emre karşı `idempotency_key` (bkz. BRIDGES.md).
 
 ## EA ↔ çekirdek
@@ -120,6 +147,38 @@ değiştirebilir, kapatabilir, iptal edebilir, başa baş yapabilir ve bot/strat
 - **Boş `ALLOWED_CHAT_IDS`** panel eylemlerini engellemez: panel onayı kendi başına bir insan onayıdır. O durumda tek onay
   kanalı paneldir; giriş korumasını açık (kapatılamaz) ve `UI_ALLOWED_EMAILS`'i dar tutun. Girişli bir panel oturumunu ele
   geçiren kişi yukarıdaki sınırlar içinde para hareket ettirebilir.
+
+## Stop-loss kuralı ve çökme sonrası kurtarma
+
+- **SL yalnız otomasyona (sahibin kararı).** Python stratejilerinin (`ctx.buy` / `ctx.sell`; anahtar `BOT_REQUIRE_SL`,
+  varsayılan `true`) ve `mt5.buy` / `mt5.sell`'i köprü / MCP / eklenti / AI üzerinden çağıranların (anahtar
+  `BRIDGE_REQUIRE_SL`, varsayılan `true`) emirleri SL taşımalı; yoksa `sl_required` koduyla reddedilir. Otomasyon SL'yi
+  taşıyabilir ama kaldıramaz (`sl=0`); SL'si giriş / güncel fiyata `SL_MAX_DISTANCE_PERCENT` (varsayılan 20) içinde
+  olmalı, yoksa `sl_invalid` (altında `sl=0.01` stop değildir; en küçük stop mesafesi aracı kurumun denetimidir).
+  nan / inf fiyat, SL, TP ya da lot insanlar dahil herkes için reddedilir. Bir kişinin panel eylem kaydı ya da Telegram komutlarıyla verdiği emir SL
+  istemez ve serbestçe kapatılabilir: bu o kişinin özgürlüğü ve sorumluluğudur. Ayrım tek yerdedir (`origin.py`): iki
+  insan kanalı kendi çağrılarını işaretler, işaretsiz her şey otomasyondur (güvenli varsayılan).
+  `BRIDGE_REQUIRE_SL=false`, kendi sistemini bağlayanın sorumluluğu üstlenmesi demektir. İki anahtar da yalnız ortam
+  değişkenidir (panelden değişmez).
+- **EA botlarına uygulanamaz:** barındırılan MQL5 EA emirlerini MT5 içinde kendisi açar. Bot başlatma önizlemesi bunu
+  söyler ("EA botları kendi stoplarını yönetir, EA'nızın SL koyduğundan emin olun").
+- **Yeniden başlatma raporu:** her açılışta bir kez, ilk EA senkronunda tek birleşik uyarı (Telegram + panelde
+  `restart_report`): geri yüklenen mod, açık pozisyonu olan her birim (çalışan ve durmuş, kâr ve zarar, sınır durumu,
+  sınır aşıldıysa yüksek öncelik işareti), çekirdek kapalıyken kapanan pozisyonlar (aracı kurum SL/TP/stop-out; birim
+  başına ve toplam sonuç) ve süresi dolan ya da onaysız kalan komutlar. Bir şey olmadıysa "Kapalıyken etkinlik yok";
+  sahip yine de sistemin döndüğünü bilir.
+- **Geç teslim yok:** her komut `expires_at` taşır. Süresi geçmiş kuyruktaki komut `expired` olarak biter ve yeniden
+  başlatmadan sonra da asla gönderilmez (EA da süresi geçmiş komutu reddeder). Teslim edilip onayı gelmeyen komut süre
+  payından sonra `unknown` olur ve her senkronda EA'nın listeleriyle uzlaştırılır (bu komutların hepsi, sayfa sayfa, sabit
+  bir sayıda kesilmeden) (OPEN `kb:<cmd_id>` yorumuyla, CLOSE
+  ticket'la, CLOSE_ALL magic'le): çözülür ya da bir kez bildirilir, asla yeniden gönderilmez. EA'ya ulaşmadan süresi
+  dolan kapatma, pozisyonu açık sayılı bırakır ve uyarı verir.
+- **Durmuş birimler asla otomatik kapatılmaz.** Mod değişikliği, yeniden başlatma kuralı ya da kullanıcı tarafından
+  durdurulan birimleri kill-switch izlemez; sınırları her senkronda salt okunur değerlendirilir, sınırı aşan birim
+  yüksek öncelikli uyarı verir ve sürdükçe her `LIMIT_BREACH_REMINDER_MIN` dakikada bir hatırlatılır (varsayılan 60,
+  `0` = hatırlatma yok). Kurtarma kodu hiçbir şey açmaz, kapatmaz, yeniden başlatmaz; pozisyon kapatan tek şey çalışan
+  birimlerin kill-switch'idir ve yeniden deneme durumu (`close_attempts`, `close_retry_at`) veritabanında saklanır,
+  yeniden başlatmadan sonra sürer.
 
 ## Bilinen sınırlar
 

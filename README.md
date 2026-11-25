@@ -15,7 +15,7 @@ Optional layers on top: an admin panel, a Telegram command bot (Turkish commands
 [![Default: DEMO](https://img.shields.io/badge/default-DEMO-brightgreen)](docs/SECURITY.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-English · [Türkçe](README.tr.md) · [Setup](docs/SETUP.md) · [Commands](docs/COMMANDS.md) · [Security](docs/SECURITY.md) · [Bridges](docs/BRIDGES.md) · [Channels](docs/CHANNELS.md) · [EA protocol](docs/EA-PROTOCOL.md) · [FAQ](docs/FAQ.md)
+English · [Türkçe](README.tr.md) · [Setup](docs/SETUP.md) · [Commands](docs/COMMANDS.md) · [Safety rules](docs/SAFETY.md) · [Security](docs/SECURITY.md) · [Bridges](docs/BRIDGES.md) · [Channels](docs/CHANNELS.md) · [EA protocol](docs/EA-PROTOCOL.md) · [FAQ](docs/FAQ.md)
 
 </div>
 
@@ -33,6 +33,7 @@ English · [Türkçe](README.tr.md) · [Setup](docs/SETUP.md) · [Commands](docs
 - [Algo trading](#algo-trading)
 - [Options](#options)
 - [Admin UI](#admin-ui)
+- [Safety rules](#safety-rules)
 - [Security](#security)
 - [Developer area](#developer-area)
 - [Bridges: MCP, ai-bot, n8n](#bridges-mcp-ai-bot-n8n)
@@ -172,7 +173,7 @@ Run MT5's algo trading from Telegram, in two layers behind one guard:
 | `MT5_LOGIN` / `MT5_PASSWORD` / `MT5_SERVER` | — | optional automatic login (password as a Secret) |
 | `WEBHOOKS_OUT_URL` / `_SECRET` | — | event webhook |
 | `CMD_TTL_S` | `30` | lifetime of a command that cannot be sent |
-| `BOT_MAX_LOT` / `BOT_MAX_POSITIONS` / `BOT_DAILY_LOSS_PERCENT` | `0.1` / `3` / `3` | ceilings for bots and strategies |
+| `BOT_MAX_LOT` / `BOT_MAX_POSITIONS` / `BOT_DAILY_LOSS_PERCENT` | `0.1` (set in the manifests and `.env.example`; unset = `MAX_LOT`) / `3` / `3` | ceilings for bots and strategies ([SAFETY](docs/SAFETY.md)) |
 | `STRATEGY_POLL_S` | `10` | strategy bar-check interval |
 
 | Manifest | When | Monthly (approx.) |
@@ -200,7 +201,8 @@ What the panel has today (details in [docs/ADMIN-UI.md](docs/ADMIN-UI.md)):
 - **"Open remote screen" button** ("VNC aç" in Turkish) opens MT5's screen through `/ui/vnc/` on the single published port; needs `VNC_PROXY_ENABLED=true`, single-use 30 s tickets ([§3](docs/ADMIN-UI.md#remote-screen-through-the-panel-uivnc)).
 - **Account & connection page:** effective vs boot mode, masked account, EA link, remote screen state, a 4-step checklist ([§1](docs/ADMIN-UI.md#1-screens)).
 - **Every Telegram command is also a panel action** through the fixed registry: two-step confirm, typed phrase in live mode ([§2a](docs/ADMIN-UI.md#2a-action-registry-telegram-parity)).
-- **Runtime mode switch** from the panel and from Telegram `/mod`: in memory only, live expires after a TTL, live phrase, running units stopped on every mode change ([§2b](docs/ADMIN-UI.md#2b-mode-switch-modeset)).
+- **Runtime mode switch** from the panel and from Telegram `/mod`: the choice is saved and restored after a restart (live only for the same account), live phrase, running units stopped on every mode change ([§2b](docs/ADMIN-UI.md#2b-mode-switch-modeset)).
+- **Separate demo and live MT5 accounts** (optional profiles): switching the mode restarts MT5 with that account; live applies only when the live account reports, open positions need an explicit acknowledgement ([§2b-1](docs/ADMIN-UI.md#2b-1-account-profiles-separate-demo-and-live-mt5-accounts)).
 - **Skeleton loaders and smooth page transitions**, off under reduced motion ([§1](docs/ADMIN-UI.md#1-screens)).
 
 - **Can:** everything a Telegram command can do (open orders, SL/TP, close / partial close / close all, cancel,
@@ -208,8 +210,8 @@ What the panel has today (details in [docs/ADMIN-UI.md](docs/ADMIN-UI.md)):
   bound to the user and the exact params (live mode also asks you to type a phrase such as `XAUUSD BUY 0.01`), always
   through the core's mode/account/limit/kill-switch guards. It edits only `DEFAULT_SYMBOL`, `DEFAULT_LOT`, `SYMBOL_ALIASES`.
   It can switch the mode (dry/demo/live) at runtime with the `mode.set` action: two steps, `LIVE I-ACCEPT-THE-RISK`
-  typed for live plus preconditions, in memory only (a restart returns to `MODE`; live reverts after 12 h).
-- **Never:** write `MODE`/`LIVE_ACK` to the environment or persist a mode, turn `CONFIRM_TRADES` off, raise a limit, call an arbitrary tool, or show a
+  typed for live plus preconditions; the choice survives restarts (a saved live only for the same MT5 account).
+- **Never:** write `MODE`/`LIVE_ACK` to the environment, turn `CONFIRM_TRADES` off, raise a limit, call an arbitrary tool, or show a
   secret (only `…last4`).
 - **Auth:** default `UI_AUTH=auto` (Komuta identity when the edge forwards it, otherwise the panel password: first-time setup with the one-time setup code from the log, "forgot my password" writes a fresh code to the log, or `UI_PASSWORD`; `UI_FORCE_PROTECTION=1` is recommended). `UI_AUTH=komuta` (identity only) and `UI_AUTH=password` (password only) remain available.
 - **Reach:** the default manifest keeps the bridge private, so the UI is not reachable from outside. To publish it use
@@ -229,6 +231,22 @@ Screens, security model and trade-offs: [docs/ADMIN-UI.md](docs/ADMIN-UI.md).
 > `mt5ui.hide.config-banner`). To silence it for real, set `UI_ALLOWED_HOSTS` to the public host(s), comma-separated (for example
 > the platform address plus a custom domain). It is a plain runtime environment change (restart the service).
 
+## Safety rules
+
+How the system protects your money, in short (full rules table, "what happens when…" scenarios and honest limits:
+[docs/SAFETY.md](docs/SAFETY.md)):
+
+- **You own your manual orders** (panel, Telegram, remote screen), with or without a stop loss; the system guards
+  against automation and mistakes.
+- **Demo by default:** `live` needs `LIVE_ACK` in the environment or a two-step runtime switch with the phrase
+  `LIVE I-ACCEPT-THE-RISK` and preconditions, only from the panel or Telegram, never from the bridge, MCP or a tool.
+- **Nothing moves money in one step:** panel ids are single-use, 60 s, bound to user + action + params; MCP is always two-step.
+- **Automation must carry a stop loss** (`BOT_REQUIRE_SL`, `BRIDGE_REQUIRE_SL`); units have ceilings and a kill-switch.
+- **A mode change stops units** but never closes positions or cancels pending orders.
+- **After a crash** nothing is sent late, stopped units are never auto-closed, and you get one restart report.
+- **Limits are checked on EA syncs only**, a broker can gap past a stop, and manual remote-screen trades are invisible
+  to the system. Use a real stop loss and test on demo first.
+
 ## Security
 
 - **Demo first:** with `MODE=demo` a real account → every trade is refused (core and EA). `live` only with `LIVE_ACK`; `dry` never sends to the EA.
@@ -237,7 +255,7 @@ Screens, security model and trade-offs: [docs/ADMIN-UI.md](docs/ADMIN-UI.md).
 - **Remote screen:** Komuta sign-in + VNC password. Classic VNC passwords only use the **first 8 characters**, so the
   open-bridge manifest does not publish the remote screen at all. Behind the panel (`/ui/vnc/`, `VNC_PROXY_ENABLED=true`) it adds the panel sign-in, a single-use 30 s ticket and an `Origin` check.
 - **Secrets** only as Komuta Secrets; no value in the repo, the manifest or the log. Secret scan: `stack-spec/tools/validate_stack.py`.
-- **The admin UI** acts only through a fixed two-step action registry (live phrase in live mode) and cannot change the limits; the mode can be switched only by the panel `mode.set` action or Telegram `/mod dry|demo|live` (two steps, live phrase `LIVE I-ACCEPT-THE-RISK` + preconditions, runtime only, live reverts after 12 h), never by the bridge, MCP or a tool; closed without an identity, write endpoints are CSRF-protected ([docs/ADMIN-UI.md](docs/ADMIN-UI.md)).
+- **The admin UI** acts only through a fixed two-step action registry (live phrase in live mode) and cannot change the limits; the mode can be switched only by the panel `mode.set` action or Telegram `/mod dry|demo|live` (two steps, live phrase `LIVE I-ACCEPT-THE-RISK` + preconditions, saved and restored with an account guard), never by the bridge, MCP or a tool; closed without an identity, write endpoints are CSRF-protected ([docs/ADMIN-UI.md](docs/ADMIN-UI.md)).
 - Details and the price of opening the bridge: [docs/SECURITY.md](docs/SECURITY.md), [docs/BRIDGES.md](docs/BRIDGES.md).
 
 ## Developer area

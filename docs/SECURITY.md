@@ -36,11 +36,12 @@ the panel action `mode.set` ([ADMIN-UI §2b](ADMIN-UI.md#2b-mode-switch-modeset)
 | Rule | Why |
 |---|---|
 | **No tool.** There is no stack tool, bridge route, MCP tool or plugin hook that changes the mode; `ModeControl` refuses any channel other than `panel`/`telegram`, and Telegram contexts of other channels (ai-bot's WhatsApp/Teams/Slack/e-mail) are refused | an unattended AI agent or a leaked bridge token must never be able to move the system to live (`tests/test_mode_switch.py` scans the registry, the bridge manifest and MCP `tools/list`) |
-| **Memory only, never persisted.** A restart or redeploy returns to the environment `MODE`/`LIVE_ACK` | a live override must never silently survive a redeploy; the environment stays the single durable truth |
-| **Live expires.** A live override reverts to the boot mode after `MODE_OVERRIDE_TTL_HOURS` (default 12, `0` = never) | a forgotten live switch ends by itself |
+| **Saved, guarded restore.** The last runtime choice (dry, demo or live) is saved in `DATA_DIR/mode-state.json` (600, atomic temp+rename, HMAC with the key in `DATA_DIR/mode-state.key`, a salted fingerprint of the MT5 login+server, never the raw login or a secret) and restored at boot; switching back to the environment `MODE` deletes it. A missing/unreadable/tampered/wrong-version/expired file is ignored (WARNING + Telegram alert, file renamed `*.rejected`). A saved **live** is applied only at the first EA sync and only if the account fingerprint matches and panel protection is not off; otherwise the boot mode stays, the file is deleted and an alert says "live not restored, switch again". The env `LIVE_ACK` is never copied: a restored live relies on the recorded two-step switch. A write failure refuses the switch | the owner's choice survives a redeploy, but never onto another account or through a tampered file |
+| **Live account binding; env wins; one switch at a time.** Binding exists when live was switched or restored (saved account fingerprint) or, for an env-live boot, the live profile is complete: every sync must report that account, else live is stopped (runtime) or trading blocked (`live_account_mismatch`); env live with any profile value but an incomplete live profile is locked (`live_profile_missing`); a runtime live needs an account with login + server (`account_unknown`). A legacy single-account env-live setup (no profile value) has NO binding. A saved choice made under another env `MODE` is ignored (core and `mt5-ini` share the check). While an account switch is pending every other switch is refused (`account_switch_pending`); the current mode (or `dry`/`demo` while `locked`) cancels it | where a binding exists, live never trades on another account; a deliberate env change is never overridden by a file; two switches cannot race |
+| **Optional live timer.** `MODE_OVERRIDE_TTL_HOURS` (default `0` = no expiry, 0 … 720) makes a live choice revert to the boot mode after that many hours; the expiry is absolute and saved, so it also holds across restarts | off by default so a live user never silently ends up in demo/dry; available as a safety timer |
 | **Live phrase + preconditions.** Target live needs `LIVE I-ACCEPT-THE-RISK` typed (panel: in the confirm step; Telegram: as a message in the same chat by the same user within 60 s after the confirm button), EA connected, account kind (demo/real) known and shown with the masked login and server, panel protection ON, no live switch in the last 10 minutes, at most 3 live switches per hour per process | the human sees which account goes live and cannot flip it by a stray click or in a loop |
 | **Binding.** Panel: `confirm_id` bound to user + action + params (single use, 60 s); an unprotected panel refuses every mode change. Telegram: the confirm button and the phrase are bound to the asking chat AND user; foreign chats are ignored | the same binding as every money action |
-| **Protection is a system property.** When a panel is mounted, "panel protection ON" (signed-in, not `unprotected`, not `UI_AUTH=off`) is required for live on BOTH channels: an unprotected panel also blocks `/mod live` in Telegram. Headless install (no panel mounted): live from Telegram is allowed only from a chat in a non-empty `ALLOWED_CHAT_IDS` (the bot answers no one else), plus the phrase and the other preconditions | a weakly protected panel must not be the hole that a Telegram switch walks through |
+| **Protection is a system property.** When a panel is mounted, "panel protection ON" (signed-in, not `unprotected`, not `UI_AUTH=off`) is required for live on BOTH channels: an unprotected panel also blocks `/mod live` in Telegram. Every Telegram `/mod` (any target, with or without a panel) works only from a chat in a non-empty `ALLOWED_CHAT_IDS` (the bot answers no one else); live also needs the phrase and the other preconditions | a weakly protected panel must not be the hole that a Telegram switch walks through |
 | **Risk-reducing is easy.** Switching to dry/demo needs only the explicit second step and works with the EA offline | getting out of live must never be blocked |
 | **Side effects.** Every effective-mode change (switch in either direction, and a live TTL revert) stops every running/starting EA bot and Python strategy (bots also get a DETACH_EA) WITHOUT closing positions and WITHOUT the kill-switch; the preview lists them (`units_to_stop`); restart them with the normal confirmation. Confirmations issued before the change (panel, Telegram buttons, bridge, MCP) are refused afterwards; the EA receives the new mode on its next sync; open positions/orders are never closed | nothing approved under one mode runs under another: a strategy started in dry can never start trading live by itself |
 | **Real account + demo/dry.** Both refuse every trade command including closes. The preview warns: "this mode will refuse trading incl. closing; positions stay open and are not managed by this system; use the remote screen to manage them or switch back". A live TTL revert into demo/dry/locked with a real account logs that as a WARNING and sends it to the allowed Telegram chats. Nothing is auto-closed | the owner always knows when open real positions are left unmanaged |
@@ -50,8 +51,30 @@ the panel action `mode.set` ([ADMIN-UI §2b](ADMIN-UI.md#2b-mode-switch-modeset)
 `CONFIRM_TRADES`, `MAX_LOT`/`MAX_RISK_PERCENT`/`BOT_*` ceilings, `EA_TOKEN`/`BRIDGE_TOKEN` and `UI_*` stay
 environment-only.
 
-**Going live** (real money — your own responsibility): either switch at runtime (above; reverts after the TTL and on
-restart), or make live the boot mode: on Komuta set `MODE=live` and `LIVE_ACK` to `I-ACCEPT-THE-RISK` in the service
+### Account profiles (separate demo and live accounts)
+
+- **Storage of the live password.** `MT5_LIVE_PASSWORD` (and `MT5_DEMO_PASSWORD`) entered in the panel wizard is kept
+  write-only in `DATA_DIR/ui-secrets.json` (mode 600, registered for log redaction, never in a response, a log line, an
+  audit event or a process argument; the login only as `…last3`). It is not encrypted at rest: anyone with the
+  container's persistent disk can read it, exactly like the saved MT5 login. Prefer a Komuta `sensitive` secret
+  (`valueFrom.secret`) if you do not want it on the disk. At every MT5 start the `mt5-ini` helper writes the selected
+  profile into the temporary start file (mode 600 in a private dir under `/tmp`, deleted after 60 s); values with
+  control characters are refused and nothing falls back to another account.
+- **Who can switch the account.** Only the two human mode-switch flows (panel `mode.set` on a protected panel, Telegram
+  `/mod` with the confirm button bound to chat + user, plus the phrase for live). Never the bridge, MCP, a tool, a plugin
+  or a webhook. The terminal restart is done in ONE place (`mt5_control.py`: `supervisorctl restart mt5` inside the image;
+  refused elsewhere). Running units are stopped before the restart.
+- **Pending-live account check.** A switch to live does not make live effective: the mode stays as it was until the EA
+  reports the account whose salted fingerprint (login + server) matches the live profile, and panel protection is still
+  ON; otherwise the switch is cancelled after `ACCOUNT_SWITCH_TIMEOUT_MIN` (default 10) and the saved choice reverted,
+  with an alert. The pending switch is saved with the HMAC (tampering → file rejected) and honoured after a restart.
+- **Open-position guard.** Logging out of an account closes nothing; its positions and pending orders stay open at the
+  broker and are unmanaged until you switch back. Leaving a non-demo account with any of them is refused
+  (`open_positions_ack_required`) unless the human explicitly acknowledges it (panel checkbox, Telegram `ACIK`). Only
+  positions the EA reports (bridge and unit magics) are counted; trades opened by hand in the terminal are not visible.
+
+**Going live** (real money — your own responsibility): either switch at runtime (above; saved and restored after a restart
+for the same account), or make live the boot mode: on Komuta set `MODE=live` and `LIVE_ACK` to `I-ACCEPT-THE-RISK` in the service
 environment, and log in to a real account in MT5. First reduce `MAX_LOT` and `MAX_RISK_PERCENT`.
 
 ## Confirmation flow
@@ -64,6 +87,10 @@ environment, and log in to a real account in MT5. First reduce `MAX_LOT` and `MA
   or a faulty alert opens an order without a preview). `BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true` closes the shortcut in every
   case (manifests that open the bridge to the outside ship it on).
 - In Telegram only the user who wrote the command can press the confirm button, from the same and an allowed chat; an edited message (edited_message) does not run a command.
+- **Panel-only protections.** The live phrase for money actions, the 50% typo guard (`no_quote` without a fresh
+  quote), the rate limits and "no new orders during a kill-switch cleanup" exist only in the panel. Telegram has only
+  its confirm button, and with `CONFIRM_TRADES=false` Telegram trade commands run in one step (`/mod` and bot/strategy
+  start keep their button). Full list: [SAFETY.md](SAFETY.md).
 - Against double orders in automation, `idempotency_key` (see BRIDGES.md).
 
 ## EA ↔ core
@@ -120,6 +147,39 @@ orders, change SL/TP, close, cancel, breakeven and start/stop bots and strategie
 - **Empty `ALLOWED_CHAT_IDS`** does not block panel actions: the panel confirmation is its own human confirmation. The panel is
   then the only confirmation channel, so keep sign-in protection on (it cannot be switched off) and `UI_ALLOWED_EMAILS` tight.
   Someone who takes over a signed-in panel session can move money within the limits above.
+
+## Stop loss rule and crash recovery
+
+- **SL for automation only (owner's decision).** Orders opened by Python strategies (`ctx.buy` / `ctx.sell`; switch
+  `BOT_REQUIRE_SL`, default `true`) and by bridge / MCP / plugin / AI callers of `mt5.buy` / `mt5.sell` (switch
+  `BRIDGE_REQUIRE_SL`, default `true`) must carry an SL, otherwise they are refused with the code `sl_required`.
+  Automation may move an SL but not remove it (`sl=0`), and its SL must lie within `SL_MAX_DISTANCE_PERCENT`
+  (default 20) of the entry / current price, else `sl_invalid` (`sl=0.01` on gold is no stop; the minimal stop
+  distance stays the broker's check). nan / inf as a price, SL, TP or lot is refused for every caller, humans
+  included. Orders a person places through the panel action registry or the
+  Telegram commands need no SL and can be closed freely: that is the person's freedom and responsibility. The
+  distinction lives in one place (`origin.py`): the two human channels mark their own calls, anything unmarked is
+  automation (the safe default). `BRIDGE_REQUIRE_SL=false` means whoever wires their own system takes the
+  responsibility. Both switches are environment-only (not editable in the panel).
+- **EA bots cannot be enforced:** a hosted MQL5 EA opens its own orders inside MT5. The bot start preview says so
+  ("EA bots manage their own stops: make sure your EA sets an SL").
+- **Restart report:** once per boot, at the first EA sync, one consolidated alert (Telegram + `restart_report` in the
+  panel): the restored mode, every unit with open positions (running and stopped, profit and loss, limit status, a
+  high-priority marker when over a limit), positions closed while the core was down (broker SL/TP/stop-out, with the
+  result per unit and in total) and the commands that expired or ended without an ack. "No downtime activity" when
+  nothing happened, so the owner still knows the system is back.
+- **No late delivery:** every command carries `expires_at`. A queued command past it is finished as `expired` and is
+  never sent, also after a restart (the EA refuses an expired command too). A delivered command without an ack becomes
+  `unknown` after the grace and is reconciled against the EA's lists on every sync (every such command, page by
+  page, never cut off at a fixed count) (OPEN by its `kb:<cmd_id>` comment,
+  CLOSE by ticket, CLOSE_ALL by magic): resolved, or reported once, never re-sent. A close that expired before reaching
+  the EA leaves the position counted open and raises an alert.
+- **Stopped units are never closed automatically.** Units stopped by a mode change, the restart rule or the user are
+  not watched by the kill-switch; their limits are evaluated read-only on every sync and a unit over a limit raises a
+  high-priority alert, repeated every `LIMIT_BREACH_REMINDER_MIN` minutes (default 60, `0` = no reminder) while it
+  lasts. Nothing in the recovery code opens, closes or restarts anything; only the kill-switch of running units closes
+  positions, and its retry state (`close_attempts`, `close_retry_at`) is persisted in the database and resumes after a
+  restart.
 
 ## Known limits
 
