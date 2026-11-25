@@ -17,7 +17,8 @@ PASSWORD = "ui-test-password-123"
 TG_TOKEN = "123456789:AAFakeTelegramTokenForTests_abcdefWXYZ"
 BOT_MAGIC = 910001
 STRAT_MAGIC = 820001
-PAGES = ["index.html", "islemler.html", "botlar.html", "gecmis.html", "ayarlar.html", "kurulum.html", "gunluk.html"]
+PAGES = ["index.html", "islemler.html", "botlar.html", "baglanti.html", "gecmis.html", "ayarlar.html", "kurulum.html",
+         "gunluk.html"]
 READ_APIS = ["/ui/api/me", "/ui/api/status", "/ui/api/overview", "/ui/api/trading", "/ui/api/units",
              "/ui/api/history", "/ui/api/config", "/ui/api/setup", "/ui/api/logs"]
 
@@ -37,12 +38,12 @@ def strat() -> dict:
 class UI:
     """An Env with /ui mounted on its bridge app and a browser-like client."""
 
-    def __init__(self, tmp_path, auth="password", with_units=True, **env_kw):
+    def __init__(self, tmp_path, auth="password", with_units=True, vnc_proxy=None, **env_kw):
         kw = dict(algo_bots=bot(), strategies=strat()) if with_units else {}
         kw.update(env_kw)
         self.env = Env(**kw)
         cfg = UIConfig(auth=auth, password=PASSWORD if auth == "password" else None)
-        mount_admin_ui(self.env.bridge_app, self.env.stack, config=cfg, data_path=tmp_path / "ui")
+        mount_admin_ui(self.env.bridge_app, self.env.stack, config=cfg, data_path=tmp_path / "ui", vnc_proxy=vnc_proxy)
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.env.bridge_app), base_url="http://panel.test")
 
     async def login(self):
@@ -154,7 +155,8 @@ def test_secrets_never_leak(tmp_path, monkeypatch):
             r = await ui.client.get(path)
             assert r.status_code == 200, path
             bodies.append(r.text)
-        for page in PAGES + ["app.js", "app.css", "overview.js", "setup.js", "settings.js"]:
+        for page in PAGES + ["app.js", "app.css", "overview.js", "setup.js", "settings.js", "actions.js", "wizard.js",
+                             "connection.js", "i18n-en.js", "lang.js"]:
             r = await ui.client.get(f"/ui/{page}")
             assert r.status_code == 200, page
             bodies.append(r.text)
@@ -310,23 +312,58 @@ def test_stop_units_two_step(tmp_path):
 
 # ------------------------------------------------------------------ what must NOT exist
 
-def test_no_order_opening_mode_or_start_endpoints(tmp_path):
+def test_write_surface_is_known_and_money_only_through_the_registry(tmp_path):
+    """Invariant (CLAUDE.md "Never do"): the exact write routes are known; none can set MODE / LIVE_ACK /
+    CONFIRM_TRADES / limits; money moves only through the fixed two-step action registry, never a generic tool call."""
+    from mt5_trader.actions_api import FORBIDDEN_NAMES, REGISTRY
+
     async def go():
         ui = await UI(tmp_path).login()
+        await ui.env.sync(2)
         # every panel endpoint lives on this one router (the kit adds only GET /me and GET /status)
         api_routes = [(sorted(r.methods), "/ui/api" + r.path) for r in ui.env.bridge_app.state.ui_router.routes]
-        assert len(api_routes) == 13
-        bad = re.compile(r"buy|sell|open|mode|start|live|confirm|order(?!s/\{ticket\}/cancel)|tool|call|limit|kill", re.I)
-        offenders = [p for m, p in api_routes if bad.search(p) and not p.startswith("/ui/api/orders/{ticket}/cancel")]
+        assert len(api_routes) == 18  # 15 + GET /actions, POST /actions/{id}, POST /actions/{id}/confirm
+        bad = re.compile(r"buy|sell|open|mode|start|live|tool|call|limit|kill|secret|token|setting", re.I)
+        offenders = [p for m, p in api_routes if bad.search(p)]
         assert offenders == [], offenders
         writes = sorted(p for m, p in api_routes if set(m) & {"POST", "PUT", "PATCH", "DELETE"})
-        assert writes == ["/ui/api/orders/{ticket}/cancel", "/ui/api/positions/close-all",
+        assert writes == ["/ui/api/actions/{action_id}", "/ui/api/actions/{action_id}/confirm",
+                          "/ui/api/orders/{ticket}/cancel", "/ui/api/positions/close-all",
                           "/ui/api/positions/{ticket}/close", "/ui/api/prefs/{name}", "/ui/api/prefs/{name}",
-                          "/ui/api/units/{name}/stop"], writes
+                          "/ui/api/units/{name}/stop", "/ui/api/vnc/ticket"], writes
+        # money / automation tools are reachable ONLY through registry entries (two-step, live phrase)
+        stack = ui.env.stack
+        money = {a.tool for a in REGISTRY.values() if a.risk == "money" and a.tool is not None}
+        assert money == {"mt5.buy", "mt5.sell", "mt5.modify", "mt5.breakeven", "mt5.bot_start", "mt5.strategy_start"}
+        # the only tool-less money entry is the runtime mode switch (no stack tool may change the mode)
+        assert [a.id for a in REGISTRY.values() if a.risk == "money" and a.tool is None] == ["mode.set"]
+        for a in REGISTRY.values():
+            if a.tool is not None:
+                tool = stack.tools[a.tool]
+                assert tool.confirm == a.needs_confirm, a.id  # every state change is a confirm=True core tool
+                assert tool.scope == ("read" if a.risk == "read" else "trade"), a.id
+        # the safe prefs are the only panel-editable values; none is a lock
+        assert set(ui.env.bridge_app.state.ui_prefs.schema) == {"DEFAULT_SYMBOL", "DEFAULT_LOT", "SYMBOL_ALIASES"}
+        # environment-only names can never be passed to any action
+        ui.env.bridge_app.state.ui_actions.rate_per_min = 10_000  # this loop alone exceeds the per-user limit
+        for name in FORBIDDEN_NAMES:
+            for action in ("order.buy", "position.modify", "bot.start", "positions.close_all"):
+                r = await ui.post(f"/ui/api/actions/{action}", {"params": {name: "live"}})
+                assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_params", (name, action)
+        r = await ui.post("/ui/api/actions/order.buy", {"params": {}, "MODE": "live"})
+        assert r.status_code == 422
+        # GET never executes; no generic tool route; no one-step shortcut
+        r = await ui.client.get("/ui/api/actions/order.buy")
+        assert r.status_code in (404, 405)
+        r = await ui.post("/ui/api/actions/order.buy/confirm", {"confirm_id": "cf_forged", "typed": "x"})
+        assert r.status_code == 409 and r.json()["error"]["code"] == "confirm_unknown"
         for path in ("/ui/api/mode", "/ui/api/buy", "/ui/api/sell", "/ui/api/orders", "/ui/api/units/s1/start",
-                     "/ui/api/settings/MODE", "/ui/api/secrets/TELEGRAM_BOT_TOKEN", "/ui/api/tools/mt5.buy"):
-            r = await ui.post(path, {"value": "live", "symbol": "XAUUSD"})
+                     "/ui/api/settings/MODE", "/ui/api/secrets/TELEGRAM_BOT_TOKEN", "/ui/api/tools/mt5.buy",
+                     "/ui/api/actions/mt5.buy", "/ui/api/actions/MODE", "/ui/api/call"):
+            r = await ui.post(path, {"value": "live", "symbol": "XAUUSD", "params": {}})
             assert r.status_code in (404, 405), (path, r.status_code)
+        assert ui.env.trader.settings.mode == "demo" and ui.env.trader.settings.confirm_trades is True
+        assert [c for c in ui.env.trader.store.recent_commands(20) if c["type"] == "OPEN"] == []
         await ui.aclose()
     run(go())
 
@@ -488,3 +525,22 @@ def test_protection_cannot_be_turned_off(tmp_path):
 
 def UI_anon(ui):
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=ui.env.bridge_app), base_url="http://panel.test")
+
+
+def test_ui_shell_language_vnc_and_no_telegram_only_notice():
+    """Every page: TR|EN switch, header VNC button, the shared action + wizard scripts, lang.js before the kit;
+    no text claims that something is possible only through Telegram; every MT5.fmt template has an English entry."""
+    for page in PAGES:
+        html = (UI_DIR / page).read_text()
+        assert html.index('src="lang.js"') < html.index('src="/ui/_kit/komuta-ui.js"'), page
+        for needle in ('src="i18n-en.js"', 'src="actions.js"', 'src="wizard.js"', "data-lang-switch", "data-vnc",
+                       "data-open-wizard", 'href="/ui/baglanti.html"'):
+            assert needle in html, (page, needle)
+        assert "bu panelde yok" not in html and "Telegram onayıyla yapılır" not in html, page
+    scripts = "\n".join(f.read_text() for f in UI_DIR.glob("*.js") if f.name != "i18n-en.js")
+    assert "Telegram'dan /al" not in scripts and "start goes through Telegram" not in scripts
+    dictionary = (UI_DIR / "i18n-en.js").read_text()
+    templates = set(re.findall(r'MT5\.fmt\("((?:[^"\\]|\\.)*)"', scripts))
+    assert templates, "no MT5.fmt templates found"
+    missing = [t for t in templates if f'"{t}":' not in dictionary]
+    assert not missing, missing

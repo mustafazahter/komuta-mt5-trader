@@ -51,7 +51,7 @@ python -m stack_kit gate revoke token           # token | hook-secret
 
 `status`, `disable` and `enable all` were run in this repo with a temporary `DATA_DIR`; they were not tried inside the container
 (`docker exec ... env DATA_DIR=/config/mt5-trader /opt/mt5-trader/bin/python -m stack_kit gate status`).
-Gate management from the panel (`/ui/api/bridge`) is **off** in mt5-trader with `mount_ui(bridge_panel=False)`: the panel is deliberately read-mostly.
+Gate management from the panel (`/ui/api/bridge`) is **off** in mt5-trader with `mount_ui(bridge_panel=False)`: a bridge token can open orders, and the panel acts only through its own fixed two-step action registry ([ADMIN-UI.md → 2a](ADMIN-UI.md#2a-action-registry-telegram-parity)).
 
 ## Trade-off: opening the bridge to the outside
 

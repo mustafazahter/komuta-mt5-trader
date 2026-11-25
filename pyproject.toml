@@ -16,6 +16,7 @@ dependencies = [
   "pydantic>=2.6",
   "PyYAML>=6",
   "cryptography>=42",            # admin UI: Komuta identity (ES256 JWT) verification
+  "websockets>=15.0",            # admin UI: /ui/vnc/ remote-screen relay (uvicorn WebSocket + upstream client)
 ]
 
 [project.optional-dependencies]

@@ -38,11 +38,22 @@ Telegram'da [@BotFather](https://t.me/BotFather) ile oluşturulmuş bir bot toke
 6. **Yayınla.** İlk açılış uzun sürer: imaj build'i + konteynerde Wine öneki, MT5 kurulumu, (Exness için) sunucu listesi,
    EA derlemesi. Servis logunda `[mt5]`, `[komuta-ea]` satırlarını izle.
 
+**Panelin ilk açılışı (isteğe bağlı).** Panele erişilebiliyorsa (`examples/komuta-arayuz.yaml` ya da kendi sunucun), ilk giriş
+kurulum sihirbazını açar: giriş yap (iletilen Komuta kimliği ya da günlükteki tek kullanımlık kurulum koduyla belirlenen panel
+parolası; **Parolamı unuttum** günlüğe yeni kod yazar), dili seç, sonra Telegram bot token'ını (*Test* `getMe` ile denetler),
+izinli sohbet kimliklerini ve istersen MT5 otomatik girişini gir. Ortam değişkeni / Secret olarak verilmiş değerler dolu
+görünür (gizliler maskeli) ve panelden ezilebilir; token ve sohbet kimlikleri tek başına serviste hemen, MT5 otomatik girişi
+yeniden başlatmadan sonra uygulanır. Ayrıntı: [ADMIN-UI](ADMIN-UI.md#e-ilk-açılış-kurulum-sihirbazı). Sihirbazdaki her şey
+isteğe bağlıdır: MT5 ve uzak ekran onsuz da çalışır.
+
 Paket: `dz-premium` (2 CPU / 4 GiB, aylık ~36 USD) — Wine + MT5 için gerekli. Disk: `Small` (10 GB, katalog kodu `storage-small`) `/config`.
 
 ## 2. MT5 hesabına giriş (VNC)
 
-1. Servisin genel adresini aç (port 3000, noVNC). Komuta girişi ister, sonra VNC şifresini (`vnc-password`).
+1. Uzak ekranı aç. Varsayılan manifest (`komuta.yaml`): servisin genel adresi (port 3000, noVNC). Panel manifesti
+   (`examples/komuta-arayuz.yaml`, tek port 8081): `https://<servis-host>/ui/` adresini aç; üst kısımdaki **VNC aç** düğmesi
+   (veya hesap sayfasındaki adım listesi) uzak ekranı `/ui/vnc/` altında, 30 sn geçerli tek kullanımlık bir bağlantıyla yeni
+   sekmede açar. İki durumda da Komuta girişi ister, sonra VNC şifresini (`vnc-password`).
 2. MT5 penceresinde **Dosya → Ticaret Hesabına Giriş**: hesap numarası, şifre, sunucu (ör. `Exness-MT5Trial8`).
    "Şifreyi kaydet" işaretli olsun.
 3. Üstteki **Algo Trading** düğmesi yeşil olmalı (başlangıç ayarı açar; kapalıysa tıkla).
@@ -54,6 +65,27 @@ Paket: `dz-premium` (2 CPU / 4 GiB, aylık ~36 USD) — Wine + MT5 için gerekli
 > Not (tradegram deneyimi): MT5 kayıtlı hesap şifresini makineye bağlı saklar; servis başka bir sunucuya taşınırsa
 > "Accounts deleted due security reason" ile siler. O zaman VNC'den yeniden gir ya da her açılışta otomatik giriş için
 > `MT5_LOGIN`, `MT5_PASSWORD`, `MT5_SERVER` değişkenlerini ver (şifreyi `secrets` + `valueFrom.secret` ile bağla).
+
+**Otomatik giriş (isteğe bağlı, uzak ekran gerekmez).** `deploy/mt5/start-mt5.sh` **üçü de** verilmişse bu değişkenleri MT5'in
+başlangıç dosyasına yazar (`/tmp` içinde, 60 sn sonra silinir); yoksa MT5 kayıtlı girişi kullanır. Kullanmak için bir revizyonda
+ekle: üç `prompt` secret (ör. `mt5-login`, `mt5-password`, `mt5-server`) ve `valueFrom.secret` ile üç `env` girdisi
+(`MT5_PASSWORD` `sensitive: true` olmalı). `examples/komuta-arayuz.yaml` bunu yorum satırı bloğu olarak taşır. Aynı üç değer panelin kurulum
+sihirbazından da girilebilir (panel > ortam; şifre yalnız yazılır, geri gösterilmez; hesap maskeli) ve servis yeniden
+başlayınca uygulanır.
+
+**İşlem modunu değiştirmek.** **Açılış modu** ortamdır: `MODE` (`demo`/`dry`/`live`) ve `LIVE_ACK` Komuta konsolunda
+(servis ortam değişkenleri) değiştirilir, ardından yeniden dağıtılır (redeploy); `live` ayrıca `LIVE_ACK=I-ACCEPT-THE-RISK`
+ister. Çalışma anında mod ayrıca yalnız bellekte değiştirilebilir (yeniden başlatma açılış moduna döner):
+
+- **Panel:** `mode.set` eylemi (Eylemler → "Modu değiştir") → önizleme (maskeli hesap, sunucu, demo/gerçek, açık
+  pozisyonlar) → onay; live için ayrıca `LIVE I-ACCEPT-THE-RISK` yazılır. Panel korumalı (girişli) olmalı.
+- **Telegram:** `/mod dry`, `/mod demo` veya `/mod live` → "Onayla" düğmesi; live için ardından 60 sn içinde aynı
+  sohbette `LIVE I-ACCEPT-THE-RISK` gönderilir.
+- Live için EA bağlı, hesap türü biliniyor, son 10 dakikada canlı geçiş yok ve son bir saatte 3'ten az olmalı. Çalışma anı
+  canlı geçişi `MODE_OVERRIDE_TTL_HOURS` (varsayılan 12, `0` = süresiz) sonra açılış moduna döner. dry/demo'ya geçiş her
+  zaman çalışır. Her mod değişikliği çalışan bot/stratejileri durdurur (pozisyonlar kapatılmaz; normal onayla yeniden
+  başlatın). Gerçek hesapta demo/dry kapatma dahil her işlemi reddeder: açık pozisyonları uzak ekrandan yönetin ya da
+  geri geçin. Ayrıntı: [GÜVENLİK](SECURITY.md#çalışma-anında-mod-değiştirme-yalnız-panel--telegram).
 
 ## 3. EA'nın bağlandığını doğrula
 
@@ -72,6 +104,10 @@ docker compose up --build        # imaj yalnız linux/amd64
 ```
 
 Uzak ekran: `http://127.0.0.1:3000` (şifre `.env` → `PASSWORD`). Köprü/MCP: `http://127.0.0.1:8081` (yalnız bu makineden).
+
+`.env.example`'daki isteğe bağlı değişkenler: `MODE_OVERRIDE_TTL_HOURS=12` (panel/Telegram'dan geçici mod değişikliği bu kadar
+saat sonra açılış moduna döner; 0 = dönmez), `VNC_PROXY_ENABLED=false` (`/ui/vnc/` altında uzak ekran),
+`VNC_UPSTREAM_PORT=3000`, `VNC_MAX_SESSIONS=2` (1-2), `VNC_IDLE_TIMEOUT_S=900` (en az 30). Bkz. [ADMIN-UI](ADMIN-UI.md#6-ortam-değişkenleri).
 
 > Docker build bu repoda **denenmedi** (geliştirme makinesi amd64 Docker'ı çalıştırmadı). İmaj, tradegram'ın
 > Komuta'da çalışan imajının aynısı üzerine kuruludur; farklar: paket adları, çekirdek, EA ve betiklerdeki adlar.

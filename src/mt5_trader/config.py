@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import ipaddress
+import math
 import os
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 
 from stack_kit import env_bool, env_float, env_int, env_str, secret
 
@@ -65,20 +68,45 @@ class Settings:
     ea_offline_s: float = 10.0
     quote_fresh_s: float = 10.0
     magic: int = 770088
+    mode_override_ttl_h: float = 12.0   # MODE_OVERRIDE_TTL_HOURS: a live override reverts after this (0 = never)
+    # Runtime mode override, written ONLY by mode_control.ModeControl (panel ``mode.set`` / Telegram ``/mod <mode>``,
+    # both two-step + preconditions). Memory only: never read from the environment, never persisted; a restart
+    # returns to MODE/LIVE_ACK. An override to ``live`` is the runtime LIVE_ACK (granted by that switch only).
+    mode_override: str | None = field(default=None, repr=False)
+    mode_override_expires_at: float | None = field(default=None, repr=False)
+    clock: Callable[[], float] = field(default=time.time, repr=False, compare=False)
 
     # ------------------------------------------------------------------ derived
+    def active_override(self) -> str | None:
+        """The runtime override while it is valid (not expired), else ``None``."""
+        ov = self.mode_override
+        if ov not in MODES:
+            return None
+        if self.mode_override_expires_at is not None and self.clock() >= self.mode_override_expires_at:
+            return None
+        return ov
+
     @property
     def live_acknowledged(self) -> bool:
+        ov = self.active_override()
+        if ov is not None:
+            return ov == "live"
         return self.live_ack == LIVE_ACK_PHRASE
+
+    @property
+    def boot_effective_mode(self) -> str:
+        """The mode from the environment alone (MODE + LIVE_ACK), ignoring any runtime override."""
+        if self.mode not in MODES:
+            return "locked"
+        if self.mode == "live" and self.live_ack != LIVE_ACK_PHRASE:
+            return "locked"
+        return self.mode
 
     @property
     def effective_mode(self) -> str:
         """``demo`` | ``dry`` | ``live`` | ``locked`` (live without LIVE_ACK, or an unknown MODE)."""
-        if self.mode not in MODES:
-            return "locked"
-        if self.mode == "live" and not self.live_acknowledged:
-            return "locked"
-        return self.mode
+        ov = self.active_override()
+        return ov if ov is not None else self.boot_effective_mode
 
     @property
     def db_path(self) -> Path:
@@ -107,6 +135,7 @@ class Settings:
             price_wait_s=env_float("PRICE_WAIT_S", 3.0),
             ea_offline_s=env_float("EA_OFFLINE_S", 10.0),
             magic=env_int("EA_MAGIC", 770088),
+            mode_override_ttl_h=env_float("MODE_OVERRIDE_TTL_HOURS", 12.0),
         )
         s.validate()
         return s
@@ -122,6 +151,8 @@ class Settings:
         if not (0 < self.max_deviation_points <= 200):
             # the EA refuses an OPEN whose max_deviation exceeds 200 points (MAX_OPEN_DEVIATION_PTS)
             raise ConfigError("MAX_DEVIATION_POINTS must be in 1..200")
+        if not (math.isfinite(self.mode_override_ttl_h) and 0 <= self.mode_override_ttl_h <= 24 * 30):
+            raise ConfigError("MODE_OVERRIDE_TTL_HOURS must be in 0..720 (0 = no expiry)")
         if self.cmd_ttl_s < 5:
             raise ConfigError("CMD_TTL_S must be >= 5")
         if self.ea_token and len(self.ea_token) < 8:

@@ -51,7 +51,7 @@ python -m stack_kit gate revoke token           # token | hook-secret
 
 `status`, `disable` ve `enable all` bu repoda geçici bir `DATA_DIR` ile çalıştırıldı; konteyner içinde
 (`docker exec ... env DATA_DIR=/config/mt5-trader /opt/mt5-trader/bin/python -m stack_kit gate status`) denenmedi.
-Panelden kapı yönetimi (`/ui/api/bridge`) mt5-trader'da `mount_ui(bridge_panel=False)` ile **kapalıdır**: panel bilerek okuma ağırlıklıdır.
+Panelden kapı yönetimi (`/ui/api/bridge`) mt5-trader'da `mount_ui(bridge_panel=False)` ile **kapalıdır**: bir köprü token'ı emir açabilir ve panel yalnız kendi sabit, iki adımlı eylem kaydıyla işlem yapar ([ADMIN-UI.md → 2a](ADMIN-UI.md#2a-eylem-kaydı-telegram-eşdeğerliği)).
 
 ## Ödünleşim: köprüyü dışarı açmak
 

@@ -46,5 +46,10 @@ the command calls it with `ctx.run_tool(...)`: the kit shows the preview with **
    .venv/bin/python -m pytest -q
    ```
 4. Add the command to the table in `docs/COMMANDS.md`.
+5. A new **core** command (in `commands.py` / `algo_ui.py`) also needs its panel twin: a `REGISTRY` entry in
+   `src/mt5_trader/actions_api.py` (with `telegram=("<name>",)`) or an entry in `READ_PAGE_EQUIVALENTS` /
+   `EXCLUDED_COMMANDS` with the reason, plus a row in the parity matrix of `docs/ADMIN-UI.md` §2a (both languages).
+   `tests/test_actions_api.py::test_parity_every_telegram_command_and_tool_has_a_panel_equivalent_or_exclusion` fails
+   otherwise. Plugin commands are a developer area and are not part of the registry.
 
-Never: a command that skips the confirm button, a command that changes the MODE, a command that prints the token/chat id.
+Never: a command that skips the confirm button, a new command that changes the mode (the only one is `/mod dry|demo|live` via `mode_control.py`: confirm button bound to chat + user, live phrase, runtime only), a command that prints the token/chat id.

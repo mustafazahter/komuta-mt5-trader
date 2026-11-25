@@ -21,9 +21,20 @@ from .config import ConfigError
 
 
 def build_stack() -> Stack:
+    from .config import Settings
+    from .runtime_config import RuntimeConfig, TelegramControl
+
     stack = Stack("mt5-trader", __version__)
     set_default_stack(stack)  # plugins using module-level @tool register here
-    setup(stack)
+    settings = Settings.from_env()
+    # The Telegram bot is optional and owned here, so the setup wizard can apply a new token / allow-list live
+    # (TelegramControl). Token and chat ids: panel value > environment variable (nothing is copied from env).
+    control = TelegramControl(stack, RuntimeConfig(settings.data_dir))
+    bot = control.build()
+    setup(stack, bot=bot, settings=settings, start_bot=False)
+    stack.telegram_control = control  # type: ignore[attr-defined]
+    stack.background(control.run)
+    stack.on_shutdown(control.aclose)
     return stack
 
 

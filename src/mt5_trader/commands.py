@@ -7,10 +7,12 @@ the tool runs at once (still respecting MODE guards).
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from typing import Any
 
 from stack_kit import Stack, ToolError
-from stack_kit.telegram import CommandContext
+from stack_kit.telegram import CommandContext, TelegramBot
 
 from .core import Trader
 from .parser import parse_open, parse_percent, parse_ticket, to_float
@@ -37,6 +39,7 @@ Bilgi:
 /pozisyonlar  /bekleyen  /bakiye  /fiyat [sembol]
 /risk [sembol] sl <fiyat> [risk 1%] [@fiyat]   lot hesapla (emir açmaz)
 /mod     mod ve EA durumu
+/mod dry|demo|live   modu değiştir (onay düğmesi; live için ayrıca ifade)
 /yardim  bu liste   ·   /id  sohbet kimliği"""
 
 
@@ -69,7 +72,66 @@ def _fmt_one(res: Any) -> str:
     return f"✅ Tamam: {res.get('type', '')} (cmd {res.get('cmd_id')}) {msg}".rstrip()
 
 
+async def risk_plan(trader: Trader, symbol: str | None, sl: float, risk_percent: float | None = None,
+                    price: float | None = None) -> dict:
+    """Lot for a risk percentage (opens nothing). Shared by ``/risk`` and the panel's ``risk.calc`` action."""
+    sym = trader.resolve_symbol(symbol)
+    q = await trader.get_quote(sym)
+    if not q:
+        raise ToolError(f"{sym} fiyatı yok; EA bağlı mı?", code="no_price")
+    spec = SymbolSpec.from_quote(q)
+    entry = price or (spec.ask if sl < spec.bid else spec.bid)
+    pct = risk_percent or 1.0
+    lot = risk_lot(float(trader.account.get("balance") or 0), pct, entry, sl, spec)
+    side = "buy" if sl < entry else "sell"
+    return {"symbol": sym, "side": side, "side_tr": "alış" if side == "buy" else "satış", "entry": entry, "sl": sl,
+            "distance": abs(entry - sl), "risk_percent": pct, "lot": lot, "balance": trader.account.get("balance")}
+
+
+async def wait_text(bot: TelegramBot, chat_id: int, user_id: int, timeout: float) -> str | None:
+    """Next plain-text message from exactly this chat AND user within ``timeout`` (``None`` on timeout).
+
+    The kit routes plain text only to ``bot._message_handler``; a dispatcher is installed while somebody waits and
+    the previous handler (e.g. ai-bot) is restored afterwards. Other chats/users keep going to the previous handler;
+    chats outside ``ALLOWED_CHAT_IDS`` never reach any handler."""
+    waiters: dict = bot.__dict__.setdefault("_mt5_text_waiters", {})
+    key = (chat_id, user_id)
+    if key in waiters:
+        return None
+    fut: asyncio.Future = asyncio.get_running_loop().create_future()
+    if not waiters:
+        previous = bot._message_handler
+        bot.__dict__["_mt5_prev_handler"] = previous
+
+        async def dispatch(ctx: CommandContext):
+            w = waiters.get((ctx.chat_id, ctx.user_id))
+            if w is not None and not w.done():
+                w.set_result(ctx.text)
+                return None
+            if previous is not None:
+                res = previous(ctx)
+                return await res if asyncio.iscoroutine(res) else res
+            return None
+
+        bot.on_message(dispatch)
+        bot.__dict__["_mt5_dispatch"] = dispatch
+    waiters[key] = fut
+    try:
+        return await asyncio.wait_for(fut, timeout)
+    except asyncio.TimeoutError:
+        return None
+    finally:
+        waiters.pop(key, None)
+        if not waiters:
+            previous = bot.__dict__.pop("_mt5_prev_handler", None)
+            dispatch = bot.__dict__.pop("_mt5_dispatch", None)
+            if bot._message_handler is dispatch:  # never overwrite a handler someone registered meanwhile
+                bot._message_handler = previous
+
+
 def register_commands(stack: Stack, trader: Trader) -> None:
+    modes = getattr(stack, "mode_control", None)
+
     async def run(ctx: CommandContext, tool: str, args: dict) -> str:
         if trader.settings.confirm_trades:
             result = await ctx.run_tool(tool, args)
@@ -194,30 +256,75 @@ def register_commands(stack: Stack, trader: Trader) -> None:
         req = parse_open(ctx.args)
         if not req.sl:
             raise ToolError("kullanım: /risk [sembol] sl <fiyat> [risk 1%] [@giriş]")
-        sym = trader.resolve_symbol(req.symbol)
-        q = await trader.get_quote(sym)
-        if not q:
-            raise ToolError(f"{sym} fiyatı yok; EA bağlı mı?")
-        spec = SymbolSpec.from_quote(q)
-        entry = req.price or (spec.ask if req.sl < spec.bid else spec.bid)
-        pct = req.risk_percent or 1.0
-        lot = risk_lot(float(trader.account.get("balance") or 0), pct, entry, req.sl, spec)
-        side = "alış" if req.sl < entry else "satış"
-        return (f"{sym} {side}: giriş {entry:g}, SL {req.sl:g} (mesafe {abs(entry - req.sl):g})\n"
-                f"%{pct:g} risk → {lot:g} lot (bakiye {trader.account.get('balance')})")
+        r = await risk_plan(trader, req.symbol, req.sl, req.risk_percent, req.price)
+        return (f"{r['symbol']} {r['side_tr']}: giriş {r['entry']:g}, SL {r['sl']:g} (mesafe {r['distance']:g})\n"
+                f"%{r['risk_percent']:g} risk → {r['lot']:g} lot (bakiye {r['balance']})")
 
-    @stack.command("mod", help="Mod ve EA durumu")
+    @stack.command("mod", help="Mod ve EA durumu; değiştir: /mod dry|demo|live")
     async def mod(ctx: CommandContext):
+        if ctx.args:
+            return await switch_mode(ctx)
         s = trader.status()
         mode = s["effective_mode"]
         badge = {"demo": "🟢 DEMO", "dry": "🧪 DRY (emir gönderilmez)", "live": "🔴 CANLI (gerçek para)",
                  "locked": "🔒 KİLİTLİ (MODE=live ama LIVE_ACK yok veya MODE geçersiz)"}[mode]
         ea = "bağlı" if s["ea_online"] else "BAĞLI DEĞİL"
-        return (f"Mod: {badge}\nEA: {ea} (son senkron {s['last_sync_age_s']} sn önce, sürüm {s['ea_version'] or '-'})\n"
+        info = modes.info() if modes is not None else {"boot_value": mode, "override": False}
+        if info.get("override"):
+            until = info.get("override_expires_at")
+            boot = (f"Açılış modu (MODE): {info['boot_value']} · çalışma anı değişikliği "
+                    f"{'— ' + until + ' (UTC) açılış moduna döner' if until else '(süresiz; yeniden başlatınca döner)'}")
+        else:
+            boot = f"Açılış modu (MODE): {info['boot_value']} · değişiklik yok"
+        return (f"Mod: {badge}\n{boot}\nEA: {ea} (son senkron {s['last_sync_age_s']} sn önce, sürüm {s['ea_version'] or '-'})\n"
                 f"Hesap türü: {s['account_trade_mode'] or '-'}  Sunucu: {s['account_server'] or '-'}\n"
                 f"Onay düğmesi: {'açık' if s['confirm_trades'] else 'KAPALI'}  Varsayılan: {s['default_symbol']} "
                 f"{s['default_lot']:g} lot  MAX_LOT {s['max_lot']:g}  MAX_RISK %{s['max_risk_percent']:g}\n"
-                "Mod yalnız ortam değişkeniyle (MODE) değişir; Telegram'dan değiştirilemez.")
+                "Değiştir: /mod dry | /mod demo | /mod live (onay düğmesi; live için ifade). Yalnız bellekte: "
+                "servis yeniden başlarsa MODE ortam değişkenine döner.")
+
+    async def switch_mode(ctx: CommandContext) -> str:
+        """``/mod <dry|demo|live>``: Telegram only, confirm button bound to this chat + user, live phrase reply."""
+        from .mode_control import LIVE_PHRASE, PHRASE_TIMEOUT_S, normalize_phrase
+
+        if len(ctx.args) != 1:
+            raise ToolError("kullanım: /mod  ya da  /mod dry|demo|live")
+        target = ctx.args[0].lower()
+        if modes is None or not isinstance(ctx, CommandContext) or not isinstance(ctx.bot, TelegramBot) \
+                or ctx.user_id is None:
+            return "⚠️ Mod yalnız Telegram'dan (ya da panelden) değiştirilebilir / mode switch: Telegram or panel only."
+        if not ctx.bot.allowed_chat_ids or not ctx.bot.is_allowed(ctx.chat_id):
+            return "⚠️ Mod değişmedi: ALLOWED_CHAT_IDS boş ya da bu sohbet izinli değil."
+        ref = modes.check(target, channel="telegram")
+        if ref:
+            return f"⚠️ Mod değişmedi: {ref[1]}"
+        epoch = modes.epoch_key()
+        prev = modes.preview(target)
+        if not await ctx.confirm(prev["text"]):
+            return "❌ İptal edildi, mod değişmedi."
+        actor = f"telegram:{ctx.user_id}@{ctx.chat_id}"
+        if target == "live":
+            await ctx.reply(f"Canlıya geçmek için {PHRASE_TIMEOUT_S} sn içinde bu sohbette şunu yazın:\n{LIVE_PHRASE}")
+            typed = await wait_text(ctx.bot, ctx.chat_id, ctx.user_id, PHRASE_TIMEOUT_S)
+            if typed is None:
+                return "⌛ İfade süresinde yazılmadı; mod değişmedi. / Phrase timed out, mode unchanged."
+            if normalize_phrase(typed) != normalize_phrase(LIVE_PHRASE):
+                modes_log_refusal(actor, target, "phrase_mismatch")
+                return "⚠️ İfade eşleşmedi; mod değişmedi (yeniden /mod live). / Phrase mismatch, mode unchanged."
+        try:
+            info = modes.apply(target, actor=actor, channel="telegram", expect_epoch=epoch)
+        except ToolError as exc:
+            return f"⚠️ Mod değişmedi: {exc.message}"
+        until = info.get("override_expires_at")
+        return (f"✅ Mod: {info['value']} (açılış modu {info['boot_value']}"
+                + (f"; {until} UTC'de açılış moduna döner" if until else "") + ").\n"
+                + (f"Durdurulan birimler: {', '.join(info['stopped_units'])} (pozisyonları kapanmadı; yeniden "
+                   "başlatmak onay ister).\n" if info.get("stopped_units") else "")
+                + "Açık pozisyonlar kapatılmadı; bekleyen onaylar geçersiz. Yeniden başlatınca MODE'a döner.")
+
+    def modes_log_refusal(actor: str, target: str, code: str) -> None:
+        logging.getLogger("mt5_trader.mode").warning("MODE SWITCH refused actor=%s channel=telegram -> %s: %s",
+                                                     actor[:80], target, code)
 
     @stack.command("yardim", help="Komut listesi")
     async def yardim(ctx: CommandContext):

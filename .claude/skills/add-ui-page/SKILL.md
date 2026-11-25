@@ -30,7 +30,7 @@ The infrastructure lives in `stack_ui` (vendored `stack_ui/`, next to `stack_kit
        return {"ok": True, "items": []}
    ```
    and add it to the `api_router=[...]` list of the existing `mount_ui(...)` call (`mount_ui` is called once per application; a second call raises an error). In the browser: `KUI.api("/<name>")`, for writes: `KUI.api("/<name>", {method: "POST", body: {...}})` (the CSRF header is automatic).
-4. Money movement / an irreversible button: `KUI.confirm({title, body, danger: true})` and, on the server, a `confirm=True` tool (`stack.call` → `needs_confirmation` → `confirm_id`). Never return secret values (`SecretStore.describe` gives only `…son4`).
+4. Money movement / an irreversible button: `KUI.confirm({title, body, danger: true})` and, on the server, an action from the fixed registry (`GET /ui/api/actions`, `POST /ui/api/actions/{id}` → preview + `confirm_id` → `POST /ui/api/actions/{id}/confirm`; in live mode send `typed` = `live_phrase`). Never call a tool directly or add a new write route for it (`docs/ADMIN-UI.md` §2a). Never return secret values (`SecretStore.describe` gives only `…son4`).
 5. Test (`tests/test_ui_<name>.py`):
    ```python
    from fastapi.testclient import TestClient

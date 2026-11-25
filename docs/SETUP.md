@@ -38,11 +38,22 @@ a bot token created with [@BotFather](https://t.me/BotFather) in Telegram, an MT
 6. **Publish.** The first start takes long: the image build + in the container the Wine prefix, the MT5 install, (for Exness) the server list,
    the EA compile. Follow the `[mt5]`, `[komuta-ea]` lines in the service log.
 
+**First run of the panel (optional).** When the panel is reachable (`examples/komuta-arayuz.yaml` or self-hosted), the first
+sign-in opens the setup wizard: sign in (forwarded Komuta identity, or the panel password set with the one-time setup code
+from the log; **Forgot my password** writes a new code to the log), pick the language, then enter the Telegram bot token
+(*Test* checks it with `getMe`), the allowed chat ids and, if you want, the MT5 auto-login. Values already given as
+environment variables / Secrets show as filled (secrets masked) and can be overridden in the panel; the token and chat ids
+apply at once in the standalone service, the MT5 auto-login after a restart. Details:
+[ADMIN-UI](ADMIN-UI.md#e-first-run-setup-wizard). Everything in the wizard is optional: MT5 and the remote screen work without it.
+
 Package: `dz-premium` (2 CPU / 4 GiB, ~36 USD per month) — needed for Wine + MT5. Disk: `Small` (10 GB, catalogue code `storage-small`) `/config`.
 
 ## 2. Logging in to the MT5 account (VNC)
 
-1. Open the service's public address (port 3000, noVNC). It asks for Komuta sign-in, then the VNC password (`vnc-password`).
+1. Open the remote screen. Default manifest (`komuta.yaml`): the service's public address (port 3000, noVNC). Panel manifest
+   (`examples/komuta-arayuz.yaml`, single port 8081): open `https://<service-host>/ui/`, then the **VNC aç** button in the header
+   (or the checklist on the account page) opens the remote screen at `/ui/vnc/` in a new tab with a 30 s, single-use link.
+   Either way it asks for Komuta sign-in, then the VNC password (`vnc-password`).
 2. In the MT5 window **File → Login to Trade Account**: the account number, password, server (e.g. `Exness-MT5Trial8`).
    Keep "Save password" ticked.
 3. The **Algo Trading** button at the top must be green (the startup setting turns it on; if it is off, click it).
@@ -54,6 +65,27 @@ Package: `dz-premium` (2 CPU / 4 GiB, ~36 USD per month) — needed for Wine + M
 > Note (from the tradegram experience): MT5 stores the saved account password bound to the machine; if the service moves to another server
 > it deletes it with "Accounts deleted due security reason". Then log in again over VNC, or for automatic login on every start give the
 > `MT5_LOGIN`, `MT5_PASSWORD`, `MT5_SERVER` variables (bind the password with `secrets` + `valueFrom.secret`).
+
+**Auto-login (optional, no remote screen needed).** `deploy/mt5/start-mt5.sh` writes the three variables to MT5's startup file
+(in `/tmp`, removed after 60 s) when **all three** are set; otherwise MT5 uses its saved login. To use it, add them in a revision:
+three `prompt` secrets (e.g. `mt5-login`, `mt5-password`, `mt5-server`) and three `env` entries with `valueFrom.secret`
+(`MT5_PASSWORD` must be `sensitive: true`). `examples/komuta-arayuz.yaml` carries this as a commented block. The same three values can
+also be entered in the panel's setup wizard (panel > env; the password is write-only and never shown back; the login is masked)
+and apply when the service restarts.
+
+**Changing the trading mode.** The **boot mode** is the environment: `MODE` (`demo`/`dry`/`live`) and `LIVE_ACK` are
+changed in the Komuta console (service environment variables) followed by a redeploy; `live` also needs
+`LIVE_ACK=I-ACCEPT-THE-RISK`. At runtime the mode can also be switched, in memory only (a restart returns to the boot mode):
+
+- **Panel:** action `mode.set` (Actions → "Modu değiştir") → preview (shows the masked account, server, demo/real, open
+  positions) → confirm; for live also type `LIVE I-ACCEPT-THE-RISK`. The panel must be protected (signed in).
+- **Telegram:** `/mod dry`, `/mod demo` or `/mod live` → "Onayla" button; for live, then send `LIVE I-ACCEPT-THE-RISK`
+  in the same chat within 60 s.
+- Live needs the EA connected, a known account kind, no live switch in the last 10 minutes and fewer than 3 in the last
+  hour. A runtime live switch reverts to the boot mode after `MODE_OVERRIDE_TTL_HOURS` (default 12, `0` = never).
+  Switching to dry/demo always works. Every mode change stops running bots/strategies (positions are not closed;
+  restart them with the normal confirmation). With a real account, demo/dry refuse every trade including closing:
+  manage open positions from the remote screen or switch back. Details: [SECURITY](SECURITY.md#runtime-mode-switch-panel--telegram-only).
 
 ## 3. Verify the EA is connected
 
@@ -72,6 +104,10 @@ docker compose up --build        # the image is linux/amd64 only
 ```
 
 Remote screen: `http://127.0.0.1:3000` (password in `.env` → `PASSWORD`). Bridge/MCP: `http://127.0.0.1:8081` (only from this machine).
+
+Optional variables in `.env.example`: `MODE_OVERRIDE_TTL_HOURS=12` (a temporary mode switch from the panel/Telegram returns
+to the boot mode after this many hours; 0 = never), `VNC_PROXY_ENABLED=false` (remote screen under `/ui/vnc/`),
+`VNC_UPSTREAM_PORT=3000`, `VNC_MAX_SESSIONS=2` (1-2), `VNC_IDLE_TIMEOUT_S=900` (at least 30). See [ADMIN-UI](ADMIN-UI.md#6-environment-variables).
 
 > The Docker build was **not tried** in this repo (the development machine did not run amd64 Docker). The image is built on exactly the same
 > image as tradegram's working one on Komuta; the differences: package names, the core, the EA and the names in the scripts.

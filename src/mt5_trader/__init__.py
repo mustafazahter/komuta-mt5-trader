@@ -55,6 +55,10 @@ def setup(stack: Stack, bot: Any = None, *, settings=None, store=None, serve_ea:
                     "value is written to its token file (the container entrypoint does this).")
     register_secret(settings.ea_token)
     trader = Trader(settings, store=store, stack=stack)
+    # runtime mode switch (panel mode.set / Telegram /mod <mode> only; never a tool): in memory, epoch-bound confirms
+    from .mode_control import install as _install_modes
+
+    _install_modes(stack, trader)
     register_tools(stack, trader)
     register_commands(stack, trader)
     stack.trader = trader  # type: ignore[attr-defined]

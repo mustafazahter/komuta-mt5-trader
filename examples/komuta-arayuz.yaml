@@ -14,11 +14,13 @@
 #  4) UI_ALLOWED_HOSTS'u servisin public host'u ile doldur (<servis-host>).
 #
 #  ÖDÜNLEŞİM:
-#    - uzak ekran (noVNC 3000) bu manifestte YAYINLANMAZ (Komuta tek birincil port yayınlar);
-#      VNC gerekirse varsayılan komuta.yaml'a dön.
+#    - uzak ekranın kendi portu (noVNC 3000) YAYINLANMAZ (Komuta tek birincil port yayınlar); uzak ekran
+#      panelden açılır: /ui/vnc/ (VNC_PROXY_ENABLED=true; "VNC aç" düğmesi, 30 sn tek kullanımlık anahtar,
+#      ardından VNC şifresi). Hesaba giriş için varsayılan manifeste dönmek gerekmez.
 #    - muaf yollar açılmazsa ai-bot / n8n / MCP istemcileri köprüye ulaşamaz (Komuta girişi engeller).
-#    - arayüz emir AÇAMAZ, modu DEĞİŞTİREMEZ, CONFIRM_TRADES'i KAPATAMAZ; yalnız risk azaltır
-#      (kapat / iptal / durdur, her biri önizleme + onay) ve güvenli ayarları değiştirir.
+#    - arayüz Telegram'ın yaptığı her şeyi (emir, SL/TP, kapat, iptal, bot başlat/durdur) yalnız sabit eylem
+#      kaydıyla ve iki adımda yapar (canlı modda yazılı ifade); modu DEĞİŞTİREMEZ, CONFIRM_TRADES'i KAPATAMAZ,
+#      sınır YÜKSELTEMEZ. Panel oturumunu ele geçiren para hareket ettirebilir: UI_ALLOWED_EMAILS'i dar tut.
 #    - köprü kapısı varsayılan açık: kullanılmayan /mcp, /hook yüzeyini MCP_ENABLED/HOOKS_ENABLED=false ile kapat.
 #    - /ea/sync yine dışarıda YOK (EA dinleyicisi yalnız 127.0.0.1).
 #  MODE yine demo. Doğrula: python <stack-spec>/tools/validate_stack.py examples/komuta-arayuz.yaml --allow-placeholders
@@ -75,9 +77,8 @@ services:
       - name: bridge
         containerPort: 8081       # köprü + MCP (+ /hook) + yönetim arayüzü /ui (aynı port)
         primary: true
-      # noVNC (3000) bu manifestte YAYINLANMAZ: birincil port arayüz/köprü portudur. MT5 girişini önce
-      # varsayılan komuta.yaml ile (Komuta girişi + VNC) yap; oturum /config diskinde kalır. VNC'ye yeniden
-      # ihtiyaç olursa varsayılan manifeste dön (docs/ADMIN-UI.md, docs/BRIDGES.md).
+      # noVNC (3000) ayrı port olarak YAYINLANMAZ: birincil port arayüz/köprü portudur. Uzak ekran bu portta
+      # panelin arkasından /ui/vnc/ altında açılır (VNC_PROXY_ENABLED=true; docs/ADMIN-UI.md).
     network:
       public: true
     access:
@@ -114,11 +115,13 @@ services:
         value: "8080"
       # --- yönetim arayüzü (docs/ADMIN-UI.md)
       - name: UI_AUTH
-        value: komuta             # Komuta kimliği (x-komuta-identity, ES256) doğrulanır; yoksa arayüz kapalı
+        value: auto               # Komuta kimliği (x-komuta-identity) ya da panel şifresi (ilk açılışta kurulum kodu günlükte); /ui kenarda Komuta girişi arkasında
       - name: UI_FORCE_PROTECTION
         value: "1"                # önerilen: panel korumasının (giriş zorunluluğu) kapatılmasını yasaklar
       - name: UI_ALLOWED_HOSTS
         value: <servis-host>      # servisin public host'u (ör. mt5-trader-xxxx.komuta.app); kimlik jetonu aud kontrolü
+      - name: VNC_PROXY_ENABLED
+        value: "true"             # uzak ekran panelden: /ui/vnc/ (giriş + tek kullanımlık anahtar + VNC şifresi)
       - name: BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP
         value: "true"             # açık köprüde "confirmed:true" kısayolu KAPALI: her işlem önizleme + confirm_id
       - name: EXNESS_SERVERS
@@ -152,6 +155,23 @@ services:
         sensitive: true
         valueFrom:
           secret: hook-secret
+      # --- İSTEĞE BAĞLI otomatik MT5 girişi (uzak ekran gerekmez). Kullanmak için bir REVİZYONDA hem
+      #     yukarıdaki secrets listesine üç prompt secret ekle hem de aşağıdaki üç satırı aç:
+      #       secrets:  - {name: mt5-login, source: prompt, required: true}
+      #                 - {name: mt5-password, source: prompt, required: true}
+      #                 - {name: mt5-server, source: prompt, required: true}   # ör. Exness-MT5Trial8
+      #     Boş bırakılan isteğe bağlı prompt secret'ın nasıl bağlanacağı belgelenmediği için burada açık değil.
+      #     start-mt5.sh yalnız ÜÇÜ DE varsa kullanır; şifre panelde asla gösterilmez (docs/SETUP.md).
+      # - name: MT5_LOGIN
+      #   valueFrom:
+      #     secret: mt5-login
+      # - name: MT5_PASSWORD
+      #   sensitive: true
+      #   valueFrom:
+      #     secret: mt5-password
+      # - name: MT5_SERVER
+      #   valueFrom:
+      #     secret: mt5-server
     storage:
       - name: mt5-trader-config   # Wine öneki + MT5 + EA + veritabanı (yalnız bu servise ait)
         mountPath: /config

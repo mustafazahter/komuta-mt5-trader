@@ -5,6 +5,12 @@ English · [Türkçe](tr/COMMANDS.md)
 > Turkish Telegram commands (no AI) and the bridge/MCP tools they call. Money-moving commands always
 > show a preview with Confirm/Cancel buttons (unless `CONFIRM_TRADES=false`); MODE guards always apply.
 
+Telegram is the default channel; to use another one see [CHANNELS.md](CHANNELS.md).
+
+Every command also has a panel equivalent (the bot and the panel are optional layers on top of MT5 + the remote screen):
+see the parity matrix in [ADMIN-UI.md → 2a](ADMIN-UI.md#2a-action-registry-telegram-parity). The panel uses its own
+two-step confirmation (and a typed phrase in live mode), also when `CONFIRM_TRADES=false`.
+
 The bot answers only chats in `ALLOWED_CHAT_IDS`; to anyone else only `/id` and `/start` (tells the chat id).
 
 ## Opening trades: `/al` (buy), `/sat` (sell)
@@ -63,10 +69,25 @@ All of them need a confirm button. The bot manages only positions/orders it open
 | `/bakiye` (balance) | account, server, account type, balance, equity, free margin, leverage |
 | `/fiyat [symbol]` (price) | bid/ask and spread |
 | `/risk [symbol] sl <price> [risk 1%] [@entry]` | lot calculator (opens no order). 1% if no risk is given |
-| `/mod` (mode) | mode (DEMO / DRY / LIVE / LOCKED), EA link, last sync, settings |
+| `/mod` (mode) | mode (DEMO / DRY / LIVE / LOCKED), boot mode (`MODE`) vs effective mode and the expiry of a runtime switch, EA link, last sync, settings |
 | `/yardim` (help) | the command list · `/help` the kit's automatic list · `/id` the chat id |
 
-The mode **cannot be changed** from Telegram; only with the `MODE` environment variable.
+### Changing the mode
+
+| Command | What it does |
+|---|---|
+| `/mod dry` · `/mod demo` | preview (from → to, account, open positions) with a confirm button; only the sender can press it |
+| `/mod live` | the same preview (masked login, server, demo/real) + confirm button, then **send `LIVE I-ACCEPT-THE-RISK` in the same chat within 60 s** (same user); a wrong phrase or a timeout changes nothing |
+
+The switch is runtime only: a restart returns to the `MODE` environment variable, and a live switch reverts after
+`MODE_OVERRIDE_TTL_HOURS` (default 12). Live needs the EA connected, a known account kind, no live switch in the last
+10 minutes and at most 3 per hour; switching to dry/demo always works. The confirm button is shown even with
+`CONFIRM_TRADES=false`. The preview lists the bots/strategies that will be stopped: every mode change (and a live
+expiry) stops running units without closing their positions; restart them with the normal confirmation. Open
+positions are not closed; confirmations still waiting from before the switch become invalid. With a real account,
+demo/dry refuse every trade including closing (the preview warns; manage positions from the remote screen or switch
+back). If the panel is mounted and unprotected, `/mod live` is refused. Only the Telegram bot can do this (not the bridge, MCP, a tool or another channel); the panel twin is the
+`mode.set` action.
 
 ## Algo trading (bots and strategies)
 

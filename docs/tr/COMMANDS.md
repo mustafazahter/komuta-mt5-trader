@@ -5,6 +5,12 @@
 > EN: Turkish Telegram commands (no AI) and the bridge/MCP tools they call. Money-moving commands always
 > show a preview with Confirm/Cancel buttons (unless `CONFIRM_TRADES=false`); MODE guards always apply.
 
+Telegram varsayılan kanaldır; başka bir kanal için bkz. [CHANNELS.md](CHANNELS.md).
+
+Her komutun panelde de bir karşılığı vardır (bot ve panel, MT5 + uzak ekranın üstündeki isteğe bağlı katmanlardır):
+eşdeğerlik matrisi [ADMIN-UI.md → 2a](ADMIN-UI.md#2a-eylem-kaydı-telegram-eşdeğerliği). Panel kendi iki adımlı onayını (canlı
+modda yazılı ifadeyle) kullanır, `CONFIRM_TRADES=false` iken de.
+
 Bot yalnız `ALLOWED_CHAT_IDS` içindeki sohbetlere yanıt verir; başkalarına yalnız `/id` ve `/start` (chat id'yi söyler).
 
 ## İşlem açma: `/al`, `/sat`
@@ -63,10 +69,24 @@ Hepsi onay düğmesi ister. Bot yalnız kendi açtığı (magic numaralı) pozis
 | `/bakiye` | hesap, sunucu, hesap türü, bakiye, varlık, serbest marjin, kaldıraç |
 | `/fiyat [sembol]` | alış/satış ve spread |
 | `/risk [sembol] sl <fiyat> [risk 1%] [@giriş]` | lot hesaplayıcı (emir açmaz). Risk verilmezse %1 |
-| `/mod` | mod (DEMO / DRY / CANLI / KİLİTLİ), EA bağlantısı, son senkron, ayarlar |
+| `/mod` | mod (DEMO / DRY / CANLI / KİLİTLİ), açılış modu (`MODE`) ile etkin mod ve çalışma anı geçişinin bitişi, EA bağlantısı, son senkron, ayarlar |
 | `/yardim` | komut listesi · `/help` kit'in otomatik listesi · `/id` sohbet kimliği |
 
-Mod Telegram'dan **değiştirilemez**; yalnız `MODE` ortam değişkeniyle.
+### Modu değiştirme
+
+| Komut | Ne yapar |
+|---|---|
+| `/mod dry` · `/mod demo` | onay düğmeli önizleme (eski → yeni, hesap, açık pozisyonlar); düğmeye yalnız gönderen basabilir |
+| `/mod live` | aynı önizleme (maskeli hesap no, sunucu, demo/gerçek) + onay düğmesi, ardından **60 sn içinde aynı sohbette `LIVE I-ACCEPT-THE-RISK` gönder** (aynı kullanıcı); yanlış ifade ya da süre dolması hiçbir şeyi değiştirmez |
+
+Geçiş yalnız çalışma anıdır: yeniden başlatma `MODE` ortam değişkenine döner, canlı geçiş `MODE_OVERRIDE_TTL_HOURS`
+(varsayılan 12) sonra döner. Live için EA bağlı, hesap türü biliniyor, son 10 dakikada canlı geçiş yok ve saatte en çok 3
+olmalı; dry/demo'ya geçiş her zaman çalışır. Onay düğmesi `CONFIRM_TRADES=false` olsa da gösterilir. Önizleme
+durdurulacak bot/stratejileri listeler: her mod değişikliği (ve canlı sürenin dolması) çalışan birimleri pozisyonlarını
+kapatmadan durdurur; normal onayla yeniden başlatın. Açık pozisyonlar kapatılmaz; geçişten önce bekleyen onaylar
+geçersiz olur. Gerçek hesapta demo/dry kapatma dahil her işlemi reddeder (önizleme uyarır; pozisyonları uzak ekrandan
+yönetin ya da geri geçin). Panel bağlı ve korumasızsa `/mod live` reddedilir. Bunu yalnız Telegram botu yapabilir (köprü, MCP, bir araç ya
+da başka kanal değil); paneldeki eşi `mode.set` eylemidir.
 
 ## Algo trading (botlar ve stratejiler)
 

@@ -169,7 +169,13 @@ if [ -e "$MT5_EXE" ]; then
     chmod 600 "$INI_DIR/startup.ini"
     # Kayıtlı hesap şifresi makineye bağlıdır; servis başka sunucuda açılınca MT5 onu siler
     # ("Accounts deleted due security reason"). Hesap bilgileri verildiyse her açılışta girilir.
-    if [ -n "${MT5_LOGIN:-}" ] && [ -n "${MT5_PASSWORD:-}" ] && [ -n "${MT5_SERVER:-}" ]; then
+    # Öncelik: panel kurulum sihirbazında kaydedilen değer > ortam değişkeni. Yardımcı şifreyi yalnız bu dosyaya
+    # yazar (ekrana/loga yazmaz); çalışmazsa aşağıdaki eski ortam değişkeni yolu kullanılır.
+    "${MT5_TRADER_PY:-/opt/mt5-trader/bin/python}" -m mt5_trader.runtime_config mt5-ini "$INI_DIR/startup.ini"
+    ini_rc=$?
+    if [ "$ini_rc" = "0" ] || [ "$ini_rc" = "3" ]; then
+        :
+    elif [ -n "${MT5_LOGIN:-}" ] && [ -n "${MT5_PASSWORD:-}" ] && [ -n "${MT5_SERVER:-}" ]; then
         printf '[Common]\r\nLogin=%s\r\nPassword=%s\r\nServer=%s\r\n' \
             "$MT5_LOGIN" "$MT5_PASSWORD" "$MT5_SERVER" >> "$INI_DIR/startup.ini"
         log "hesap bilgileri başlangıç dosyasında: $MT5_LOGIN @ $MT5_SERVER"

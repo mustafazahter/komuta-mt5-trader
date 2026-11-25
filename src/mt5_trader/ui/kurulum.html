@@ -8,8 +8,12 @@
   <title>Kurulum rehberi · mt5-trader</title>
   <link rel="stylesheet" href="/ui/_kit/komuta-ui.css">
   <link rel="stylesheet" href="app.css">
+  <script src="lang.js"></script>
   <script src="/ui/_kit/komuta-ui.js"></script>
+  <script src="i18n-en.js" defer></script>
   <script src="app.js" defer></script>
+  <script src="actions.js" defer></script>
+  <script src="wizard.js" defer></script>
   <script src="setup.js" defer></script>
 </head>
 <body data-page="kurulum.html">
@@ -25,14 +29,16 @@
         <a href="/ui/"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#home"/></svg>Genel bakış</a>
         <a href="/ui/islemler.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#activity"/></svg>Pozisyonlar ve emirler</a>
         <a href="/ui/botlar.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#tool"/></svg>Botlar ve stratejiler</a>
+        <a href="/ui/baglanti.html"><svg class="icon" aria-hidden="true"><use href="/ui/icons.svg#link"/></svg>Hesap ve bağlantı</a>
         <a href="/ui/gecmis.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#clock"/></svg>Komutlar ve olaylar</a>
         <a href="/ui/ayarlar.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#sliders"/></svg>Ayarlar</a>
-        <a href="/ui/kurulum.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#plug"/></svg>Kurulum rehberi</a>
+        <a href="/ui/kurulum.html" aria-current="page"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#plug"/></svg>Kurulum rehberi</a>
         <a href="/ui/gunluk.html"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#list"/></svg>Günlük</a>
       </nav>
       <div class="sidebar-foot">
-        <p class="sidebar-note">Yeni emir, bot başlatma ve mod değişikliği bu panelde yok: Telegram onayıyla yapılır.</p>
-        <div class="row small muted"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#user"/></svg><span data-user>—</span></div>
+        <p class="sidebar-note">Telegram botunun yaptığı her şey burada da yapılır: emir, kapatma, SL/TP, bot ve strateji. Her işlem iki adımlıdır: önizleme, sonra onay.</p>
+        <button class="btn btn-ghost btn-sm" type="button" data-open-wizard><svg class="icon" aria-hidden="true"><use href="/ui/icons.svg#wand"/></svg>Kurulum sihirbazı</button>
+        <div class="row small muted"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#user"/></svg><span data-user class="trunc"><span class="skeleton sk sk-m"></span></span></div>
         <button class="btn btn-ghost btn-sm" type="button" data-logout hidden><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#logout"/></svg>Çıkış yap</button>
       </div>
     </aside>
@@ -41,54 +47,59 @@
       <header class="topbar">
         <span class="topbar-title">Kurulum rehberi</span>
         <div class="topbar-actions">
-          <span class="mode-pill" data-mode-pill data-mode="" title="İşlem modu">—</span>
+          <span class="mode-pill" data-mode-pill data-mode="" title="İşlem modu"><span class="skeleton sk sk-pill"></span><span class="visually-hidden">Mod yükleniyor</span></span>
           <span class="badge badge-outline hide-mobile" data-ea-pill><span class="dot"></span><span>EA</span></span>
+          <div class="segmented lang-switch" role="group" aria-label="Dil" data-lang-switch><button type="button" data-lang="tr" lang="tr" aria-pressed="false" title="Türkçe">TR</button><button type="button" data-lang="en" lang="en" aria-pressed="false" title="English">EN</button></div>
+          <button class="btn btn-vnc" type="button" data-vnc aria-disabled="true" aria-label="Uzak ekranı aç (VNC)" title="Uzak ekran durumu yükleniyor…"><svg class="icon" aria-hidden="true"><use href="/ui/icons.svg#monitor"/></svg><span class="btn-vnc-label" aria-hidden="true">VNC aç</span></button>
           <button class="btn btn-ghost btn-icon" type="button" data-theme-toggle aria-pressed="false" aria-label="Tema"><svg class="icon" aria-hidden="true"><use href="/ui/_kit/icons.svg#moon"/></svg></button>
         </div>
       </header>
 
-      <main class="content" id="main" tabindex="-1">
-        <nav class="subnav" aria-label="Ayarlar bölümü"><a href="/ui/ayarlar.html">Ayarlar</a><a href="/ui/kurulum.html">Kurulum rehberi</a><a href="/ui/gunluk.html">Günlük</a></nav>
+      <main class="content" id="main" tabindex="-1" aria-busy="true">
+        <nav class="subnav" aria-label="Ayarlar bölümü"><a href="/ui/ayarlar.html">Ayarlar</a><a href="/ui/kurulum.html" aria-current="page">Kurulum rehberi</a><a href="/ui/gunluk.html">Günlük</a></nav>
         <div class="page-head enter">
           <div>
             <span class="eyebrow">İlk kurulum</span>
             <h1>Kurulum rehberi</h1>
             <p>Dört adım: Telegram botu, MT5 hesabına giriş, EA derlemesi ve AutoTrading. Durumlar canlı okunur; sırlar yalnız son 4 karakterle gösterilir.</p>
           </div>
-          <span class="badge" id="setup-progress">—</span>
+          <div class="row page-actions">
+            <span class="chip-slot" id="setup-progress"><span class="skeleton sk sk-chip"></span></span>
+            <button class="btn btn-primary" type="button" data-open-wizard><svg class="icon" aria-hidden="true"><use href="/ui/icons.svg#wand"/></svg>Kurulum sihirbazı</button>
+          </div>
         </div>
 
         <ol class="steps enter enter-2">
           <li class="card step" id="step-telegram">
-            <div class="step-head"><span class="step-no">1</span><div><h2>Telegram botu</h2><p class="card-sub">BotFather token'ı ve izinli sohbetler</p></div><span class="badge" data-status>—</span></div>
-            <ul class="checklist" data-list></ul>
-            <p class="small muted">Token'ı <code>TELEGRAM_BOT_TOKEN</code> sırrına (Komuta: <code>bot-token</code>) yazın. Botta <code>/id</code> yazıp çıkan sayıyı <code>ALLOWED_CHAT_IDS</code>'e ekleyin; listede olmayan sohbet yalnız <code>/id</code> yanıtı alır.</p>
+            <div class="step-head"><span class="step-no">1</span><div><h2>Telegram botu</h2><p class="card-sub">BotFather token'ı ve izinli sohbetler</p></div><span class="chip-slot" data-status><span class="skeleton sk sk-chip"></span></span></div>
+            <ul class="checklist" data-list aria-busy="true"><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li></ul>
+            <p class="small muted">Telegram isteğe bağlıdır. Token'ı ve izinli sohbetleri <strong>Kurulum sihirbazı</strong>nda girin ya da ortam değişkenlerine yazın: <code>TELEGRAM_BOT_TOKEN</code>, <code>ALLOWED_CHAT_IDS</code>. Sohbet kimliğinizi öğrenmek için botta <code>/id</code> yazın.</p>
           </li>
           <li class="card step" id="step-mt5">
-            <div class="step-head"><span class="step-no">2</span><div><h2>MT5 hesabına giriş (uzak ekran)</h2><p class="card-sub">Bir kez yapılır, oturum /config diskinde kalır</p></div><span class="badge" data-status>—</span></div>
+            <div class="step-head"><span class="step-no">2</span><div><h2>MT5 hesabına giriş (uzak ekran)</h2><p class="card-sub">Bir kez yapılır, oturum /config diskinde kalır</p></div><span class="chip-slot" data-status><span class="skeleton sk sk-chip"></span></span></div>
             <ol class="howto">
-              <li>Varsayılan manifestle kurun; uzak ekran (noVNC, port 3000) Komuta girişi + VNC şifresi ister.</li>
+              <li>Üst çubuktaki <strong>VNC aç</strong> düğmesi uzak ekranı yeni sekmede açar; VNC şifresi sorulur.</li>
               <li>MT5 ilk açılışta kurulur (birkaç dakika). Dosya → Ticaret Hesabına Giriş: hesap numarası, şifre, sunucu.</li>
               <li>Önce DEMO hesap kullanın: <code>MODE=demo</code> gerçek hesapta her işlemi reddeder.</li>
               <li>Araç çubuğunda <strong>Algo Trading</strong> düğmesi yeşil olmalı (MQL5 bunu kendisi açamaz).</li>
             </ol>
-            <ul class="checklist" data-list></ul>
+            <ul class="checklist" data-list aria-busy="true"><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li></ul>
           </li>
           <li class="card step" id="step-ea">
-            <div class="step-head"><span class="step-no">3</span><div><h2>EA derleme kontrol listesi</h2><p class="card-sub">install-ea.sh, MetaEditor başsız derleme</p></div><span class="badge" data-status>—</span></div>
-            <ul class="checklist" data-list></ul>
+            <div class="step-head"><span class="step-no">3</span><div><h2>EA derleme kontrol listesi</h2><p class="card-sub">install-ea.sh, MetaEditor başsız derleme</p></div><span class="chip-slot" data-status><span class="skeleton sk sk-chip"></span></span></div>
+            <ul class="checklist" data-list aria-busy="true"><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li></ul>
             <p class="small muted">Derleme logu konteyner günlüğünde <code>[komuta-ea]</code> satırlarıdır; <code>Result: 0 errors</code> görünmeli. Görünmüyorsa uzak ekranda MetaEditor'de <code>KomutaBridgeEA.mq5</code>'i açıp F7 ile derleyin, sonra EA'yı bir grafiğe sürükleyin. Bu proje derlemeyi geliştirici makinesinde doğrulayamaz; ilk kurulumda logu kontrol edin.</p>
           </li>
           <li class="card step" id="step-exness">
-            <div class="step-head"><span class="step-no">4</span><div><h2>Exness sunucu notu</h2><p class="card-sub">Sunucu listesi ve sembol son eki</p></div><span class="badge" data-status>—</span></div>
-            <ul class="checklist" data-list></ul>
+            <div class="step-head"><span class="step-no">4</span><div><h2>Exness sunucu notu</h2><p class="card-sub">Sunucu listesi ve sembol son eki</p></div><span class="chip-slot" data-status><span class="skeleton sk sk-chip"></span></span></div>
+            <ul class="checklist" data-list aria-busy="true"><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li></ul>
             <p class="small muted"><code>EXNESS_SERVERS=1</code> Exness sunucu listesini bir kez içe aktarır (başka aracı kurumda <code>0</code>). Exness'te altın genelde <code>XAUUSDm</code> gibi son ekle gelir; varsayılan sembolü Ayarlar'dan bu yazıma çekin.</p>
           </li>
         </ol>
 
         <section class="card enter enter-3">
           <div class="card-head"><div><h2>Gizli değerler</h2><p class="card-sub">Yalnız durum ve son 4 karakter; değer hiçbir yerde gösterilmez.</p></div><svg class="icon icon-lg muted" aria-hidden="true"><use href="/ui/_kit/icons.svg#lock"/></svg></div>
-          <ul class="list" id="secrets"></ul>
+          <ul class="list" id="secrets" aria-busy="true"><li class="sk-item" aria-hidden="true"><span class="skeleton sk sk-icon"></span><span class="grow sk-lines"><span class="skeleton sk sk-m"></span><span class="skeleton sk sk-l sk-thin"></span></span><span class="skeleton sk sk-xs sk-thin"></span></li><li class="sk-item" aria-hidden="true"><span class="skeleton sk sk-icon"></span><span class="grow sk-lines"><span class="skeleton sk sk-m"></span><span class="skeleton sk sk-l sk-thin"></span></span><span class="skeleton sk sk-xs sk-thin"></span></li><li class="sk-item" aria-hidden="true"><span class="skeleton sk sk-icon"></span><span class="grow sk-lines"><span class="skeleton sk sk-m"></span><span class="skeleton sk sk-l sk-thin"></span></span><span class="skeleton sk sk-xs sk-thin"></span></li><li class="sk-item" aria-hidden="true"><span class="skeleton sk sk-icon"></span><span class="grow sk-lines"><span class="skeleton sk sk-m"></span><span class="skeleton sk sk-l sk-thin"></span></span><span class="skeleton sk sk-xs sk-thin"></span></li><li class="sk-item" aria-hidden="true"><span class="skeleton sk sk-icon"></span><span class="grow sk-lines"><span class="skeleton sk sk-m"></span><span class="skeleton sk sk-l sk-thin"></span></span><span class="skeleton sk sk-xs sk-thin"></span></li></ul>
         </section>
       </main>
     </div>
@@ -98,8 +109,9 @@
     <a href="/ui/"><svg class="icon icon-lg" aria-hidden="true"><use href="/ui/_kit/icons.svg#home"/></svg><span>Genel</span></a>
     <a href="/ui/islemler.html"><svg class="icon icon-lg" aria-hidden="true"><use href="/ui/_kit/icons.svg#activity"/></svg><span>İşlemler</span></a>
     <a href="/ui/botlar.html"><svg class="icon icon-lg" aria-hidden="true"><use href="/ui/_kit/icons.svg#tool"/></svg><span>Botlar</span></a>
+    <a href="/ui/baglanti.html"><svg class="icon icon-lg" aria-hidden="true"><use href="/ui/icons.svg#link"/></svg><span>Hesap</span></a>
     <a href="/ui/gecmis.html"><svg class="icon icon-lg" aria-hidden="true"><use href="/ui/_kit/icons.svg#clock"/></svg><span>Geçmiş</span></a>
-    <a href="/ui/ayarlar.html" data-group="settings"><svg class="icon icon-lg" aria-hidden="true"><use href="/ui/_kit/icons.svg#sliders"/></svg><span>Ayarlar</span></a>
+    <a href="/ui/ayarlar.html" data-group="settings" aria-current="page"><svg class="icon icon-lg" aria-hidden="true"><use href="/ui/_kit/icons.svg#sliders"/></svg><span>Ayarlar</span></a>
   </nav>
 </body>
 </html>

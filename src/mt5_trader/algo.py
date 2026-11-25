@@ -722,7 +722,15 @@ class AlgoManager:
                 self.set_state(name, "failed", reason=f"{START_TIMEOUT_S} sn içinde doğrulanmadı; grafik kapatılıyor")
                 self.notify(f"⚠️ {name}: başlatma {START_TIMEOUT_S} sn içinde doğrulanmadı; grafik kapatılıyor.")
 
+    def _mode_tick(self) -> None:
+        """Apply a pending live-override expiry first: a mode change stops the units (mode_control.stop_units), so the
+        guard below never kills a unit merely because the effective mode changed."""
+        modes = getattr(self.trader, "mode_control", None)
+        if modes is not None:
+            modes.tick()
+
     def on_sync(self, trader) -> None:
+        self._mode_tick()
         self._remember_tickets(trader)
         self._check_starting()
         guarded = [n for n in list(self.state) if self.is_guarded(n) and (n in self.bots or n in self.strategies)]
@@ -888,6 +896,7 @@ class AlgoManager:
         return pos + orders + self._inflight_opens(name)
 
     def _ensure_allowed(self, name: str) -> None:
+        self._mode_tick()
         if not self.is_running(name):
             raise ToolError(f"strateji {name} çalışmıyor", code="not_running")
         why = self.breach(name)

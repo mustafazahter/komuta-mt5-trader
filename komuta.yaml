@@ -70,7 +70,9 @@ services:
     env:
       # --- işlem modu (güvenli varsayılan)
       - name: MODE
-        value: demo               # demo | dry | live (live yalnız LIVE_ACK=I-ACCEPT-THE-RISK ile)
+        value: demo               # açılış modu: demo | dry | live (live yalnız LIVE_ACK=I-ACCEPT-THE-RISK ile)
+      - name: MODE_OVERRIDE_TTL_HOURS
+        value: "12"               # panel/Telegram ile canlıya geçiş (yalnız bellekte) bu kadar saat sonra MODE'a döner
       - name: CONFIRM_TRADES
         value: "true"             # her para hareketi Telegram'da Onayla/İptal düğmesi
       - name: DEFAULT_SYMBOL
@@ -102,7 +104,7 @@ services:
       # --- yönetim arayüzü /ui köprü portundadır; bu manifestte köprü dışarı açık olmadığı için arayüz de
       #     DIŞARIDAN GÖRÜNMEZ. Açmak için examples/komuta-arayuz.yaml (docs/ADMIN-UI.md).
       - name: UI_AUTH
-        value: komuta             # Komuta kimliği yoksa arayüz kapalı (güvenli varsayılan)
+        value: auto               # Komuta kimliği ya da panel şifresi (ilk açılışta kurulum kodu günlükte); bu varsayılanda arayüz dışarıdan zaten görünmez
       - name: UI_FORCE_PROTECTION
         value: "1"                # panel korumasının kapatılmasını yasaklar (önerilen)
       # - name: UI_ALLOWED_HOSTS  # arayüz yayınlanınca: servisin public host'u (kimlik jetonu aud kontrolü)

@@ -15,7 +15,7 @@ Turkish commands, button confirmations, demo-first safety; connects to other sta
 [![Default: DEMO](https://img.shields.io/badge/default-DEMO-brightgreen)](docs/SECURITY.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-English · [Türkçe](README.tr.md) · [Setup](docs/SETUP.md) · [Commands](docs/COMMANDS.md) · [Security](docs/SECURITY.md) · [Bridges](docs/BRIDGES.md) · [EA protocol](docs/EA-PROTOCOL.md) · [FAQ](docs/FAQ.md)
+English · [Türkçe](README.tr.md) · [Setup](docs/SETUP.md) · [Commands](docs/COMMANDS.md) · [Security](docs/SECURITY.md) · [Bridges](docs/BRIDGES.md) · [Channels](docs/CHANNELS.md) · [EA protocol](docs/EA-PROTOCOL.md) · [FAQ](docs/FAQ.md)
 
 </div>
 
@@ -183,16 +183,20 @@ No PostgreSQL needed (SQLite, on the `/config` disk).
 
 ## Admin UI
 
-A small, read-mostly panel at `/ui` on the bridge port: a large mode badge, account and EA link, live position/order
+The core of the image is MetaTrader 5 with its remote screen; the panel, the Telegram bot and the bridge are optional
+layers. The panel lives at `/ui` on the bridge port: a large mode badge, account and EA link, live position/order
 tables (owner label from the magic number), bots with usage bars, the command queue, settings, a setup guide and the
 log. Light/dark theme, mobile friendly, no build step and no external requests.
 
-- **Can:** close a position, cancel a pending order, stop a bot/strategy (each with a preview + single-use
-  confirmation, through the core's mode/account/kill-switch guards) and edit only `DEFAULT_SYMBOL`, `DEFAULT_LOT`,
-  `SYMBOL_ALIASES`.
-- **Never:** open orders, start bots, change the mode, turn `CONFIRM_TRADES` off, or show a secret (only `…last4`).
-- **Auth:** default `UI_AUTH=komuta` (Komuta sign-in + identity forwarding; otherwise the UI is closed); self-hosters
-  use `UI_AUTH=password` (first-time setup with the setup code from the log, or `UI_PASSWORD`; `UI_FORCE_PROTECTION=1` is recommended).
+- **Can:** everything a Telegram command can do (open orders, SL/TP, close / partial close / close all, cancel,
+  breakeven, start/stop bots and strategies) through a fixed action registry: a preview, then a single-use confirmation
+  bound to the user and the exact params (live mode also asks you to type a phrase such as `XAUUSD BUY 0.01`), always
+  through the core's mode/account/limit/kill-switch guards. It edits only `DEFAULT_SYMBOL`, `DEFAULT_LOT`, `SYMBOL_ALIASES`.
+  It can switch the mode (dry/demo/live) at runtime with the `mode.set` action: two steps, `LIVE I-ACCEPT-THE-RISK`
+  typed for live plus preconditions, in memory only (a restart returns to `MODE`; live reverts after 12 h).
+- **Never:** write `MODE`/`LIVE_ACK` to the environment or persist a mode, turn `CONFIRM_TRADES` off, raise a limit, call an arbitrary tool, or show a
+  secret (only `…last4`).
+- **Auth:** default `UI_AUTH=auto` (Komuta identity when the edge forwards it, otherwise the panel password: first-time setup with the one-time setup code from the log, "forgot my password" writes a fresh code to the log, or `UI_PASSWORD`; `UI_FORCE_PROTECTION=1` is recommended). `UI_AUTH=komuta` (identity only) and `UI_AUTH=password` (password only) remain available.
 - **Reach:** the default manifest keeps the bridge private, so the UI is not reachable from outside. To publish it use
   [`examples/komuta-arayuz.yaml`](examples/komuta-arayuz.yaml) (the remote screen is then not published).
 
@@ -211,7 +215,7 @@ Screens, security model and trade-offs: [docs/ADMIN-UI.md](docs/ADMIN-UI.md).
 - **Remote screen:** Komuta sign-in + VNC password. Classic VNC passwords only use the **first 8 characters**, so the
   open-bridge manifest does not publish the remote screen at all.
 - **Secrets** only as Komuta Secrets; no value in the repo, the manifest or the log. Secret scan: `stack-spec/tools/validate_stack.py`.
-- **The admin UI** only reduces risk; closed without an identity, write endpoints are CSRF-protected ([docs/ADMIN-UI.md](docs/ADMIN-UI.md)).
+- **The admin UI** acts only through a fixed two-step action registry (live phrase in live mode) and cannot change the limits; the mode can be switched only by the panel `mode.set` action or Telegram `/mod dry|demo|live` (two steps, live phrase `LIVE I-ACCEPT-THE-RISK` + preconditions, runtime only, live reverts after 12 h), never by the bridge, MCP or a tool; closed without an identity, write endpoints are CSRF-protected ([docs/ADMIN-UI.md](docs/ADMIN-UI.md)).
 - Details and the price of opening the bridge: [docs/SECURITY.md](docs/SECURITY.md), [docs/BRIDGES.md](docs/BRIDGES.md).
 
 ## Developer area
@@ -224,7 +228,7 @@ Examples: [`plugins/ornek_arac.py`](plugins/ornek_arac.py), [`plugins/ornek_komu
 .venv/bin/python -m stack_kit tools --module mt5_trader.kit_module # all tools
 ```
 
-Claude Code skills (`.claude/skills/`): `add-mt5-command`, `add-order-type`, `add-risk-rule`, `ea-protocol-change`, `add-ea-bot`, `add-python-strategy`
+Claude Code skills (`.claude/skills/`): `add-mt5-command`, `add-order-type`, `add-risk-rule`, `ea-protocol-change`, `add-ea-bot`, `add-python-strategy`, `add-channel` (a channel other than Telegram: [docs/CHANNELS.md](docs/CHANNELS.md))
 plus the shared `add-tool`, `add-hook`, `add-bridge`, `emit-event`, `add-mcp-client`, `deploy-to-komuta`, `validate-stack`.
 Guide: [docs/DEVELOPER.md](docs/DEVELOPER.md). Public API for combined services: `mt5_trader.setup(stack, bot=None)`, `mt5_trader.get_trader()`.
 

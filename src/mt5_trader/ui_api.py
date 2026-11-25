@@ -1,15 +1,26 @@
-"""Admin UI (``/ui``) of mt5-trader: read-mostly panel on top of ``stack_ui``.
+"""Admin UI (``/ui``) of mt5-trader: optional panel on top of ``stack_ui`` (the core is MT5 + remote screen).
 
 What the panel CAN do (all behind sign-in + CSRF, all through the existing tools and their guards):
 
 * read: overview, positions/orders, bots/strategies, command queue, events, settings, setup checklist, log;
-* risk-reducing actions, each a two-step confirmation (preview -> one-time ``confirm_id`` -> run) through the
-  very same ``confirm=True`` tools Telegram and MCP use (``mt5.close``, ``mt5.close_all``, ``mt5.cancel``,
-  ``mt5.bot_stop``, ``mt5.strategy_stop``), so MODE guards, the demo-account check and the kill-switch apply;
+* everything a Telegram command can do, through the FIXED action registry in ``actions_api.py``
+  (``GET/POST /actions``, ``POST /actions/{id}/confirm``): open orders, SL/TP, close / partial close / close all,
+  cancel, breakeven, start/stop EA bots and Python strategies. Each one is a two-step confirmation (preview ->
+  one-time ``confirm_id`` bound to user + action + params -> run; live mode also needs the typed phrase) through
+  the very same ``confirm=True`` tools Telegram and MCP use, so MODE guards, the demo-account check, limits,
+  ``BOT_*`` ceilings and the kill-switch apply. The older per-route risk-reducing endpoints below run on the
+  same engine;
+* account/connection page (``/connection``) and the remote screen under ``/ui/vnc/`` (``vnc_proxy.py``, off
+  unless ``VNC_PROXY_ENABLED=true``; a 30 s single-use ticket from ``POST /vnc/ticket`` opens its WebSocket);
 * edit a few SAFE preferences: ``DEFAULT_SYMBOL``, ``DEFAULT_LOT`` (never above ``MAX_LOT``), ``SYMBOL_ALIASES``.
 
-What it can NEVER do (tests assert the endpoints do not exist): open a new order, start a bot/strategy, change
-MODE / LIVE_ACK, turn ``CONFIRM_TRADES`` off, raise any limit, or show a secret (only ``…last4``).
+Mode (dry | demo | live) changes ONLY through the registry action ``mode.set`` (two steps, protected panel, live
+phrase + preconditions; runtime only, never persisted; ``mode_control.py``).
+
+What it can NEVER do (tests assert it): set MODE / LIVE_ACK in the environment or persist a mode, turn
+``CONFIRM_TRADES`` off, raise any limit or
+``BOT_*`` ceiling, bypass the kill-switch, call an arbitrary tool, run an action in one step or on GET, or show a
+secret (only ``…last4``).
 """
 
 from __future__ import annotations
@@ -28,7 +39,9 @@ from fastapi.responses import JSONResponse
 from stack_kit import env_bool, env_int, env_list, env_str, redact
 from stack_ui import Setting, UIUser, current_user, mount_ui, secret_store, settings_store
 
+from .actions_api import ActionEngine, build_actions_router
 from .config import parse_aliases
+from .vnc_proxy import VncProxy, install_log_filter, mount_vnc
 
 log = logging.getLogger("mt5_trader.ui")
 
@@ -104,7 +117,7 @@ def _clean_payload(payload: Any) -> Any:
 
 # --------------------------------------------------------------------------- router
 
-def build_router(stack, trader, algo, *, prefs, secrets) -> APIRouter:
+def build_router(stack, trader, algo, *, prefs, secrets, vnc=None, actions=None) -> APIRouter:
     s = trader.settings
     router = APIRouter()
     env_defaults = {"DEFAULT_SYMBOL": s.default_symbol, "DEFAULT_LOT": s.default_lot,
@@ -169,7 +182,7 @@ def build_router(stack, trader, algo, *, prefs, secrets) -> APIRouter:
         return {
             "ok": True,
             "mode": {"configured": s.mode, "effective": s.effective_mode, "live_acknowledged": s.live_acknowledged,
-                     "confirm_trades": s.confirm_trades},
+                     "confirm_trades": s.confirm_trades, **mode_runtime()},
             "account": {
                 "known": bool(a), "balance": _num(a.get("balance")), "equity": _num(a.get("equity")),
                 "margin": _num(a.get("margin")), "margin_free": _num(a.get("margin_free")),
@@ -239,8 +252,10 @@ def build_router(stack, trader, algo, *, prefs, secrets) -> APIRouter:
         runtime = getattr(request.app.state, "ui", None)
         ui_cfg = runtime.config if runtime is not None else None  # resolved mode (UI_AUTH or default_auth)
         locked = [
-            {"name": "MODE", "value": s.mode, "note": "yalnız ortam değişkeni / env only; arayüzden değişmez"},
-            {"name": "LIVE_ACK", "value": "verildi" if s.live_acknowledged else "yok", "note": "live için zorunlu ifade"},
+            {"name": "MODE", "value": s.mode, "note": "açılış modu (ortam değişkeni); çalışma anında yalnız 'Modu "
+                                                     "değiştir' eylemi / Telegram /mod ile, bellekte değişir"},
+            {"name": "LIVE_ACK", "value": "verildi" if s.live_acknowledged else "yok",
+             "note": "live için zorunlu; çalışma anında yalnız canlıya geçiş onayıyla (ifade) verilir"},
             {"name": "CONFIRM_TRADES", "value": s.confirm_trades, "note": "kilitli: arayüz kapatamaz"},
             {"name": "MAX_LOT", "value": s.max_lot, "note": "tek emir üst sınırı"},
             {"name": "MAX_RISK_PERCENT", "value": s.max_risk_percent, "note": "risk ile lot hesabında üst sınır"},
@@ -341,45 +356,147 @@ def build_router(stack, trader, algo, *, prefs, secrets) -> APIRouter:
                   for e in trader.store.recent_events(300) if e["type"] in ("order.error", "bot.killed", "strategy.error")]
         return {"ok": True, "log": ring[::-1], "errors": errors[:100]}
 
+    # ------------------------------------------------------------------ account + connection page (read-only)
+    @router.get("/connection")
+    async def connection(request: Request, user: UIUser = Depends(current_user)):
+        a = trader.account or {}
+        login = a.get("login")
+        trade_mode = str(a.get("trade_mode") or "").lower()
+        kind = trade_mode if trade_mode in ("demo", "real") else "unknown"
+        try:
+            leverage = int(a["leverage"]) if a.get("leverage") is not None else None
+        except (TypeError, ValueError):
+            leverage = None
+        age = trader.last_sync_age()
+        vnc_status = await vnc.status() if vnc is not None else {"available": False, "reason": "disabled",
+                                                                   "open_path": "/ui/vnc/"}
+        # auto-login presence: wizard value > env (setup_api / runtime_config); the password is never read here
+        rcfg = getattr(request.app.state, "ui_runtime_config", None)
+        if rcfg is not None:
+            r_login, r_server = rcfg.resolve("MT5_LOGIN"), rcfg.resolve("MT5_SERVER")
+            auto_login, auto_server = r_login["value"] or "", r_server["value"] or ""
+            auto_source = "ui" if "ui" in (r_login["source"], r_server["source"]) else (
+                "env" if auto_login or auto_server else None)
+        else:
+            auto_login = env_str("MT5_LOGIN", "") or ""
+            auto_server = env_str("MT5_SERVER", "") or ""
+            auto_source = "env" if auto_login or auto_server else None
+        account_connected = bool(a) and bool(login)
+        ea_connected = trader.ea_online()
+        algo_ok = a.get("terminal_trade_allowed") is True
+        opened = bool(vnc is not None and vnc.sessions_opened)
+        return {
+            "ok": True,
+            "mode": mode_info(),
+            "account": {"connected": account_connected, "login_masked": _mask_login(login),
+                        "server": (a.get("server") or None) if a else None, "kind": kind,
+                        "currency": (a.get("currency") or None) if a else None, "leverage": leverage},
+            "ea": {"connected": ea_connected, "last_sync_seconds": round(age, 1) if age is not None else None,
+                   "version": trader.ea_version or None},
+            "vnc": vnc_status,
+            # presence only: MT5_PASSWORD is never read here
+            "autologin": {"configured": bool(auto_login and auto_server),
+                          "login_masked": _mask_login(auto_login), "server": auto_server or None,
+                          "source": auto_source},
+            "steps": [
+                {"id": "vnc", "title": "Uzak ekranı aç", "done": opened or account_connected,
+                 "hint": ("Panelin üstündeki 'VNC aç' düğmesi uzak ekranı yeni sekmede açar; VNC şifresini girin."
+                          if vnc_status["available"] else
+                          "Uzak ekran bu kurulumda kapalı veya ulaşılamıyor: VNC_PROXY_ENABLED=true (panel manifesti) "
+                          "ya da otomatik giriş (MT5_LOGIN / MT5_PASSWORD / MT5_SERVER) kullanın.")},
+                {"id": "login", "title": "İşlem hesabına giriş yap", "done": account_connected,
+                 "hint": "MT5'te Dosya → İşlem Hesabına Giriş: hesap numarası, şifre ve sunucu. 'Şifreyi kaydet' "
+                         "işaretli olsun; oturum /config diskinde kalır."},
+                {"id": "algo", "title": "Algo Trading yeşil olsun", "done": algo_ok,
+                 "hint": "MT5 araç çubuğundaki 'Algo Trading' düğmesi yeşil olmalı; kırmızıysa bir kez tıklayın."},
+                {"id": "ea", "title": "EA bağlantısı", "done": ea_connected,
+                 "hint": "KomutaBridgeEA grafikte çalışınca birkaç saniye içinde bağlanır; olmazsa Kurulum sayfasına "
+                         "bakın."},
+            ],
+        }
+
+    def mode_runtime() -> dict:
+        modes = getattr(stack, "mode_control", None)
+        if modes is None:
+            return {"boot": s.boot_effective_mode, "override": False, "override_expires_at": None}
+        info = modes.info()
+        return {"boot": info["boot_value"], "override": info["override"],
+                "override_expires_at": info["override_expires_at"]}
+
+    def mode_info() -> dict:
+        titles = {"demo": "Demo hesap", "dry": "Kuru çalışma (emir gönderilmez)", "live": "Gerçek hesap",
+                  "locked": "Kilitli (emir gönderilmez)"}
+        meanings = {
+            "demo": "Emirler yalnız DEMO bir hesapta çalışır; gerçek hesaba bağlanırsa her emir reddedilir.",
+            "dry": "Hiçbir emir MT5'e gönderilmez; komutlar yalnız kaydedilir. Denemek için güvenli mod.",
+            "live": "Emirler gerçek parayla çalışır (onay düğmesi ve limitler yine geçerlidir).",
+            "locked": "MODE=live ama LIVE_ACK verilmemiş (ya da MODE geçersiz): hiçbir emir gönderilmez.",
+        }
+        value = s.effective_mode if s.effective_mode in titles else "locked"
+        rt = mode_runtime()
+        ttl = s.mode_override_ttl_h
+        return {
+            "value": value, "boot_value": rt["boot"], "override": rt["override"],
+            "override_expires_at": rt["override_expires_at"], "title": titles[value], "meaning": meanings[value],
+            "can_change_in_panel": True,
+            "how_to_change": [
+                "Panel: Eylemler → 'Modu değiştir' (mode.set) → hedef mod → önizleme → onay. Canlı (live) için "
+                "ayrıca 'LIVE I-ACCEPT-THE-RISK' yazılır.",
+                "Telegram: /mod dry, /mod demo veya /mod live → Onayla düğmesi; live için 60 sn içinde aynı "
+                "sohbette 'LIVE I-ACCEPT-THE-RISK' yazılır.",
+                "Canlıya geçiş için: EA bağlı, hesap türü (demo/gerçek) görünüyor, panel koruması açık, son canlı "
+                "geçişten 10 dk geçmiş ve son 1 saatte 3'ten az canlı geçiş olmalı.",
+                ("Canlı mod " + (f"{ttl:g} saat sonra" if ttl > 0 else "süresiz olarak") +
+                 " açılış moduna döner (MODE_OVERRIDE_TTL_HOURS). Değişiklik yalnız bellektedir: servis yeniden "
+                 "başlarsa açılış moduna dönülür."),
+                "Açılış modunu kalıcı değiştirmek için: Komuta konsolunda MODE değişkenini demo, dry veya live yapın "
+                "(live için ayrıca LIVE_ACK=I-ACCEPT-THE-RISK) ve servisi yeniden dağıtın.",
+                "Mod değişikliği çalışan botları/stratejileri durdurur (pozisyonları kapatılmaz; yeniden başlatma onay "
+                "ister) ve bekleyen onayları geçersiz kılar. Gerçek hesapta demo/dry, kapatma dahil her işlemi reddeder: "
+                "pozisyonları uzak ekrandan yönetin ya da geri geçin.",
+            ],
+            "live_requires": "Panel/Telegram: 'LIVE I-ACCEPT-THE-RISK' ifadesi + ön koşullar (çalışma anı, "
+                             "bellekte). Açılış modu için: LIVE_ACK=I-ACCEPT-THE-RISK ortam değişkeni.",
+        }
+
+    @router.post("/vnc/ticket")
+    async def vnc_ticket(request: Request, user: UIUser = Depends(current_user)):
+        if vnc is None or not vnc.settings.enabled:
+            return _error(404, "not_found", "not found")
+        host = vnc.ticket_host(request)
+        if not host:
+            return _error(400, "bad_request", "host")
+        return {"ok": True, **vnc.issue(user.id, host)}
+
     # ------------------------------------------------------------------ risk-reducing actions (two steps)
-    async def two_step(tool: str, args: dict, request: Request, user: UIUser):
+    # Both these per-route endpoints and the action registry (/actions, actions_api.py) run on ONE engine: the
+    # confirm_id is single use, 60 s, bound to the user + action + exact params, and execution is the core tool's
+    # own preview -> confirm path (never the confirmed shortcut).
+    engine = actions if actions is not None else ActionEngine(stack, trader, algo)
+
+    async def two_step(action_id: str, args: dict, request: Request, user: UIUser):
         try:
             body = await request.json() if (await request.body()) else {}
         except ValueError:
             return _error(400, "bad_request", "body must be JSON")
-        confirm_id = body.get("confirm_id") if isinstance(body, dict) else None
-        if confirm_id is not None and (not isinstance(confirm_id, str) or len(confirm_id) > 200):
-            return _error(400, "bad_request", "invalid confirm_id")
-        if not confirm_id:
-            # never the confirmed shortcut: the UI always shows the tool's own preview first
-            res = await stack.call(tool, args, allow_shortcut=False)
-            if res.get("needs_confirmation"):
-                return {"ok": True, "needs_confirmation": True, "confirm_id": res["confirm_id"],
-                        "preview": res.get("preview"), "expires_in": res.get("expires_in")}
-        else:
-            res = await stack.call(tool, args, confirm_id=confirm_id)
-            log.warning("UI action %s %s by %s -> %s", tool, args, user.label,
-                        "ok" if res.get("ok") else (res.get("error") or {}).get("code"))
-        if res.get("ok"):
-            return {"ok": True, "result": res.get("result")}
-        err = res.get("error") or {}
-        return _error(409, err.get("code") or "failed", err.get("message") or "işlem yapılamadı / failed")
+        status, out = await engine.legacy(user, action_id, args, body)
+        return out if status == 200 else JSONResponse(out, status_code=status)
 
     @router.post("/positions/{ticket}/close")
     async def close_position(ticket: int, request: Request, user: UIUser = Depends(current_user)):
         if ticket <= 0:
             return _error(422, "invalid_args", "ticket")
-        return await two_step("mt5.close", {"ticket": ticket}, request, user)
+        return await two_step("position.close", {"ticket": ticket}, request, user)
 
     @router.post("/positions/close-all")
     async def close_all(request: Request, user: UIUser = Depends(current_user)):
-        return await two_step("mt5.close_all", {}, request, user)
+        return await two_step("positions.close_all", {}, request, user)
 
     @router.post("/orders/{ticket}/cancel")
     async def cancel_order(ticket: int, request: Request, user: UIUser = Depends(current_user)):
         if ticket <= 0:
             return _error(422, "invalid_args", "ticket")
-        return await two_step("mt5.cancel", {"ticket": ticket}, request, user)
+        return await two_step("order.cancel", {"ticket": ticket}, request, user)
 
     @router.post("/units/{name}/stop")
     async def stop_unit(name: str, request: Request, close_positions: bool = False,
@@ -387,11 +504,14 @@ def build_router(stack, trader, algo, *, prefs, secrets) -> APIRouter:
         if not NAME_RE.match(name):
             return _error(422, "invalid_args", "name")
         if name in algo.bots:
-            return await two_step("mt5.bot_stop", {"name": name, "close_positions": bool(close_positions)}, request, user)
+            return await two_step("bot.stop", {"name": name, "close_positions": bool(close_positions)}, request, user)
         if name in algo.strategies:
-            return await two_step("mt5.strategy_stop", {"name": name}, request, user)
+            return await two_step("strategy.stop", {"name": name}, request, user)
         return _error(404, "not_found", "bilinmeyen bot/strateji / unknown unit")
 
+    # Telegram/bridge parity: fixed registry + two-step confirm (+ live phrase) -- actions_api.py
+    build_actions_router(engine, router)
+    router.actions_engine = engine  # type: ignore[attr-defined]
     return router
 
 
@@ -431,7 +551,8 @@ def make_prefs(trader, path: str | Path | None = None):
     return settings_store(schema, path or Path(s.data_dir) / "ui-settings.db")
 
 
-def mount_admin_ui(app, stack, *, config=None, data_path: str | Path | None = None):
+def mount_admin_ui(app, stack, *, config=None, data_path: str | Path | None = None, vnc_proxy=None,
+                   http_transport=None, telegram_api_base: str = "https://api.telegram.org"):
     """Mount ``/ui`` on the bridge app (``create_app`` result). Returns the kit ``UIRuntime``."""
     trader = stack.trader
     algo = stack.algo
@@ -455,15 +576,36 @@ def mount_admin_ui(app, stack, *, config=None, data_path: str | Path | None = No
         except Exception:
             log.warning("stored UI preference %s ignored (invalid)", name)
     _install_ring()
-    router = build_router(stack, trader, algo, prefs=prefs, secrets=secrets)
+    # remote screen under /ui/vnc/ (off unless VNC_PROXY_ENABLED=true); registered before mount_ui so the
+    # kit's /ui/{path} catch-all does not shadow it
+    vnc = vnc_proxy if vnc_proxy is not None else VncProxy()
+    mount_vnc(app, vnc)
+    install_log_filter()
+    router = build_router(stack, trader, algo, prefs=prefs, secrets=secrets, vnc=vnc)
+    # first-run setup wizard (/ui/api/wizard*, setup_api.py): panel > env > default, money locks never editable
+    from .runtime_config import RuntimeConfig
+    from .setup_api import build_setup_router
+
+    app.state.ui_runtime_config = rcfg = RuntimeConfig(base)
+    setup_router = build_setup_router(stack, trader, config=rcfg, prefs=prefs,
+                                      http_transport=http_transport, telegram_api_base=telegram_api_base)
     # bridge_panel=False: the panel never mints bridge tokens or opens /bridge, /mcp, /hook (a bridge token can
     # place orders). allow_protection_off=False: sign-in can never be switched off (money is at stake).
-    # default_auth stays "komuta": the panel is closed without a Komuta identity.
-    runtime = mount_ui(app, stack, title="mt5-trader", static_dir=UI_DIR, api_router=router, config=config,
-                       default_auth="komuta", bridge_panel=False, allow_protection_off=False,
-                       setup_hint="Kurulum: docs/ADMIN-UI.md (Komuta girişi veya UI_AUTH=password)")
+    # default_auth="auto" (like km-ai): a forwarded Komuta identity signs in; without one the panel password is
+    # required (first start: one-time setup code in the log; "forgot my password" -> /ui/reset code in the log).
+    # UI_AUTH still wins (komuta = identity only, password = password only).
+    runtime = mount_ui(app, stack, title="mt5-trader", static_dir=UI_DIR, api_router=[router, setup_router],
+                       config=config, default_auth="auto", bridge_panel=False, allow_protection_off=False,
+                       setup_hint="Kurulum: docs/ADMIN-UI.md (Komuta girişi veya panel parolası / setup code)")
+    # "panel protection ON" is a system property for the mode switch (Telegram /mod live too): unprotected or
+    # UI_AUTH=off -> live is refused on every channel (mode_control.ModeControl.protection_provider)
+    modes = getattr(stack, "mode_control", None)
+    if modes is not None:
+        modes.protection_provider = lambda: runtime.config.auth != "off" and bool(runtime.protection_enabled)
     app.state.ui_prefs = prefs
     app.state.ui_router = router  # tests list every panel endpoint from here
+    app.state.ui_actions = router.actions_engine  # action registry engine (actions_api.py; tests inspect it)
+    app.state.ui_setup_router = setup_router  # wizard endpoints (tests/test_setup_api.py lists them)
     return runtime
 
 

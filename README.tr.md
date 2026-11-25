@@ -15,7 +15,7 @@ Türkçe komutlar, düğmeli onay, demo-öncelikli güvenlik; köprü, MCP ve we
 [![Varsayılan: DEMO](https://img.shields.io/badge/varsay%C4%B1lan-DEMO-brightgreen)](docs/tr/SECURITY.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[English](README.md) · Türkçe · [Kurulum](docs/tr/SETUP.md) · [Komutlar](docs/tr/COMMANDS.md) · [Güvenlik](docs/tr/SECURITY.md) · [Köprüler](docs/tr/BRIDGES.md) · [EA protokolü](docs/tr/EA-PROTOCOL.md) · [SSS](docs/tr/FAQ.md)
+[English](README.md) · Türkçe · [Kurulum](docs/tr/SETUP.md) · [Komutlar](docs/tr/COMMANDS.md) · [Güvenlik](docs/tr/SECURITY.md) · [Köprüler](docs/tr/BRIDGES.md) · [Kanallar](docs/tr/CHANNELS.md) · [EA protokolü](docs/tr/EA-PROTOCOL.md) · [SSS](docs/tr/FAQ.md)
 
 </div>
 
@@ -182,15 +182,20 @@ PostgreSQL gerekmez (SQLite, `/config` diskinde).
 
 ## Yönetim arayüzü
 
-Köprü portunda `/ui` altında küçük, okuma ağırlıklı bir panel: büyük mod rozeti, hesap ve EA bağlantısı, canlı
-pozisyon/emir tabloları (sahip etiketi magic'ten), botlar ve kullanım çubukları, komut kuyruğu, ayarlar, kurulum
-rehberi ve günlük. Açık/koyu tema, mobil uyumlu, derleme adımı ve dış istek yok.
+İmajın çekirdeği uzak ekranlı MetaTrader 5'tir; panel, Telegram botu ve köprü isteğe bağlı katmanlardır. Panel köprü
+portunda `/ui` altındadır: büyük mod rozeti, hesap ve EA bağlantısı, canlı pozisyon/emir tabloları (sahip etiketi
+magic'ten), botlar ve kullanım çubukları, komut kuyruğu, ayarlar, kurulum rehberi ve günlük. Açık/koyu tema, mobil uyumlu,
+derleme adımı ve dış istek yok.
 
-- **Yapabildikleri:** pozisyon kapatma, bekleyen emir iptali, bot/strateji durdurma (hepsi önizleme + tek kullanımlık
-  onay, çekirdeğin mod/hesap/kill-switch korumalarından geçer) ve yalnız `DEFAULT_SYMBOL`, `DEFAULT_LOT`, `SYMBOL_ALIASES`.
-- **Asla:** yeni emir, bot başlatma, mod değiştirme, `CONFIRM_TRADES`'i kapatma, sırrı gösterme (yalnız `…son4`).
-- **Kimlik:** varsayılan `UI_AUTH=komuta` (Komuta girişi + kimlik iletme; yoksa arayüz kapalı), kendi barındıranlar için
-  `UI_AUTH=password` (ilk kurulum: günlükteki kurulum kodu ya da `UI_PASSWORD`; `UI_FORCE_PROTECTION=1` önerilir).
+- **Yapabildikleri:** bir Telegram komutunun yapabildiği her şey (emir açma, SL/TP, kapatma / kısmi kapatma / tümünü
+  kapatma, iptal, başa baş, bot ve strateji başlatma/durdurma) sabit bir eylem kaydıyla: önce önizleme, sonra kullanıcıya ve
+  parametrelere bağlı tek kullanımlık onay (canlı modda ayrıca `XAUUSD BUY 0.01` gibi bir ifade yazılır), hep çekirdeğin
+  mod/hesap/sınır/kill-switch korumalarından geçer. Yalnız `DEFAULT_SYMBOL`, `DEFAULT_LOT`, `SYMBOL_ALIASES` düzenlenir.
+  Modu (dry/demo/live) çalışma anında `mode.set` eylemiyle değiştirebilir: iki adım, live için `LIVE I-ACCEPT-THE-RISK`
+  yazılır + ön koşullar, yalnız bellekte (yeniden başlatma `MODE`'a döner; canlı 12 saat sonra döner).
+- **Asla:** `MODE`/`LIVE_ACK`'i ortama yazma ya da modu kalıcı kaydetme, `CONFIRM_TRADES`'i kapatma, sınır yükseltme, serbest araç çağırma, sırrı
+  gösterme (yalnız `…son4`).
+- **Kimlik:** varsayılan `UI_AUTH=auto` (kenar Komuta kimliğini iletiyorsa o, yoksa panel şifresi: ilk kurulum günlükteki tek kullanımlık kurulum koduyla, "Parolamı unuttum" günlüğe yeni kod yazar, ya da `UI_PASSWORD`; `UI_FORCE_PROTECTION=1` önerilir). `UI_AUTH=komuta` (yalnız kimlik) ve `UI_AUTH=password` (yalnız şifre) kullanılabilir.
 - **Erişim:** varsayılan manifestte köprü dışarı açık olmadığı için arayüz de dışarıdan görünmez. Yayınlamak için
   [`examples/komuta-arayuz.yaml`](examples/komuta-arayuz.yaml) (bu durumda uzak ekran yayınlanmaz).
 
@@ -209,7 +214,7 @@ Ekranlar, güvenlik modeli ve ödünleşimler: [docs/tr/ADMIN-UI.md](docs/tr/ADM
 - **Uzak ekran:** Komuta girişi + VNC şifresi. Klasik VNC şifresinin yalnız **ilk 8 karakteri** geçerlidir; bu yüzden
   köprüyü açan manifest uzak ekranı hiç yayınlamaz.
 - **Sırlar** yalnız Komuta Secret'ı; repoda, manifestte, logda değer yok. Sır taraması: `stack-spec/tools/validate_stack.py`.
-- **Yönetim arayüzü** yalnız risk azaltır; kimliksiz kapalı, yazma uçları CSRF'li ([docs/tr/ADMIN-UI.md](docs/tr/ADMIN-UI.md)).
+- **Yönetim arayüzü** yalnız sabit, iki adımlı bir eylem kaydıyla işlem yapar (canlı modda yazılı ifade) ve sınırları değiştiremez; mod yalnız panelin `mode.set` eylemi ya da Telegram `/mod dry|demo|live` ile değişir (iki adım, canlı için `LIVE I-ACCEPT-THE-RISK` ifadesi + ön koşullar, yalnız çalışma anı, canlı 12 saat sonra döner), asla köprü, MCP ya da bir araçla; kimliksiz kapalı, yazma uçları CSRF'li ([docs/tr/ADMIN-UI.md](docs/tr/ADMIN-UI.md)).
 - Ayrıntı ve köprüyü açmanın bedeli: [docs/tr/SECURITY.md](docs/tr/SECURITY.md), [docs/tr/BRIDGES.md](docs/tr/BRIDGES.md).
 
 ## Geliştirici alanı
@@ -222,7 +227,7 @@ Ekranlar, güvenlik modeli ve ödünleşimler: [docs/tr/ADMIN-UI.md](docs/tr/ADM
 .venv/bin/python -m stack_kit tools --module mt5_trader.kit_module # tüm araçlar
 ```
 
-Claude Code becerileri (`.claude/skills/`): `add-mt5-command`, `add-order-type`, `add-risk-rule`, `ea-protocol-change`, `add-ea-bot`, `add-python-strategy`
+Claude Code becerileri (`.claude/skills/`): `add-mt5-command`, `add-order-type`, `add-risk-rule`, `ea-protocol-change`, `add-ea-bot`, `add-python-strategy`, `add-channel` (Telegram dışı kanal: [docs/tr/CHANNELS.md](docs/tr/CHANNELS.md))
 ve ortak `add-tool`, `add-hook`, `add-bridge`, `emit-event`, `add-mcp-client`, `deploy-to-komuta`, `validate-stack`.
 Rehber: [docs/tr/DEVELOPER.md](docs/tr/DEVELOPER.md). Birleşik servis için dışa açık fonksiyon: `mt5_trader.setup(stack, bot=None)`.
 
