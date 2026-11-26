@@ -299,7 +299,7 @@ def test_ticket_requires_csrf_and_has_url(tmp_path):
             assert r.status_code == 403
             t = await ticket(ui)
             assert t["url"].startswith("/ui/vnc/vnc.html?") and "reconnect=0" in t["url"]
-            assert "path=ui%2Fvnc%2Fwebsockify%3Fticket%3D" + t["ticket"] in t["url"]
+            assert "&path=websockify%3Fticket%3D" + t["ticket"] in t["url"] and "ui%2Fvnc" not in t["url"]   # relative to the page
             assert t["expires_in"] == 30
             await ui.aclose()
     run(go())
@@ -421,7 +421,7 @@ def test_ticket_masked_in_logs():
     flt.filter(rec)
     assert "abc.123.def" not in rec.getMessage() and "ticket=***" in rec.getMessage()
     rec = logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, '%s - "%s %s HTTP/%s" %d',
-                            ("1.2.3.4:5", "GET", "/ui/vnc/vnc.html?path=ui%2Fvnc%2Fwebsockify%3Fticket%3Dsecret1", "1.1", 200),
+                            ("1.2.3.4:5", "GET", "/ui/vnc/vnc.html?path=websockify%3Fticket%3Dsecret1", "1.1", 200),
                             None)
     flt.filter(rec)
     assert "secret1" not in rec.getMessage() and len(rec.args) == 5

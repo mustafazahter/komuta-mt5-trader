@@ -425,7 +425,7 @@ varsayılan kapalı) panel noVNC sayfasını sunar ve WebSocket'ini `/ui/vnc/` a
 yayınlıyken de işlem hesabına giriş (MT5: Dosya → İşlem Hesabına Giriş) yapılabilir.
 
 - **Açma:** "VNC aç" düğmesi `POST /ui/api/vnc/ticket` çağırır ve dönen `url`'i yeni sekmede açar
-  (`/ui/vnc/vnc.html?autoconnect=1&resize=scale&reconnect=0&path=ui%2Fvnc%2Fwebsockify%3Fticket%3D…`). noVNC sonra
+  (`/ui/vnc/vnc.html?autoconnect=1&resize=scale&reconnect=0&path=websockify%3Fticket%3D…`). noVNC sonra
   eskisi gibi VNC şifresini (`PASSWORD` secret'ı) sorar. `/ui/vnc/` doğrudan açılırsa kısa bir yardım sayfası çıkar:
   anahtar (ticket) olmadan bağlantı kurulmaz.
 - **Hedef:** her zaman `127.0.0.1:<VNC_UPSTREAM_PORT>` (varsayılan 3000, konteyner içindeki websockify). İstekteki hiçbir

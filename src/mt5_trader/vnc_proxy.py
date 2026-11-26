@@ -262,7 +262,9 @@ class VncProxy:
 
     def issue(self, user_id: str, host: str) -> dict:
         ticket = self.tickets.issue(user_id, host)
-        path = quote(f"{WS_PATH.lstrip('/')}?ticket={ticket}", safe="")
+        # noVNC (the image's version) resolves ``path`` RELATIVE to the page (/ui/vnc/vnc.html): "websockify" ->
+        # /ui/vnc/websockify. A root-relative "ui/vnc/websockify" ended up at /ui/vnc/ui/vnc/websockify (403).
+        path = quote(f"{WS_PATH.rsplit('/', 1)[-1]}?ticket={ticket}", safe="")
         url = f"{PREFIX}/vnc.html?autoconnect=1&resize=scale&reconnect=0&path={path}"
         return {"ticket": ticket, "url": url, "expires_in": int(self.settings.ticket_ttl_s)}
 

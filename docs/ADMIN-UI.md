@@ -427,7 +427,7 @@ layout publishes noVNC itself) the panel serves the noVNC page and relays its We
 to the trade account (MT5: File → Login to Trade Account) works with only the panel port published.
 
 - **Open:** the "VNC aç" button calls `POST /ui/api/vnc/ticket` and opens the returned `url` in a new tab
-  (`/ui/vnc/vnc.html?autoconnect=1&resize=scale&reconnect=0&path=ui%2Fvnc%2Fwebsockify%3Fticket%3D…`). noVNC then
+  (`/ui/vnc/vnc.html?autoconnect=1&resize=scale&reconnect=0&path=websockify%3Fticket%3D…`). noVNC then
   asks for the VNC password (`PASSWORD` secret) as before. Opening `/ui/vnc/` directly shows a short help page:
   without a ticket there is no connection.
 - **Upstream:** always `127.0.0.1:<VNC_UPSTREAM_PORT>` (default 3000, websockify inside the container). Nothing in the
