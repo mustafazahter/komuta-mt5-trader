@@ -320,6 +320,14 @@ Sahibin kararı: demo ve canlı mod iki ayrı MT5 hesabı kullanabilir. Kod: `mo
 okunur denetimi). **Hiç tam profil yoksa** aşağıdakilerin hiçbiri uygulanmaz (tek hesap, §2b olduğu gibi).
 
 - **Profiller.** Sihirbaz grubu `mt5_accounts` (§3e): `MT5_DEMO_LOGIN/SERVER/PASSWORD`, `MT5_LIVE_LOGIN/SERVER/PASSWORD`.
+  **Otomatik giriş anahtarı** `MT5_AUTO_LOGIN` (varsayılan açık; sihirbazın 4. adımı ve Hesap ve bağlantı sayfası, aynı API
+  `PUT /wizard/MT5_AUTO_LOGIN`): açıkken MT5 her açılışta seçili moda ait hesapla kendisi girer ve mod geçişi MT5'i hedef
+  hesapla yeniden başlatır. Kapalıyken `mt5-ini` 6 koduyla çıkar ve giriş satırı yazmaz (başlangıç betiği hiçbir hesap
+  kullanmaz, ortam değişkenine de düşmez); mod geçişi hesabı değiştirmez ve MT5'i yeniden başlatmaz (`switch_plan`
+  `auto_login_off` bildirir; canlı hesap zaten bağlı değilse `live` geçişi `auto_login_off` ile reddedilir, `demo`
+  geçişi yalnız modu değiştirir) ve profil için hesap numarası ile sunucu yeterlidir (canlı modu hesaba bağlar; şifre
+  saklanmaz, istenmez). Panel en fazla iki hesap gösterir (demo, canlı); tek hesap alanları (`MT5_LOGIN`...) yalnız
+  otomatik giriş açıkken gelişmiş blok olarak kalır.
   Profil yalnız üç değer de varsa sayılır (panel > ortam). Sunucu adı MT5'te göründüğü gibi yazılmalı: hesap, hesap
   numarası + sunucuyla eşleştirilir.
 - **Mod → profil.** `demo` demo profilini, `live` canlı profili seçer, `dry` hesabı hiç değiştirmez. Hedef profil yoksa
@@ -525,6 +533,7 @@ kaydetmek onu ezer; `DELETE` panel değerini siler ve ortam değeri yeniden geç
 | `MT5_LOGIN` | metin (rakam) | `ui-secrets.json` | `…son3` | yeniden başlatma |
 | `MT5_SERVER` | metin | `ui-settings.db` | değer | yeniden başlatma |
 | `MT5_PASSWORD` | gizli, yalnız yazılır | `ui-secrets.json` | yalnız `…` (hiç karakter yok) | yeniden başlatma |
+| `MT5_AUTO_LOGIN` (grup `mt5_accounts`) | anahtar (true/false) | `ui-settings.db` | değerin kendisi | sonraki MT5 açılışı (`restart.mt5_profile`) |
 | `MT5_DEMO_LOGIN`, `MT5_LIVE_LOGIN` (grup `mt5_accounts`) | metin (rakam) | `ui-secrets.json` | `…son3` | sonraki MT5 açılışı (`restart.mt5_profile`) |
 | `MT5_DEMO_SERVER`, `MT5_LIVE_SERVER` | metin | `ui-settings.db` | değer | sonraki MT5 açılışı |
 | `MT5_DEMO_PASSWORD`, `MT5_LIVE_PASSWORD` | gizli, yalnız yazılır | `ui-secrets.json` | yalnız `…` (hiç karakter yok) | sonraki MT5 açılışı |
@@ -572,7 +581,7 @@ aktarmada ve `tests/test_setup_api.py`'de denetlenir).
 | Mod değiştirme | Yalnız `mode.set` (yığın aracı yok; köprü/MCP/eklentiler ulaşamaz), yalnız korumalı panel, kullanıcı + parametrelere bağlı iki adım, live için `LIVE I-ACCEPT-THE-RISK` ifadesi, live için EA bağlı + hesap türü biliniyor + 10 dk bekleme + saatte 3, HMAC imzalı `mode-state.json`'a kaydedilir ve yeniden başlatmada geri yüklenir (live yalnız aynı hesap parmak izi ve korumalı panelle; değiştirilmiş/süresi dolmuş dosya uyarıyla yok sayılır), isteğe bağlı canlı zamanlayıcı `MODE_OVERRIDE_TTL_HOURS` (varsayılan 0), önceki onaylar geçersiz, çalışan bot/stratejiler pozisyon kapatmadan ve kill-switch olmadan durdurulur, gerçek hesap uyarısı, WARNING denetim satırı (testli, `tests/test_mode_switch.py`). |
 | Hesap profilleri | Ayrı demo/canlı hesap (§2b-1): şifreler yalnız yazılır, `ui-secrets.json` (600); hesabı değiştiren geçiş yalnız aynı iki insan akışıyla, önce birimler durur, yeniden başlatma yalnız `mt5_control.py` ile, live yalnız canlı profilin hesap parmak izi görününce (koruma AÇIK yeniden denetlenir), süre dolunca iptal, demo olmayan hesapta açık pozisyon onayı (testli, `tests/test_account_profiles.py`). |
 | Sır sızıntısı | API ve sayfalar sır değeri içermez (testli: tüm GET uçları + sayfalar taranır). Hata metinleri ve günlük `redact` ile maskelenir. Hesap numarası yalnız son 3 hane. |
-| Başlıklar | Sıkı CSP (satır içi script/style yok, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `nosniff`, `/ui/api` `no-store`. Yalnız `/ui/vnc/` kendi CSP'sini alır: aynı kurallar + `connect-src ws://<host> wss://<host>` (doğrulanmış istek host'u), `img-src data: blob:`, `frame-ancestors 'self'`; yine `unsafe-eval`/`unsafe-inline` yok; ayrıca `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` (testli: diğer sayfalar sıkı CSP'yi korur). |
+| Başlıklar | Sıkı CSP (satır içi script/style yok, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `nosniff`, `/ui/api` `no-store`. Yalnız `/ui/vnc/` kendi CSP'sini alır: aynı kurallar + `connect-src ws://<host> wss://<host>` (doğrulanmış istek host'u), `img-src data: blob:`, `frame-ancestors 'self'`; yine `unsafe-eval`/`unsafe-inline` yok; ayrıca `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` (testli: diğer sayfalar sıkı CSP'yi korur). noVNC'nin `vnc.html` dosyasında satır içi bir modül script'i var; vekil bunu aynı kökenden `vnc-inline-N.js` dosyasına çıkarır, böylece CSP'ye `unsafe-inline` gerekmez. |
 | Uzak ekran `/ui/vnc/` | `VNC_PROXY_ENABLED=true` değilse kapalı (her yerde 404). Statik dosyalar: `/ui` ile aynı panel girişi, noVNC ağacında izinli dosya türleri listesi, `..`/kodlanmış ayraç/dizin listesi reddedilir, hiçbir istek başlığı iletilmez (çerez, kimlik yok), yalnız `Content-Type`/`Last-Modified` döner, boyut sınırı ve zaman aşımı. WebSocket: `POST /ui/api/vnc/ticket` (giriş + CSRF) ile alınan anahtar: süreç başına rastgele anahtarla HMAC imzalı, 30 sn geçerli, tek kullanımlık (reddedilen deneme de yakar), kullanıcıya ve panel host'una bağlı; el sıkışma ayrıca o host'un `Origin`'ini ister, yoksa 1008 ile kapanır. En çok 2 oturum, 4 MiB mesaj sınırı, 15 dk boşta kalma süresi. Hedef `127.0.0.1`'e sabit (SSRF yok). Günlük: kullanıcı kimliği ve süreyle açılış/kapanış; uvicorn satırlarında `ticket=` maskelenir. VNC şifresini yine noVNC sorar. |
 | Denetim | Ayar değişiklikleri `ui-settings.db` denetim tablosunda; her eylem önizlemesi, onayı ve reddi bir `UI action <aşama> user=… action=… params=… -> <sonuç>` günlük satırı yazar (logger `mt5_trader.ui.actions`; onay ve retler WARNING düzeyinde, böylece Günlük sayfasında da görünür; sır yok, onay kimliği yok). |
 | Hız sınırı | Kullanıcı başına dakikada 30 eylem çağrısı ve 5 açık onay (429). |

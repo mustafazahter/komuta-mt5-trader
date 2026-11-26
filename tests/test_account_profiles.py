@@ -604,7 +604,7 @@ def test_panel_ack_param_is_bound_into_the_preview(tmp_path):
         # reporting contract
         conn = (await ui.client.get("/ui/api/connection")).json()
         p = conn["profiles"]
-        assert set(p) == {"demo", "live", "active", "configured_any", "switching"}
+        assert set(p) == {"demo", "live", "active", "configured_any", "switching", "auto_login"}
         assert p["active"] == "live" and conn["account"]["profile"] == "live" and p["configured_any"] is True
         assert set(p["switching"]) == {"state", "target", "since", "timeout_at", "note_key", "note"}
         assert p["switching"]["state"] in ("restarting", "waiting_for_account") and p["switching"]["target"] == "demo"
@@ -784,7 +784,7 @@ def test_wizard_profile_fields_masked_and_write_only(tmp_path, monkeypatch):
         w = await Wizard(tmp_path).login()
         d = (await w.get()).json()
         group = [f for f in d["fields"] if f["group"] == "mt5_accounts"]
-        assert [f["name"] for f in group] == ["MT5_DEMO_LOGIN", "MT5_DEMO_SERVER", "MT5_DEMO_PASSWORD",
+        assert [f["name"] for f in group] == ["MT5_AUTO_LOGIN", "MT5_DEMO_LOGIN", "MT5_DEMO_SERVER", "MT5_DEMO_PASSWORD",
                                               "MT5_LIVE_LOGIN", "MT5_LIVE_SERVER", "MT5_LIVE_PASSWORD"]
         assert all(f["restart_required"] is True and f["restart_reason"]["key"] == "restart.mt5_profile"
                    for f in group)
@@ -831,3 +831,108 @@ def test_switch_timeout_env_is_validated(monkeypatch):
     assert Settings.from_env().account_switch_timeout_min == 30
     monkeypatch.delenv("ACCOUNT_SWITCH_TIMEOUT_MIN")
     assert Settings.from_env().account_switch_timeout_min == 10
+
+
+# ------------------------------------------------------------------ MT5_AUTO_LOGIN switch (owner's decision)
+
+
+def test_auto_login_default_on_and_validation(tmp_path):
+    cfg = rc.RuntimeConfig(str(tmp_path))
+    assert cfg.auto_login() is True
+    cfg.save("MT5_AUTO_LOGIN", False)
+    assert cfg.auto_login() is False
+    cfg.save("MT5_AUTO_LOGIN", "true")
+    assert cfg.auto_login() is True
+    for bad in ("maybe", 1, None, ["x"]):
+        with pytest.raises(ValueError):
+            rc.validate("MT5_AUTO_LOGIN", bad)
+
+
+def test_auto_login_off_writes_nothing_and_never_falls_back(tmp_path, monkeypatch):
+    cfg = save_profiles(str(tmp_path))
+    cfg.save("MT5_LOGIN", "1111111")
+    cfg.save("MT5_SERVER", "Legacy-Srv")
+    cfg.save("MT5_PASSWORD", "legacy-pass")
+    ini = tmp_path / "startup.ini"
+    assert rc.write_mt5_ini(ini, cfg, env_mode="demo") == 0 and "Login=" in ini.read_text()   # on: unchanged
+    ini.unlink()
+    cfg.save("MT5_AUTO_LOGIN", False)
+    assert rc.write_mt5_ini(ini, cfg, env_mode="demo") == 6 and not ini.exists()
+    assert rc.write_mt5_ini(ini, cfg, env_mode="live") == 6 and not ini.exists()
+    # the helper crash path honours the environment switch (no legacy env account when auto-login is off)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "nowhere" / "x"))
+    monkeypatch.setenv("MT5_AUTO_LOGIN", "false")
+    monkeypatch.setattr(rc.RuntimeConfig, "__init__", lambda self, *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    assert rc._main(["mt5-ini", str(tmp_path / "other.ini")]) == 6
+
+
+def test_start_script_handles_exit_code_6():
+    sh = open(os.path.join(os.path.dirname(__file__), "..", "deploy", "mt5", "start-mt5.sh")).read()
+    assert 'ini_rc" = "6"' in sh and "MT5_AUTO_LOGIN" in sh
+
+
+def test_profile_needs_no_password_when_auto_login_is_off(tmp_path):
+    cfg = rc.RuntimeConfig(str(tmp_path))
+    cfg.save("MT5_LIVE_LOGIN", LIVE_LOGIN)
+    cfg.save("MT5_LIVE_SERVER", LIVE_SERVER)
+    assert cfg.profile("live")["configured"] is False             # on: the password is required
+    cfg.save("MT5_AUTO_LOGIN", False)
+    assert cfg.profile("live")["configured"] is True              # off: number + server bind the live account
+    assert "password" not in cfg.profile("live")
+
+
+def test_live_switch_refused_when_auto_login_is_off_unless_already_on_the_live_account(tmp_path):
+    async def go():
+        e = penv(tmp_path, mode="demo")
+        rc.RuntimeConfig(str(tmp_path)).save("MT5_AUTO_LOGIN", False)
+        await online(e)
+        m = modes(e)
+        assert m.profiles_view()["auto_login"] is False
+        plan = m.switch_plan("live")
+        assert plan["restart"] is True and plan["restart_available"] is False
+        assert plan["restart_unavailable_reason"] == "auto_login_off"
+        with pytest.raises(ToolError) as exc:                       # demo account connected: no automatic switch
+            m.apply("live", actor="t", channel="panel")
+        assert exc.value.code == "auto_login_off" and "uzak ekran" in str(exc.value)
+        assert e.settings.effective_mode == "demo" and m.terminal.calls == []
+        # the user logs in to the live account by hand: same account as the live profile, no restart needed
+        login_as(e, "live")
+        await e.sync()
+        assert m.switch_plan("live")["restart"] is False
+        await e.aclose()
+    run(go())
+
+
+def test_demo_switch_with_auto_login_off_keeps_the_account_and_never_restarts(tmp_path):
+    async def go():
+        e = penv(tmp_path, mode="dry")
+        rc.RuntimeConfig(str(tmp_path)).save("MT5_AUTO_LOGIN", False)
+        login_as(e, "live")                                   # the real account is connected, by hand
+        await online(e)
+        m = modes(e)
+        pv = m.preview("demo")
+        assert pv["account_note"] == "profile.auto_login_off" and pv["account_switch"] is None
+        assert "Otomatik giriş kapalı" in pv["text"]
+        m.apply("demo", actor="t", channel="panel", ack_open_positions=True)
+        assert e.settings.effective_mode == "demo" and m.terminal.calls == []   # mode only; MT5 untouched
+        await e.aclose()
+    run(go())
+
+
+def test_auto_login_wizard_put_and_notes(tmp_path):
+    async def go():
+        w = await Wizard(tmp_path).login()
+        r = await w.put("MT5_AUTO_LOGIN", False)
+        assert r.status_code == 200, r.text
+        f = {x["name"]: x for x in (await w.get()).json()["fields"]}["MT5_AUTO_LOGIN"]
+        assert f["kind"] == "switch" and f["value"] is False and f["restart_required"] is True
+        assert (await w.put("MT5_AUTO_LOGIN", "perhaps")).status_code == 422
+        # off: a profile with number + server only is complete (no incomplete-profile note)
+        await w.put("MT5_LIVE_LOGIN", LIVE_LOGIN)
+        await w.put("MT5_LIVE_SERVER", LIVE_SERVER)
+        keys = [n["key"] for n in (await w.get()).json()["notes"]]
+        assert "note.mt5_profile_incomplete" not in keys
+        await w.put("MT5_AUTO_LOGIN", True)
+        keys = [n["key"] for n in (await w.get()).json()["notes"]]
+        assert "note.mt5_profile_incomplete" in keys              # on again: the password is missing
+    run(go())

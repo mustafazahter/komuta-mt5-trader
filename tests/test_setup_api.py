@@ -123,12 +123,12 @@ def test_get_shape(tmp_path, monkeypatch):
         assert d["auth"]["password_set"] is True and d["auth"]["setup_required"] is False
         names = [f["name"] for f in d["fields"]]
         assert names == ["UI_LANGUAGE", "TELEGRAM_BOT_TOKEN", "ALLOWED_CHAT_IDS", "MT5_LOGIN", "MT5_SERVER",
-                         "MT5_PASSWORD", "MT5_DEMO_LOGIN", "MT5_DEMO_SERVER", "MT5_DEMO_PASSWORD", "MT5_LIVE_LOGIN",
+                         "MT5_PASSWORD", "MT5_AUTO_LOGIN", "MT5_DEMO_LOGIN", "MT5_DEMO_SERVER", "MT5_DEMO_PASSWORD", "MT5_LIVE_LOGIN",
                          "MT5_LIVE_SERVER", "MT5_LIVE_PASSWORD", "DEFAULT_SYMBOL", "DEFAULT_LOT", "SYMBOL_ALIASES"]
         for f in d["fields"]:
             assert {"name", "kind", "label_key", "label", "filled", "source", "preview", "restart_required",
                     "help_key", "help"} <= set(f), f
-            assert f["kind"] in ("text", "secret", "list", "choice", "number")
+            assert f["kind"] in ("text", "secret", "list", "choice", "number", "switch")
             assert f["source"] in ("ui", "env", "default")
             assert f["label_key"] == "field." + f["name"] and f["label_key"] in rc.TEXT
             assert f["help_key"] in rc.TEXT

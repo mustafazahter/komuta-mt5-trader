@@ -173,12 +173,14 @@ if [ -e "$MT5_EXE" ]; then
     # yazar (ekrana/loga yazmaz); çalışmazsa aşağıdaki eski ortam değişkeni yolu kullanılır.
     # Hesap profilleri (MT5_DEMO_* / MT5_LIVE_*) varsa yardımcı her açılışta hesabı seçer: kayıtlı mod seçimi
     # (DATA_DIR/mode-state.json, HMAC denetimli; bekleyen hesap değişimi önce) > açılış MODE'u (live -> canlı, demo/dry
-    # -> demo profili) > tek hesap. Çıkış 4: profil seçildi ama değeri güvensiz; çıkış 5: bir profil var (panel ya da
+    # -> demo profili) > tek hesap. Çıkış 4: profil seçildi ama değeri güvensiz; çıkış 6: otomatik giriş kapalı (MT5_AUTO_LOGIN=false, hiçbir hesap yazılmaz); çıkış 5: bir profil var (panel ya da
     # ortam) ama hesap güvenle seçilemedi (yardımcı çökmesi dahil). 4/5: tek hesaba DÜŞÜLMEZ, giriş satırı yazılmaz;
     # MT5 kendi kayıtlı girişini kullanır ve çekirdeğin canlı hesap koruması (hesap parmak izi) karar verir.
     "${MT5_TRADER_PY:-/opt/mt5-trader/bin/python}" -m mt5_trader.runtime_config mt5-ini "$INI_DIR/startup.ini"
     ini_rc=$?
-    if [ "$ini_rc" = "4" ] || [ "$ini_rc" = "5" ]; then
+    if [ "$ini_rc" = "6" ]; then
+        log "otomatik giriş kapalı (MT5_AUTO_LOGIN): giriş satırı yok, MT5 kayıtlı girişini kullanır (VNC ile giriş yap)"
+    elif [ "$ini_rc" = "4" ] || [ "$ini_rc" = "5" ]; then
         log "UYARI: hesap profili güvenle seçilemedi (çıkış $ini_rc); giriş satırı yok, MT5 kayıtlı girişi kullanır; çekirdek canlı modu yalnız eşleşen hesapta açar"
     elif [ "$ini_rc" = "0" ] || [ "$ini_rc" = "3" ]; then
         :

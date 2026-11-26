@@ -177,14 +177,35 @@
           p.source === "ui" ? MT5.chip("", "user", "panelden") : p.source === "env" ? MT5.chip("", "sliders", "ortamdan") : null),
         el("dl", { class: "kv-grid conn-kv" }, kv(KUI.t("Hesap numarası"), p.login_masked, "num t-mono"), kv(KUI.t("Sunucu"), p.server)));
     });
-    var nodes = [el("div", { class: "conn-profiles", "data-key": "cards" }, cards)];
+    var nodes = [autoSwitch(ps), el("div", { class: "conn-profiles", "data-key": "cards" }, cards)];
     if (!ps.configured_any) nodes.push(el("p", { class: "small muted", "data-key": "none", text: "Hesap profili tanımlı değil: tek hesap (MT5_LOGIN) ya da uzak ekrandan girilen hesap kullanılır. Profilleri Kurulum sihirbazından ekleyin." }));
     else nodes.push(el("p", { class: "small muted", "data-key": "hint", text: "Mod değişince MT5 hedef profille yeniden başlar (1-3 dk). Etkin profil, bağlı hesabın parmak iziyle eşleşir." }));
+    nodes.push(el("div", { class: "row", "data-key": "edit-accounts" },
+      el("button", { class: "btn btn-sm", type: "button", "data-edit-accounts": "" }, KUI.icon("wand"), "Hesapları düzenle")));
     var sw = ps.switching || { state: "idle" };
     if (sw.state && sw.state !== "idle") nodes.push(switchPanel(sw));
     MT5.patch(host, nodes);
     tickSwitch(sw);
   }
+  /* "Hesaba otomatik gir": the same switch as in the wizard (PUT /wizard/MT5_AUTO_LOGIN) */
+  function autoSwitch(ps) {
+    var on = ps.auto_login !== false;
+    var cb = el("input", { type: "checkbox", class: "switch", id: "conn-auto-login", role: "switch", "aria-describedby": "conn-auto-login-help" });
+    cb.checked = on;
+    cb.addEventListener("change", function () {
+      var want = cb.checked;
+      cb.disabled = true;
+      KUI.api("/wizard/MT5_AUTO_LOGIN", { method: "PUT", body: { value: want } }).then(function () {
+        KUI.toast(KUI.t(want ? "Otomatik giriş açıldı." : "Otomatik giriş kapatıldı."), { kind: "success" });
+        return MT5.refreshConnection();
+      }).catch(function (e) { cb.checked = !want; MT5.errorToast(e); }).then(function () { cb.disabled = false; });
+    });
+    return el("div", { class: "wiz-switch-card", "data-key": "auto-switch-" + (on ? "on" : "off") },
+      el("div", { class: "wiz-switch-row" }, el("label", { for: "conn-auto-login", class: "wiz-switch-label", text: KUI.t("Hesaba otomatik gir") }), cb),
+      el("p", { class: "hint", id: "conn-auto-login-help", "aria-live": "polite", text: KUI.t(on ? AUTO_ON : AUTO_OFF) }));
+  }
+  var AUTO_ON = "Açık: MT5 her açılışta seçili moda ait hesapla (demo ya da canlı) kendisi giriş yapar. Mod değişince MT5 hedef hesapla yeniden başlar (1-3 dk).";
+  var AUTO_OFF = "Kapalı: MT5'e hiçbir giriş bilgisi yazılmaz. Hesaba uzak ekrandan siz girersiniz ve mod değişince hesap kendiliğinden değişmez. Canlı moda geçmeden önce canlı hesaba girmiş olmalısınız.";
   function switchPanel(sw) {
     var order = ["restarting", "waiting_for_account", "done"];
     var labels = { restarting: "MT5 yeniden başlatılıyor", waiting_for_account: "Hesap bekleniyor", done: "Etkin" };
@@ -253,6 +274,7 @@
     MT5A.load().catch(function () {});
     $("#mode-control").addEventListener("click", onModeClick);
     $("#profiles").addEventListener("click", onCancelSwitch);
+    $("#profiles").addEventListener("click", function (e) { if (e.target.closest("[data-edit-accounts]") && window.MT5Wizard) MT5Wizard.open(3); });
     $("#auto-edit").addEventListener("click", function () { if (window.MT5Wizard) MT5Wizard.open(3); });
     poller = MT5.live(function () { return Promise.all([MT5.refreshConnection(), MT5A.load()]); }, 5000);
   });

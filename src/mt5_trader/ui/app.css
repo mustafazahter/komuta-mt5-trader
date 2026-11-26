@@ -618,3 +618,20 @@ html.act-open { overflow: hidden; }
 .rr-more summary::before { content: "▸"; color: var(--muted); width: 1em; transition: transform var(--dur-1) var(--ease); }
 .rr-more[open] summary::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .rr-more summary::before { transition: none; } }
+
+/* ------------------------------------------------------------------ MT5 accounts: expandable blocks + auto-login switch */
+.wiz-accs { display: flex; flex-direction: column; gap: var(--s-3); }
+.wiz-acc { border-radius: var(--r-md); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow var(--dur-2) var(--ease); }
+.wiz-acc[open] { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.wiz-acc > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--s-3); min-height: 52px; padding: var(--s-2) var(--s-4); border-radius: var(--r-md); }
+.wiz-acc > summary::-webkit-details-marker { display: none; }
+.wiz-acc > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin-left: 2px; border-right: 2px solid var(--ink-3); border-bottom: 2px solid var(--ink-3); transform: rotate(45deg); transition: transform var(--dur-2) var(--ease); }
+.wiz-acc[open] > summary::after { transform: rotate(-135deg); }
+.wiz-acc > summary:focus-visible { box-shadow: var(--focus); }
+.wiz-acc-title { flex: 1 1 auto; min-width: 0; font-weight: 620; }
+.wiz-acc-body { padding: 0 var(--s-4) var(--s-4); }
+.wiz-switch-card { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); border-radius: var(--r-md); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.wiz-switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.wiz-switch-label { font-weight: 620; cursor: pointer; }
+.wiz-switch-card .hint { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .wiz-acc, .wiz-acc > summary::after { transition: none; } }

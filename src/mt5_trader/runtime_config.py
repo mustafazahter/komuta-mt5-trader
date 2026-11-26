@@ -127,10 +127,16 @@ TEXT = {
     "field.MT5_LIVE_PASSWORD": "Canlı hesap şifresi",
     "field.MT5_LIVE_PASSWORD.help": "Yalnız yazılır, geri gösterilmez; şifreli değil, DATA_DIR/ui-secrets.json (izin 600) "
                                     "içinde saklanır. MT5 açılırken başlangıç dosyasına yazılır, 60 sn sonra silinir.",
+    "field.MT5_AUTO_LOGIN": "Hesaba otomatik gir",
+    "field.MT5_AUTO_LOGIN.help": "Açıkken MT5 her açılışta seçili moda ait hesabın (demo / canlı) bilgileriyle kendisi giriş "
+                                 "yapar ve mod değişince hesap da değişir. Kapalıyken MT5'e hiçbir giriş bilgisi yazılmaz: "
+                                 "hesaba uzak ekrandan kendiniz girersiniz ve mod değişince hesap kendiliğinden "
+                                 "değişmez (canlıya geçmeden önce canlı hesaba girmiş olmalısınız).",
+    "profile.auto_login_off": "Otomatik giriş kapalı: hesap olduğu gibi kalır (hesabı uzak ekrandan kendiniz değiştirin).",
     "restart.mt5_profile": "Hesap profilleri MT5 açılırken okunur: değişiklik bir sonraki MT5 açılışında (hesap değiştiren "
                            "mod geçişi ya da servis yeniden başlatma) geçerli olur.",
-    "note.mt5_profile_incomplete": "Bir hesap profili eksik: hesap numarası, şifre ve sunucunun üçü de gerekli; eksik "
-                                   "profil kullanılmaz.",
+    "note.mt5_profile_incomplete": "Bir hesap profili eksik: hesap numarası, şifre ve sunucunun üçü de gerekli (otomatik "
+                                   "giriş kapalıysa yalnız numara ve sunucu); eksik profil kullanılmaz.",
     "note.mt5_profiles": "Demo ve canlı hesap ayrı tanımlanırsa mod değişince MT5 o hesapla yeniden başlar (1-3 dk). "
                          "Hiç profil yoksa tek hesap (MT5_LOGIN) kullanılır.",
     # mode switch with account profiles (two human channels); front end translates the keys
@@ -186,6 +192,7 @@ FIELDS: list[Field] = [
     Field("MT5_LOGIN", "text", "secret", "mt5", restart="restart.mt5_start_script"),
     Field("MT5_SERVER", "text", "setting", "mt5", restart="restart.mt5_start_script"),
     Field("MT5_PASSWORD", "secret", "secret", "mt5", restart="restart.mt5_start_script"),
+    Field("MT5_AUTO_LOGIN", "switch", "setting", "mt5_accounts", restart="restart.mt5_profile"),
     Field("MT5_DEMO_LOGIN", "text", "secret", "mt5_accounts", restart="restart.mt5_profile"),
     Field("MT5_DEMO_SERVER", "text", "setting", "mt5_accounts", restart="restart.mt5_profile"),
     Field("MT5_DEMO_PASSWORD", "secret", "secret", "mt5_accounts", restart="restart.mt5_profile"),
@@ -200,6 +207,7 @@ BY_NAME = {f.name: f for f in FIELDS}
 SECRET_NAMES = [f.name for f in FIELDS if f.store == "secret"]
 SETTING_SCHEMA = [
     Setting("UI_LANGUAGE", "choice", "tr", "Panel dili", choices=list(LANGUAGES)),
+    Setting("MT5_AUTO_LOGIN", "bool", True, "MT5 hesaplarına otomatik giriş"),
     Setting("MT5_SERVER", "str", "", "MT5 sunucusu", pattern=MT5_SERVER_RE.pattern[1:-1], max_length=64),
     Setting("MT5_DEMO_SERVER", "str", "", "Demo hesap sunucusu", pattern=MT5_SERVER_RE.pattern[1:-1], max_length=64),
     Setting("MT5_LIVE_SERVER", "str", "", "Canlı hesap sunucusu", pattern=MT5_SERVER_RE.pattern[1:-1], max_length=64),
@@ -247,6 +255,12 @@ def validate(name: str, value: Any, *, max_lot: float | None = None) -> Any:
         raise KeyError(name)
     if name == "ALLOWED_CHAT_IDS":
         return ",".join(str(c) for c in parse_chat_ids(value))
+    if name == "MT5_AUTO_LOGIN":
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str) and value.strip().lower() in ("true", "false"):
+            return value.strip().lower() == "true"
+        raise ValueError("MT5_AUTO_LOGIN: açık/kapalı (true/false) bekleniyor / true or false expected")
     if name == "DEFAULT_LOT":
         if isinstance(value, bool):
             raise ValueError("DEFAULT_LOT: sayı bekleniyor / number expected")
@@ -401,6 +415,15 @@ class RuntimeConfig:
         v = self.value("UI_LANGUAGE")
         return v if v in LANGUAGES else "tr"
 
+    def auto_login(self) -> bool:
+        """Does MT5 get a login line at its start (and may a mode switch change the account)? Default yes; an
+        unreadable value fails closed (``False``: nothing is written, nothing is switched)."""
+        try:
+            v = self.value("MT5_AUTO_LOGIN")
+        except Exception:
+            return False
+        return True if v is None else bool(v)
+
     def mt5_login(self) -> tuple[str | None, str | None, str | None, str]:
         """``(login, password, server, source)`` for the start script; source ``ui`` if any value is a panel one."""
         rs = [self.resolve(n) for n in ("MT5_LOGIN", "MT5_PASSWORD", "MT5_SERVER")]
@@ -409,7 +432,7 @@ class RuntimeConfig:
 
     def profile(self, name: str, *, with_password: bool = False) -> dict:
         """One account profile (``demo``/``live``): ``{login, server, configured, source[, password]}``. ``configured``
-        needs all three values; ``source`` is ``ui`` if any value comes from the panel, ``env`` if any from the
+        needs all three values (with auto-login off: number and server); ``source`` is ``ui`` if any value comes from the panel, ``env`` if any from the
         environment, else ``None``. The password is returned only with ``with_password`` (the ini helper)."""
         if name not in PROFILES:
             raise KeyError(name)
@@ -417,7 +440,9 @@ class RuntimeConfig:
         rs = {k: self.resolve(f"MT5_{p}_{k}") for k in ("LOGIN", "PASSWORD", "SERVER")}
         srcs = {r["source"] for r in rs.values() if r["value"]}
         login, password, server = (str(rs[k]["value"] or "").strip() or None for k in ("LOGIN", "PASSWORD", "SERVER"))
-        out = {"login": login, "server": server, "configured": bool(login and password and server),
+        # auto-login off: no password is ever used, so a profile is the account number + server (live binding only)
+        out = {"login": login, "server": server,
+               "configured": bool(login and server and (password or not self.auto_login())),
                "password_set": bool(password),
                "source": "ui" if "ui" in srcs else ("env" if "env" in srcs else None)}
         if with_password:
@@ -618,11 +643,15 @@ def write_mt5_ini(path: str | os.PathLike[str], config: RuntimeConfig | None = N
                   now: float | None = None) -> int:
     """Append ``[Common] Login/Password/Server`` to the MT5 start-up ini: the selected account profile
     (:func:`choose_profile`), else the single account (panel > env). Exit codes: 0 written, 3 nothing to write,
-    4 a profile was selected but its values are unsafe (nothing written; the start script must NOT fall back to the
+    6 auto-login is off (nothing written; the start script must NOT use any account), 4 a profile was selected but its values are unsafe (nothing written; the start script must NOT fall back to the
     environment), 5 a profile exists (panel or env) but no account can be chosen safely (nothing written; the start
     script must NOT use the legacy/env account; MT5 then keeps its own saved login and the core's live account guard
     decides). The password is written to the file only (mode 600), never printed or passed as an argument."""
     cfg = config or RuntimeConfig()
+    if not cfg.auto_login():
+        print("[mt5] otomatik giriş kapalı (MT5_AUTO_LOGIN): başlangıç dosyasına hesap yazılmadı; MT5 kayıtlı girişini "
+              "kullanır (uzak ekrandan girin)")
+        return 6
     name, why = choose_profile(cfg, env_mode=env_mode, now=now)
     if name is None and _any_profile(cfg):
         print(f"[mt5] UYARI: hesap profili var ama güvenle seçilemedi ({why}); otomatik giriş atlandı, eski tek hesaba "
@@ -685,6 +714,8 @@ def _main(argv: list[str]) -> int:
             return write_mt5_ini(argv[1])
         except Exception as exc:  # never print a value
             print(f"[mt5] UYARI: panel ayarları okunamadı ({type(exc).__name__})")
+            if (os.environ.get("MT5_AUTO_LOGIN") or "").strip().lower() in ("0", "false", "no", "off"):
+                return 6
             if _profile_traces(None):
                 return 5      # a profile exists: never fall back to the legacy env account
             return 1

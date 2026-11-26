@@ -73,6 +73,20 @@
     if (p.min !== null && p.max !== null) return MT5.num(p.min, 5) + " – " + MT5.num(p.max, 5);
     return p.min !== null ? "≥ " + MT5.num(p.min, 5) : "≤ " + MT5.num(p.max, 5);
   }
+  /* the grey example inside an empty box (placeholder): a typical value or what an empty box means. Turkish source text,
+     translated like every other string (the English dictionary also turns the decimal comma into a point). */
+  var PLACEHOLDERS = {
+    symbol: "örn. XAUUSD", volume: "örn. 0,10", price: "Piyasa fiyatı", sl: "İsteğe bağlı", tp: "İsteğe bağlı",
+    risk_percent: "örn. 1", ticket: "örn. 123456789", percent: "100", buffer_points: "0"
+  };
+  function placeholderFor(p) {
+    if (PLACEHOLDERS[p.name]) {
+      if (p.name === "sl" && p.required) return t("Zorunlu");
+      if (p.name === "price" && /Giriş/.test(p.label || "")) return t("Piyasa fiyatı");
+      return t(PLACEHOLDERS[p.name]);
+    }
+    return t(p.required ? "Zorunlu" : "İsteğe bağlı");
+  }
   /* field(p, value, extraHint) -> {node, input, name, get(), set(v), error(msg)} */
   function field(p, value, extraHint) {
     var id = nextId(p.name), input, node;
@@ -95,7 +109,8 @@
       var numeric = p.type === "int" || p.type === "float";
       input = el("input", { class: "input", id: id, name: p.name, type: "text", autocomplete: "off", spellcheck: "false",
         inputmode: p.type === "int" ? "numeric" : p.type === "float" ? "decimal" : null,
-        autocapitalize: p.name === "symbol" ? "characters" : null, required: p.required ? true : null });
+        autocapitalize: p.name === "symbol" ? "characters" : null, required: p.required ? true : null,
+        placeholder: placeholderFor(p) });
       if (value !== undefined && value !== null && value !== "") input.value = numeric ? String(value) : String(value);
       node = el("div", { class: "field act-field" }, el("label", { for: id }, p.label, p.required ? el("span", { class: "req", "aria-hidden": "true", text: " *" }) : null), input, hint, err);
     }
@@ -283,6 +298,7 @@
     "profile.same_account": "Bağlı hesap zaten bu profil: MT5 yeniden başlatılmaz.",
     "profile.restart_unavailable": "MT5 yeniden başlatılamıyor (imaj dışında): hesap olduğu gibi kalır.",
     "profile.dry_keeps_account": "dry modu hesabı değiştirmez.",
+    "profile.auto_login_off": "Otomatik giriş kapalı: hesap olduğu gibi kalır (hesabı uzak ekrandan kendiniz değiştirin).",
     "switch.cancel": "Bekleyen hesap değişimi iptal edilir: mod aynı kalır, kayıtlı seçim geri alınır. MT5 hâlâ diğer hesaba girebilir; hesap koruması, hesap moda uyana kadar işlemi kapalı tutar."
   };
   function profileLabel(p) { return t(p === "demo" ? "Demo hesap" : p === "live" ? "Canlı hesap" : "Bilinmeyen hesap"); }
@@ -474,7 +490,7 @@
       if (pending.live_phrase_required) {
         var phraseId = nextId("phrase");
         phraseInput = el("input", { class: "input act-phrase-input", id: phraseId, autocomplete: "off", spellcheck: "false",
-          autocapitalize: "characters", "aria-describedby": phraseId + "-hint" });
+          autocapitalize: "characters", placeholder: pending.live_phrase || "", "aria-describedby": phraseId + "-hint" });
         parts.push(el("div", { class: "callout callout-danger act-phrase" }, KUI.icon("alert"),
           el("div", { class: "grow stack-sm" },
             el("strong", { text: "CANLI MOD: gerçek para." }),

@@ -5,12 +5,15 @@
   var SOURCE = { ui: ["badge-accent", "panel", "user"], env: ["", "ortam", "sliders"], default: ["badge-outline", "varsayılan", "info"] };
   var LABEL = { DEFAULT_SYMBOL: "Varsayılan sembol", DEFAULT_LOT: "Varsayılan lot", SYMBOL_ALIASES: "Takma adlar" };
 
+  var PH = { DEFAULT_SYMBOL: "örn. XAUUSD", DEFAULT_LOT: "örn. 0,10", SYMBOL_ALIASES: "örn. altin=XAUUSD,gold=XAUUSD" };
+
   function fmt(v) { return v === true ? "açık" : v === false ? "kapalı" : v === null || v === undefined || v === "" ? "—" : String(v); }
 
   function prefRow(p) {
     var id = "pref-" + p.name;
     var input = el("input", { class: "input", id: id, name: p.name, value: fmt(p.value) === "—" ? "" : String(p.value),
-      inputmode: p.type === "float" ? "decimal" : null, autocomplete: "off", spellcheck: "false" });
+      inputmode: p.type === "float" ? "decimal" : null, autocomplete: "off", spellcheck: "false",
+      placeholder: KUI.t(PH[p.name] || "Değer girin") });
     var err = el("span", { class: "error-text", "data-error-for": p.name, "aria-live": "polite" });
     var save = el("button", { class: "btn btn-primary", type: "submit" }, "Kaydet");
     var reset = el("button", { class: "btn btn-ghost", type: "button", title: "Ortam değerine dön" }, KUI.icon("refresh"), "Sıfırla");

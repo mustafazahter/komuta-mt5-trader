@@ -58,6 +58,24 @@ STATIC_SUFFIXES = {".html", ".js", ".mjs", ".css", ".svg", ".png", ".ico", ".jso
                    ".woff", ".woff2", ".ttf", ".map"}
 PASS_RESPONSE_HEADERS = {"content-type", "last-modified"}  # everything else (hop-by-hop, cookies...) dropped
 IDLE_CHECK_S = 15.0
+# noVNC's vnc.html carries an inline <script type="module">; the scoped CSP (script-src 'self') blocks it, so the
+# page would stay on its loading spinner forever. The proxy moves each inline script into its own same-origin file.
+INLINE_SCRIPT_RE = re.compile(rb"<script(?P<attrs>(?:\s[^>]*)?)>(?P<body>.*?)</script\s*>", re.S | re.I)
+INLINE_NAME_RE = re.compile(r"^(?P<stem>[A-Za-z0-9_-]{1,40})-inline-(?P<i>[0-9])\.js$")
+
+
+def split_inline_scripts(html: bytes, stem: str) -> tuple[bytes, list[bytes]]:
+    """``(html with every non-empty inline script replaced by <stem>-inline-N.js, the scripts)``."""
+    scripts: list[bytes] = []
+
+    def repl(m: "re.Match[bytes]") -> bytes:
+        attrs, body = m.group("attrs"), m.group("body")
+        if re.search(rb"\ssrc\s*=", attrs, re.I) or not body.strip() or len(scripts) >= 9:
+            return m.group(0)
+        scripts.append(body)
+        return b"<script%s src=\"%s-inline-%d.js\"></script>" % (attrs, stem.encode(), len(scripts) - 1)
+
+    return INLINE_SCRIPT_RE.sub(repl, html), scripts
 
 
 def _host_only(value: str | None) -> str | None:
@@ -285,6 +303,10 @@ class VncProxy:
         if clean is None:
             return self._not_found()
         headers = self._headers(request)
+        fetch_path, inline_idx = clean, None
+        named = INLINE_NAME_RE.match(clean)
+        if named:  # a script this proxy cut out of "<stem>.html" (see split_inline_scripts)
+            fetch_path, inline_idx = named.group("stem") + ".html", int(named.group("i"))
         if clean == "":
             body = b"" if request.method == "HEAD" else INFO_PAGE.encode()
             return Response(body, media_type="text/html; charset=utf-8", headers=headers)
@@ -293,7 +315,7 @@ class VncProxy:
             async with httpx.AsyncClient(base_url=self.settings.upstream_http, timeout=self.settings.http_timeout_s,
                                          follow_redirects=False, trust_env=False) as client:
                 # GET even for HEAD (websockify's file server is the upstream); no client header is forwarded
-                async with client.stream("GET", "/" + clean, headers={"Accept-Encoding": "identity",
+                async with client.stream("GET", "/" + fetch_path, headers={"Accept-Encoding": "identity",
                                                                       "Accept": "*/*"}) as up:
                     if up.status_code != 200:
                         return self._not_found() if up.status_code in (403, 404) else Response(
@@ -309,8 +331,18 @@ class VncProxy:
         except httpx.HTTPError:
             return Response("Uzak ekran ulaşılamıyor / remote screen unreachable", status_code=502,
                             headers=headers, media_type="text/plain; charset=utf-8")
+        raw = b"".join(chunks)
+        if inline_idx is not None:
+            _page, scripts = split_inline_scripts(raw, fetch_path[:-5])
+            if inline_idx >= len(scripts):
+                return self._not_found()
+            raw = scripts[inline_idx]
+            passed = {"content-type": "text/javascript; charset=utf-8"}
+        elif clean.lower().endswith(".html"):
+            raw = split_inline_scripts(raw, clean.rsplit("/", 1)[-1][:-5])[0]
+        size = len(raw)
         passed.update(headers)
-        body = b"" if request.method == "HEAD" else b"".join(chunks)
+        body = b"" if request.method == "HEAD" else raw
         response = Response(body, headers=passed)
         if request.method == "HEAD":
             response.headers["content-length"] = str(size)

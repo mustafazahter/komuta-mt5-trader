@@ -21,7 +21,10 @@ from mt5_trader.vnc_proxy import PREFIX, TicketBook, TicketLogFilter, VncProxy, 
 HOST = "panel.test"
 ORIGIN = "http://panel.test"
 FILES = {
-    "/vnc.html": (b"<!doctype html><title>noVNC</title><script type=module src=app/ui.js></script>", "text/html"),
+    # like the real noVNC page: one external module AND one inline module (blocked by script-src 'self' unless the
+    # proxy moves it into its own file)
+    "/vnc.html": (b"<!doctype html><title>noVNC</title><script type=\"module\" src=\"app/ui.js\"></script>\n"
+                  b"<script type=\"module\">\nimport UI from \"./app/ui.js\";\nUI.start();\n</script>", "text/html"),
     "/app/ui.js": (b"export const ok = 1;\n", "text/javascript"),
     "/app/styles/base.css": (b"body{margin:0}\n", "text/css"),
     "/big.js": (b"x" * 4096, "text/javascript"),
@@ -227,6 +230,38 @@ def test_static_fetch_strips_headers_and_sets_scoped_csp(tmp_path):
             assert (await ui.client.get("/ui/vnc/big.js")).status_code == 502
             await ui.aclose()
     run(go())
+
+
+def test_inline_module_script_is_served_as_a_file(tmp_path):
+    """Regression: noVNC's vnc.html has an inline module script; with script-src 'self' the browser blocked it and
+    the page stayed on its loading spinner. No inline script may remain; the code comes from a same-origin file."""
+    async def go():
+        async with FakeUpstream() as up:
+            ui, _ = await make_ui(tmp_path, up.port)
+            await ui.login()
+            page = await ui.client.get("/ui/vnc/vnc.html")
+            assert page.status_code == 200
+            assert b'src="app/ui.js"' in page.content  # untouched external script
+            assert b'src="vnc-inline-0.js"' in page.content and b"UI.start()" not in page.content
+            assert b"<script type=\"module\" src=\"vnc-inline-0.js\"></script>" in page.content
+            js = await ui.client.get("/ui/vnc/vnc-inline-0.js")
+            assert js.status_code == 200 and js.headers["content-type"].startswith("text/javascript")
+            assert js.content.strip().endswith(b"UI.start();") and b"<script" not in js.content
+            assert "unsafe-inline" not in js.headers["content-security-policy"]
+            assert (await ui.client.get("/ui/vnc/vnc-inline-1.js")).status_code == 404  # only one inline script
+            assert (await ui.client.get("/ui/vnc/nope-inline-0.js")).status_code == 404  # no such page upstream
+            await ui.aclose()
+    run(go())
+
+
+def test_split_inline_scripts_unit():
+    from mt5_trader.vnc_proxy import split_inline_scripts
+
+    html = b'<script src="a.js"></script><script>one()</script><SCRIPT type="module">two()</SCRIPT><script> </script>'
+    out, scripts = split_inline_scripts(html, "vnc")
+    assert scripts == [b"one()", b"two()"]
+    assert out == (b'<script src="a.js"></script><script src="vnc-inline-0.js"></script>'
+                   b'<script type="module" src="vnc-inline-1.js"></script><script> </script>')
 
 
 def test_path_traversal_and_foreign_paths_refused(tmp_path):

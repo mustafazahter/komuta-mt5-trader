@@ -320,6 +320,14 @@ Owner's decision: the demo and the live mode can use two different MT5 accounts.
 (read-only check of the saved file). With **no complete profile** nothing below applies (single account, §2b as is).
 
 - **Profiles.** Wizard group `mt5_accounts` (§3e): `MT5_DEMO_LOGIN/SERVER/PASSWORD`, `MT5_LIVE_LOGIN/SERVER/PASSWORD`.
+  **Auto-login switch** `MT5_AUTO_LOGIN` (default on; wizard step 4 and the Account and connection page, same API
+  `PUT /wizard/MT5_AUTO_LOGIN`): on, MT5 logs in by itself at every start with the account of the selected mode and a
+  mode switch restarts MT5 with the target account. Off, `mt5-ini` exits 6 and writes no login line (the start script
+  uses no account and never falls back to the environment), a mode switch never changes or restarts the account
+  (`switch_plan` reports `auto_login_off`; a switch to `live` is refused with `auto_login_off` unless the live account is
+  already connected, a switch to `demo` only changes the mode), and a profile needs just the account number and server
+  (they bind live mode to the account; no password is stored or asked). The panel shows at most two accounts (demo, live);
+  the single-account fields (`MT5_LOGIN`...) stay as an advanced block, only while auto-login is on.
   A profile counts only when all three values are set (panel > env). The server must be written exactly as MT5 shows
   it: the account is matched by login + server.
 - **Mode → profile.** `demo` selects the demo profile, `live` the live profile, `dry` never changes the account. When
@@ -528,6 +536,7 @@ masked preview. Saving in the panel overrides it; `DELETE` drops the panel value
 | `MT5_LOGIN` | text (digits) | `ui-secrets.json` | `…last3` | restart |
 | `MT5_SERVER` | text | `ui-settings.db` | value | restart |
 | `MT5_PASSWORD` | secret, write-only | `ui-secrets.json` | `…` only (no characters) | restart |
+| `MT5_AUTO_LOGIN` (group `mt5_accounts`) | switch (true/false) | `ui-settings.db` | the value | next MT5 start (`restart.mt5_profile`) |
 | `MT5_DEMO_LOGIN`, `MT5_LIVE_LOGIN` (group `mt5_accounts`) | text (digits) | `ui-secrets.json` | `…last3` | next MT5 start (`restart.mt5_profile`) |
 | `MT5_DEMO_SERVER`, `MT5_LIVE_SERVER` | text | `ui-settings.db` | value | next MT5 start |
 | `MT5_DEMO_PASSWORD`, `MT5_LIVE_PASSWORD` | secret, write-only | `ui-secrets.json` | `…` only (no characters) | next MT5 start |
@@ -576,7 +585,7 @@ page lists. A secret is never in a response, a log line or an error message; the
 | Mode switch | Only `mode.set` (no stack tool; bridge/MCP/plugins cannot reach it), protected panel only, two steps bound to user + params, phrase `LIVE I-ACCEPT-THE-RISK` for live, EA connected + account kind known + 10 min cooldown + 3 per hour for live, saved in the HMAC-signed `mode-state.json` and restored after a restart (live only for the same account fingerprint and a protected panel; tampered/expired files ignored with an alert), optional live timer `MODE_OVERRIDE_TTL_HOURS` (default 0), earlier confirmations invalidated, running bots/strategies stopped without closing positions or the kill-switch, real-account warning, WARNING audit line (tested, `tests/test_mode_switch.py`). |
 | Account profiles | Separate demo/live accounts (§2b-1): passwords write-only in `ui-secrets.json` (600); a switch that changes the account only through the same two human flows, units stopped first, restart only through `mt5_control.py`, live applied only when the live profile's account fingerprint reports (protection ON re-checked), timeout cancel, open-position acknowledgement for non-demo accounts (tested, `tests/test_account_profiles.py`). |
 | Secret leakage | The API and pages contain no secret values (tested: all GET endpoints + pages are scanned). Error texts and the log are masked with `redact`. The account number is only the last 3 digits. |
-| Headers | A strict CSP (no inline script/style, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `nosniff`, `/ui/api` `no-store`. Only `/ui/vnc/` gets its own CSP: the same rules plus `connect-src ws://<host> wss://<host>` (the request host, validated), `img-src data: blob:`, `frame-ancestors 'self'`; still no `unsafe-eval`/`unsafe-inline`; with `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` (tested: other pages keep the strict CSP). |
+| Headers | A strict CSP (no inline script/style, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `nosniff`, `/ui/api` `no-store`. Only `/ui/vnc/` gets its own CSP: the same rules plus `connect-src ws://<host> wss://<host>` (the request host, validated), `img-src data: blob:`, `frame-ancestors 'self'`; still no `unsafe-eval`/`unsafe-inline`; with `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` (tested: other pages keep the strict CSP). noVNC's `vnc.html` has an inline module script; the proxy cuts it out into `vnc-inline-N.js` (same origin) so the CSP never needs `unsafe-inline`. |
 | Remote screen `/ui/vnc/` | Off unless `VNC_PROXY_ENABLED=true` (then 404 everywhere). Static files: the same panel sign-in as `/ui`, an allow-list of file types inside the noVNC tree, `..`/encoded separators/directory listings refused, no request header forwarded (no cookie, no identity), only `Content-Type`/`Last-Modified` come back, size cap and timeout. WebSocket: a ticket from `POST /ui/api/vnc/ticket` (sign-in + CSRF): HMAC-signed with a random per-process key, valid 30 s, single use (a refused attempt also burns it), bound to the user and to the panel host; the handshake also needs an `Origin` of that host, else close 1008. At most 2 sessions, 4 MiB message cap, 15 min idle timeout. Upstream fixed to `127.0.0.1` (no SSRF). Logs: open/close with user id and duration; `ticket=` is masked in uvicorn's lines. The VNC password is still asked by noVNC. |
 | Audit | Setting changes are in the `ui-settings.db` audit table; every action preview, confirm and refusal writes a `UI action <stage> user=… action=… params=… -> <outcome>` log line (logger `mt5_trader.ui.actions`; confirms and refusals at WARNING so they also appear on the Log page; no secrets, no confirm ids). |
 | Rate limit | 30 action calls per minute and 5 open confirmations per user (429). |

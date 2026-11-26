@@ -158,11 +158,12 @@ def build_setup_router(stack, trader, *, config: rc.RuntimeConfig, prefs, http_t
         if by["TELEGRAM_BOT_TOKEN"]["filled"] and not by["ALLOWED_CHAT_IDS"]["filled"]:
             notes.append(rc.text("note.allowlist_empty"))
         mt5 = [by[n]["filled"] for n in ("MT5_LOGIN", "MT5_PASSWORD", "MT5_SERVER")]
-        if any(mt5) and not all(mt5):
+        auto_on = config.auto_login()
+        if auto_on and any(mt5) and not all(mt5):
             notes.append(rc.text("note.mt5_autologin_incomplete"))
         notes.append(rc.text("note.mt5_profiles"))
         for prof in rc.PROFILES:
-            got = [by[f"MT5_{prof.upper()}_{k}"]["filled"] for k in ("LOGIN", "PASSWORD", "SERVER")]
+            got = [by[f"MT5_{prof.upper()}_{k}"]["filled"] for k in (("LOGIN", "PASSWORD", "SERVER") if auto_on else ("LOGIN", "SERVER"))]
             if any(got) and not all(got):
                 notes.append(rc.text("note.mt5_profile_incomplete"))
                 break

@@ -367,18 +367,17 @@
         icon("monitor"), "VNC ile bağlan (uzak ekran)");
       MT5.refreshConnection().catch(function () {});
       return el("div", { class: "stack" },
-        lead("MT5 hesabına iki yoldan girilir. Önerilen: uzak ekranda MT5'i açıp Dosya → İşlem Hesabına Giriş ile girin; oturum diskte kalır. Ya da aşağıya otomatik giriş bilgilerini yazın."),
+        lead("MT5 hesabına girmenin iki yolu var. Birincisi: aşağıdaki anahtar açıkken hesabı bir kez yazarsınız, MT5 her açılışta kendisi girer. İkincisi: anahtarı kapatıp hesaba uzak ekrandan kendiniz girersiniz. En fazla iki hesap yazılır: demo ve canlı; ikisi de isteğe bağlı."),
         el("div", { class: "wiz-vnc-box" }, vnc,
           el("p", { class: "small muted", text: "Yeni sekmede noVNC açılır ve VNC şifresini sorar. Uzak ekran kapalıysa düğme pasiftir; nedeni üzerine gelince görünür." })),
-        profilesSection(),
-        legacySection(),
-        incompleteNote());
+        mt5Block());
     },
 
     summary: function () {
       var lang = fieldOf("UI_LANGUAGE");
       var tok = fieldOf("TELEGRAM_BOT_TOKEN") || {}, ids = fieldOf("ALLOWED_CHAT_IDS") || {};
       var profs = [["DEMO", "Demo hesap"], ["LIVE", "Canlı hesap"]].filter(function (x) { return profileFields(x[0]).length; });
+      var autoOn = autoLoginOn();
       var mt5 = ["MT5_LOGIN", "MT5_PASSWORD", "MT5_SERVER"].map(fieldOf).filter(Boolean);
       var mt5Filled = mt5.filter(function (f) { return f.filled; }).length;
       function row(ok, title, text) {
@@ -391,10 +390,11 @@
         row(true, t("Panel erişimi"), t(state.auth && state.auth.signed_in_with === "komuta" ? "Komuta kimliği" : "Panel parolası")),
         row(tok.filled && ids.filled ? true : tok.filled ? "partial" : false, t("Telegram botu"),
           tok.filled ? MT5.fmt("token {0} · {1} izinli sohbet", tok.preview || "…", ids.count || 0) : t("İsteğe bağlı; atlandı")),
-        row(mt5Filled === 3 ? true : mt5Filled ? "partial" : false, t("MT5 otomatik giriş"),
-          mt5Filled === 3 ? t("Hesap numarası, sunucu ve şifre kayıtlı (servis yeniden başlatılınca geçerli)") : mt5Filled ? t("Üç bilgiden biri eksik") : t("Uzak ekrandan giriş yapılabilir")),
+        autoOn ? row(mt5Filled === 3 ? true : mt5Filled ? "partial" : false, t("MT5 otomatik giriş"),
+          mt5Filled === 3 ? t("Hesap numarası, sunucu ve şifre kayıtlı (servis yeniden başlatılınca geçerli)") : mt5Filled ? t("Üç bilgiden biri eksik") : t("Uzak ekrandan giriş yapılabilir"))
+          : row(true, t("MT5 otomatik giriş"), t("Kapalı: hesaba uzak ekrandan girilir")),
         profs.map(function (x) {
-          var fs = profileFields(x[0]), n = fs.filter(function (f) { return f.filled; }).length;
+          var fs = profileFieldsActive(x[0]), n = fs.filter(function (f) { return f.filled; }).length;
           return row(n === fs.length ? true : n ? "partial" : false, t(x[1]), n === fs.length ? t("Tanımlı") : n ? t("Üç bilgiden biri eksik") : t("İsteğe bağlı; atlandı"));
         }));
       var notes = (state.notes || []).filter(function (n) { return n.key !== "note.password_optional" && n.key !== "note.unprotected_read_only"; }).map(function (n) {
@@ -457,6 +457,7 @@
   function pwInput(name, label, auto) {
     var id = "wiz-pw-" + name;
     var input = el("input", { class: "input", id: id, name: name, type: "password", autocomplete: auto, spellcheck: "false",
+      placeholder: t(name === "current" ? "Mevcut şifrenizi yazın" : name === "repeat" ? "Yeni şifreyi tekrar yazın" : "Yeni şifrenizi yazın"),
       "aria-describedby": id + "-err" });
     var err = el("span", { class: "error-text", id: id + "-err", "aria-live": "polite" });
     return { input: input, err: err, node: el("div", { class: "field" }, el("label", { for: id, text: label }), input, err) };
@@ -517,40 +518,99 @@
   function profileFields(kind) {
     return (state.fields || []).filter(function (f) { return f.group === "mt5_accounts" && f.name.indexOf("MT5_" + kind + "_") === 0; });
   }
+  /* auto-login off: only the account number and server matter (live-account binding); the password is never used */
+  function autoLoginOn() { var f = fieldOf("MT5_AUTO_LOGIN"); return !f || f.value !== false; }
+  function profileFieldsActive(kind) {
+    var on = autoLoginOn();
+    return profileFields(kind).filter(function (f) { return on || !/_PASSWORD$/.test(f.name); });
+  }
   function profileComplete(kind) {
-    var fs = profileFields(kind);
+    var fs = profileFieldsActive(kind);
     return fs.length > 0 && fs.every(function (f) { return f.filled; });
   }
   function anyProfileField() {
-    return (state.fields || []).some(function (f) { return f.group === "mt5_accounts" && f.filled; });
+    return (state.fields || []).some(function (f) { return f.group === "mt5_accounts" && /^MT5_(DEMO|LIVE)_/.test(f.name) && f.filled; });
+  }
+  /* an expandable block (details/summary): title + status chip in the header, fields inside. Open state survives re-renders. */
+  var accOpen = {};
+  function accordion(id, title, chip, nodes, openByDefault) {
+    var det = el("details", { class: "wiz-acc", "data-acc": id },
+      el("summary", null, el("span", { class: "wiz-acc-title", text: title }), chip),
+      el("div", { class: "wiz-acc-body stack" }, nodes));
+    det.open = Object.prototype.hasOwnProperty.call(accOpen, id) ? accOpen[id] : !!openByDefault;
+    det.addEventListener("toggle", function () { accOpen[id] = det.open; });
+    return det;
+  }
+  var AUTO_ON = "Açık: MT5 her açılışta seçili moda ait hesapla (demo ya da canlı) kendisi giriş yapar. Mod değişince MT5 hedef hesapla yeniden başlar (1-3 dk).";
+  var AUTO_OFF = "Kapalı: MT5'e hiçbir giriş bilgisi yazılmaz. Hesaba uzak ekrandan siz girersiniz ve mod değişince hesap kendiliğinden değişmez. Canlı moda geçmeden önce canlı hesaba girmiş olmalısınız. Aşağıya yalnız hesap numarası ve sunucuyu yazın (canlı modun doğru hesaba bağlanması için); şifre gerekmez.";
+  /* "Hesaba otomatik gir" switch (wizard field MT5_AUTO_LOGIN); onChange re-renders whatever shows the accounts */
+  function autoLoginSwitch(onChange) {
+    var f = fieldOf("MT5_AUTO_LOGIN");
+    if (!f) return null;
+    var on = autoLoginOn();
+    var locked = readOnly() || f.can_edit === false;
+    var cb = el("input", { type: "checkbox", class: "switch", id: "wiz-auto-login", role: "switch", "aria-describedby": "wiz-auto-login-help" });
+    cb.checked = on;
+    cb.disabled = locked;
+    var help = el("p", { class: "hint", id: "wiz-auto-login-help", "aria-live": "polite", text: t(on ? AUTO_ON : AUTO_OFF) });
+    cb.addEventListener("change", function () {
+      var want = cb.checked;
+      cb.disabled = true;
+      KUI.api("/wizard/MT5_AUTO_LOGIN", { method: "PUT", body: { value: want } }).then(function (r) {
+        putField(r.field);
+        return MT5.wizardState(true).then(function (w) { state = w; }, function () {});
+      }).then(function () {
+        KUI.toast(t(want ? "Otomatik giriş açıldı." : "Otomatik giriş kapatıldı."), { kind: "success" });
+        if (onChange) onChange();
+      }).catch(function (e) {
+        cb.checked = !want;
+        cb.disabled = locked;
+        MT5.errorToast(e);
+      });
+    });
+    return el("div", { class: "wiz-switch-card" },
+      el("div", { class: "wiz-switch-row" },
+        el("label", { for: "wiz-auto-login", class: "wiz-switch-label", text: MT5.k(f.label_key, f.label) }), cb),
+      help);
   }
   function profilesSection() {
-    var hasSchema = (state.fields || []).some(function (f) { return f.group === "mt5_accounts"; });
+    var hasSchema = (state.fields || []).some(function (f) { return f.group === "mt5_accounts" && /^MT5_(DEMO|LIVE)_/.test(f.name); });
     if (!hasSchema) return null;
-    function card(kind, title) {
-      var fs = profileFields(kind);
+    function card(kind, title, hint) {
+      var fs = profileFieldsActive(kind);
       var filled = fs.filter(function (f) { return f.filled; }).length;
       var chip = filled === fs.length ? MT5.chip("badge-success", "check", "Tanımlı") : filled ? MT5.chip("badge-danger", "alert", "Eksik") : MT5.chip("badge-outline", "info", "Tanımlı değil");
-      return el("div", { class: "wiz-profile" }, el("div", { class: "wiz-profile-head" }, el("h4", { class: "wiz-sub", text: title }), chip),
-        fs.map(function (f) { return fieldCard(f.name, { quietRestart: true }); }));
+      return accordion(kind, title, chip,
+        [el("p", { class: "small muted", text: hint })].concat(fs.map(function (f) { return fieldCard(f.name, { quietRestart: true }); })),
+        filled > 0 && filled < fs.length);
     }
-    var notes = (state.notes || []).filter(function (n) { return n.key === "note.mt5_profiles" || n.key === "note.mt5_profile_incomplete"; });
+    var notes = (state.notes || []).filter(function (n) { return n.key === "note.mt5_profile_incomplete"; });
     var first = profileFields("DEMO")[0] || profileFields("LIVE")[0];
     return el("div", { class: "stack" },
-      el("h3", { class: "wiz-sub", text: "Hesap profilleri (isteğe bağlı)" }),
-      el("p", { class: "small muted", text: "Mod değişince hesap da değişir: MT5 hedef hesapla yeniden başlatılır (yaklaşık 1-3 dakika bağlantı olmaz). Sunucu adını MT5'te göründüğü gibi aynen yazın." }),
       first && first.restart_reason ? note(first.restart_reason) : null,
       notes.map(function (n) { return note(n, n.key === "note.mt5_profile_incomplete" ? "danger" : null); }),
-      el("div", { class: "wiz-profiles" }, card("DEMO", t("Demo hesap")), card("LIVE", t("Canlı hesap"))));
+      el("div", { class: "wiz-accs" },
+        card("DEMO", t("Demo hesap"), t("Demo moduna geçince kullanılacak hesap. İsteğe bağlı. Sunucu adını MT5'te göründüğü gibi aynen yazın.")),
+        card("LIVE", t("Canlı hesap"), t("Canlı moda geçince kullanılacak GERÇEK hesap. İsteğe bağlı. Canlı mod yalnız bu hesap bağlıyken açılır."))));
   }
-  /* the single-account auto-login (MT5_LOGIN …) only while no profile field is set */
+  /* the single-account auto-login (MT5_LOGIN …): advanced, only with auto-login on and while no profile is set */
   function legacySection() {
+    if (!autoLoginOn()) return null;
     if (anyProfileField() && !["MT5_LOGIN", "MT5_SERVER", "MT5_PASSWORD"].some(function (n) { return (fieldOf(n) || {}).filled; })) return null;
     if (!fieldOf("MT5_LOGIN")) return null;
-    return el("div", { class: "stack" },
-      el("h3", { class: "wiz-sub", text: "Tek hesap otomatik giriş (profil yoksa)" }),
+    var filled = ["MT5_LOGIN", "MT5_SERVER", "MT5_PASSWORD"].filter(function (n) { return (fieldOf(n) || {}).filled; }).length;
+    var chip = filled === 3 ? MT5.chip("badge-success", "check", "Tanımlı") : filled ? MT5.chip("badge-danger", "alert", "Eksik") : MT5.chip("badge-outline", "info", "Tanımlı değil");
+    return accordion("legacy", t("Tek hesap (gelişmiş)"), chip, [
+      el("p", { class: "small muted", text: t("Demo ve canlı ayrımı istemiyorsanız tek bir hesap yazın; MT5 her açılışta buna girer. Demo ya da canlı hesap girdiyseniz burası kullanılmaz.") }),
       restartNote(),
-      fieldCard("MT5_LOGIN", { quietRestart: true }), fieldCard("MT5_SERVER", { quietRestart: true }), fieldCard("MT5_PASSWORD", { quietRestart: true }));
+      fieldCard("MT5_LOGIN", { quietRestart: true }), fieldCard("MT5_SERVER", { quietRestart: true }), fieldCard("MT5_PASSWORD", { quietRestart: true })], filled > 0 && filled < 3);
+  }
+  /* switch + accordions as one block that re-renders itself when the switch changes */
+  function mt5Block() {
+    var host = el("div", { class: "stack", "data-key": "mt5-block" });
+    function refresh() { if (host.parentNode) host.parentNode.replaceChild(mt5Block(), host); }
+    [autoLoginSwitch(refresh), profilesSection(), legacySection(), autoLoginOn() ? incompleteNote() : null].forEach(function (n) { if (n) host.appendChild(n); });
+    return host;
   }
   function restartNote() {
     var f = fieldOf("MT5_LOGIN");

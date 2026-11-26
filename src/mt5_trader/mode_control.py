@@ -80,6 +80,7 @@ LIVE_MAX_PER_HOUR = 3          # at most 3 switches to live per rolling hour (pe
 PHRASE_TIMEOUT_S = 60          # Telegram: the phrase must be typed within 60 s after the confirm button
 OPEN_POSITIONS_ACK_WORD = "ACIK"  # Telegram: typed after the phrase when the account left has open positions
 CHANNELS = ("panel", "telegram")
+AUTO_LOGIN_OFF = "auto_login_off"   # switch_plan reason: MT5_AUTO_LOGIN is off, the account is never switched
 SWITCH_STATES = ("idle", "restarting", "waiting_for_account", "failed")
 _AUTO = object()   # _persist: record the account that is connected now (no switch)
 PENDING_ORDERS_WARNING = ("⚠️ Bu birimlerin bekleyen emirleri İPTAL EDİLMEZ ve dolabilir: önce panel/Telegram iptal "
@@ -449,6 +450,13 @@ class ModeControl:
         return {"count": count, "orders": orders, "units": units, "account_kind": kind, "known": known,
                 "ack_required": not known or kind == "unknown" or ((count + orders) > 0 and kind != "demo")}
 
+    def _auto_login(self) -> bool:
+        cfg = self._config()
+        try:
+            return bool(cfg.auto_login()) if cfg is not None else False
+        except Exception:
+            return False
+
     def switch_plan(self, target: str) -> dict | None:
         """What a switch to ``target`` does to the MT5 account, or ``None`` without profiles / for ``dry``."""
         profs = self.profiles()
@@ -458,6 +466,8 @@ class ModeControl:
         configured = profs[target]["configured"]
         restart = configured and active != target
         ok, why = self._terminal().available() if restart else (True, None)
+        if restart and ok and not self._auto_login():
+            ok, why = False, AUTO_LOGIN_OFF   # no login is written at MT5 start: the account is never switched here
         return {"from": active, "to": target, "configured": configured, "restart": restart,
                 "restart_available": ok, "restart_unavailable_reason": why,
                 "open_positions": self.open_exposure() if restart else None}
@@ -482,6 +492,7 @@ class ModeControl:
         out["active"] = self.active_profile(profs)
         out["configured_any"] = any(p["configured"] for p in profs.values())
         out["switching"] = self.switching_view()
+        out["auto_login"] = self._auto_login()
         return out
 
     def _switch_timeout_s(self) -> float:
@@ -680,6 +691,10 @@ class ModeControl:
         if not (plan and plan["restart"]) and self._account_id(t.account) is None:
             return ("account_unknown", "hesap numarası/sunucu bilinmiyor; canlı bir hesaba bağlanamaz / account login "
                     "or server unknown, live cannot be bound to the account", {})
+        if plan and plan["restart"] and plan["restart_unavailable_reason"] == AUTO_LOGIN_OFF:
+            return ("auto_login_off", "otomatik giriş kapalı: canlıya geçmeden önce uzak ekrandan canlı hesaba girin "
+                    "(ya da Hesap ve bağlantı sayfasından otomatik girişi açın); mod değişmedi / auto-login is off: "
+                    "log in to the live account on the remote screen first (or turn auto-login on); mode unchanged", {})
         if plan and plan["restart"] and not plan["restart_available"]:
             return ("terminal_restart_unavailable", "canlı hesap profiline geçmek için MT5 yeniden başlatılmalı ama "
                     "burada yapılamıyor (imajın içinde değil); mod değişmedi / the MT5 terminal cannot be restarted "
@@ -783,6 +798,10 @@ class ModeControl:
                 account_note = "profile.no_profile"
                 lines.append("Hesap profili yok: hesap olduğu gibi kalır / no profile configured: the account stays as "
                              "it is")
+            elif plan["restart"] and plan["restart_unavailable_reason"] == AUTO_LOGIN_OFF:
+                account_note = "profile.auto_login_off"
+                lines.append("Otomatik giriş kapalı: hesap olduğu gibi kalır (uzak ekrandan elle değiştirin) / "
+                             "auto-login is off: the account stays as it is (change it on the remote screen)")
             elif plan["restart"]:
                 account_note = "profile.restart_unavailable"
                 lines.append("MT5 yeniden başlatılamıyor: hesap olduğu gibi kalır / the terminal cannot be restarted "
