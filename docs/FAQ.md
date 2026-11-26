@@ -62,3 +62,8 @@ default symbol (H1) at start and attaches the EA. `deploy/mt5/chart-tidy.py` run
 it adds and deletes nothing; otherwise it deletes only blank copies of that default chart (no EA, no indicator, no
 object, one window) and then one new chart is opened. Your own charts (other symbols or periods, charts with
 indicators or drawings) are never touched. Each start logs one `[mt5] grafik:` line per chart file.
+
+**I opened File → Open an Account and only see a broker list. How do I log in?**
+Cancel that window and use **File → Login to Trade Account**: account number, password, server (for example
+`Exness-MT5Trial9`). "Open an Account" creates a new account. Or save the account in the panel and switch on **Log in to
+the account automatically**.

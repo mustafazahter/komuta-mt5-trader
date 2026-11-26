@@ -6,7 +6,7 @@ Neden: EA kayıtlı düzende bulunmayınca betik her açılışta [StartUp] ile 
 ona bağlar. Düzen kapanışta EA'sız kaydedilirse her açılış bir boş grafik daha ekler. Bu yardımcı
 - her grafik dosyasını (profiles/charts/**/*.chr) günlüğe yazar (ad, boyut, sembol, periyot, EA, süslü mü);
 - EA bir grafikte kayıtlıysa HİÇBİR ŞEY silmez (çıkış 0);
-- EA yoksa YALNIZ süslenmemiş <sembol> H1 grafiklerini siler (EA yok, gösterge yok, nesne yok, tek pencere),
+- EA yoksa YALNIZ süslenmemiş <sembol> H1 grafiklerini siler (EA yok, gösterge yok, nesne yok, en çok tek pencere; MT5'in açılışta yarım yazdığı grafik dosyaları da bu sayılır),
   kullanıcının kendi grafiklerine (başka sembol/periyot, gösterge ya da çizim eklenmiş) dokunmaz (çıkış 10).
 Bir dosya okunamaz ya da biçimi tanınmazsa dosya KORUNUR. Hiç dosya ya da bir hata olursa çıkış 1 (betik eski
 yönteme düşer). Hiçbir değer ya da şifre yazılmaz."""
@@ -115,7 +115,7 @@ def main(argv: list[str]) -> int:
         has_ea = ea_name in text
         ea_found = ea_found or has_ea
         pristine = (not has_ea and not p["has_expert_block"] and p["objects"] == 0 and p["indicators"] == 0
-                    and p["windows"] == 1)
+                    and p["windows"] <= 1)
         when = time.strftime("%m-%dT%H:%M", time.localtime(f.stat().st_mtime))
         print(f"{f.name}: {f.stat().st_size}B {when} sembol={p['symbol'] or '?'} periyot={'/'.join(p['period'])} "
               f"EA={'evet' if has_ea else 'hayır'} süslü={'hayır' if pristine else 'evet'}")
@@ -126,7 +126,7 @@ def main(argv: list[str]) -> int:
     for f, p in info.items():
         if p is None:
             continue
-        pristine = (not p["has_expert_block"] and p["objects"] == 0 and p["indicators"] == 0 and p["windows"] == 1)
+        pristine = (not p["has_expert_block"] and p["objects"] == 0 and p["indicators"] == 0 and p["windows"] <= 1)
         if pristine and p["symbol"].lower() == symbol and p["period"] == H1:
             try:
                 f.unlink()

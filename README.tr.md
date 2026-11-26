@@ -98,6 +98,10 @@ uygular, `ack` + `opened` olaylarını yollar → bot sonucu yazar, olay webhook
 4. **Yayınla.** İlk açılışta MT5 kurulur (birkaç dakika).
 5. Servis adresini aç (uzak ekran) → MT5'te **demo** hesabına gir → Telegram'da `/mod` yaz: `EA: bağlı`.
 
+> **MT5'te hesaba giriş:** uzak ekranda **File → Login to Trade Account** menüsünü kullanın (hesap numarası, şifre, sunucu).
+> **File → Open an Account** yalnızca yeni hesap açar, var olan hesaba girmez. Ya da uzak ekrana hiç girmeyin: hesabı panelde
+> (Hesap ve bağlantı) yazın ve **Hesaba otomatik gir** anahtarını açın.
+
 Adım adım, ekran ve sorun giderme: [docs/tr/SETUP.md](docs/tr/SETUP.md). MCP ile kurulum: `.claude/skills/deploy-to-komuta`.
 
 ### B) Yerelde docker compose
@@ -289,6 +293,10 @@ Ayrıntı: [docs/tr/BRIDGES.md](docs/tr/BRIDGES.md) · [docs/tr/COMBINED.md](doc
   gerçek uvicorn ile köprü ve MCP çağrıları curl ile doğrulandı.
 - **Komuta'da apply edilmedi;** manifestler yerel doğrulayıcıdan geçti.
 - Algo katmanı: bot şablonu ve `ChartApplyTemplate` canlı MT5'te denenmedi (yukarıdaki not).
+- **Servis durunca MT5 grafik düzeni kaydedilmez:** Komuta'da platform, konteynerdeki bütün süreçlere aynı anda `SIGTERM`
+  gönderiyor (loglarda Xvfb, x11vnc ve Wine süreçleri milisaniyeler içinde kapanıyor), bu yüzden MT5 kapanıp grafiklerini
+  yazamıyor. Çalışırken eklediğin ya da değiştirdiğin grafikler bir sonraki yeniden başlatmada kaybolabilir ve KomutaBridgeEA
+  her açılışta yeniden bağlanır (`deploy/mt5/chart-tidy.py` bunu tek boş varsayılan grafikte tutar). Hesap girişi etkilenmez.
 - Tek replika (onay kimlikleri bellekte). Tasarım belgesindeki `gmag11/metatrader5_vnc:1.1` tabanı yerine tradegram'ın
   sonradan geçtiği Debian + Wine 11.21 tabanı kullanıldı (neden: [Dockerfile](Dockerfile) başı).
 

@@ -63,6 +63,16 @@ def test_blank_default_duplicates_removed_users_charts_kept(tmp_path, capsys):
     assert "2 boş kopya temizlendi" in out and "indicators" not in out
 
 
+def test_half_written_default_chart_counts_as_blank(tmp_path):
+    """MT5 rewrites the layout while it opens the start-up chart: that file can lack its window block (seen live, ~2 KB)."""
+    half = put(tmp_path, "chart01.chr", chr_text(windows=0))
+    assert "<window>" not in chr_text(windows=0)
+    half_with_indicator = put(tmp_path, "chart02.chr", chr_text(windows=0) .replace(
+        "</chart>", "<indicator>\r\nname=Moving Average\r\n</indicator>\r\n</chart>"))
+    assert run(tmp_path) == 10
+    assert not half.exists() and half_with_indicator.exists()
+
+
 def test_unreadable_or_unknown_format_is_kept(tmp_path):
     odd = put(tmp_path, "chart01.chr", "not a chart file at all\nsymbol=XAUUSD\n")      # no <chart> wrapper
     broken = put(tmp_path, "chart02.chr", "", enc="utf-8")

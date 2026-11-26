@@ -886,6 +886,7 @@ window.MT5_I18N_KEYS_EN = {
   "profile.same_account": "The connected account already is this profile: MT5 is not restarted.",
   "profile.restart_unavailable": "MT5 cannot be restarted here (outside the image): the account stays as it is.",
   "profile.dry_keeps_account": "dry mode never changes the account.",
+  "MT5'te hesaba girmek için File → Login to Trade Account menüsünü kullanın (hesap numarası, şifre, sunucu). “Open an Account” yeni hesap açar, var olan hesaba girmez.": "To log in to your MT5 account use File → Login to Trade Account (account number, password, server). “Open an Account” creates a new account; it does not log you in to an existing one.",
   "profile.auto_login_off": "Auto-login is off: the account stays as it is (change the account yourself on the remote screen).",
   "field.MT5_AUTO_LOGIN": "Log in to the account automatically",
   "field.MT5_AUTO_LOGIN.help": "When on, MT5 logs in by itself at every start with the account of the selected mode (demo / live), and the account changes when the mode changes. When off, no login details are written to MT5: you log in on the remote screen, and the account does not change by itself when the mode changes (you must already be logged in to the live account before switching to live).",

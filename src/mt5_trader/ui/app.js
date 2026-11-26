@@ -557,6 +557,8 @@
      arrives. Disabled (aria-disabled, still focusable, reason in the tooltip and a toast) while connection.vnc is not
      available. /connection is polled lightly (15 s, paused on a hidden tab); the connection page feeds it itself. */
   var connListeners = [], lastConn = null, connOwned = false;
+  /* shown wherever the remote screen is opened: "Open an Account" (new account) is the wrong menu for a login */
+  var LOGIN_TIP = "MT5'te hesaba girmek için File → Login to Trade Account menüsünü kullanın (hesap numarası, şifre, sunucu). “Open an Account” yeni hesap açar, var olan hesaba girmez.";
   function vncReason(v) {
     if (!v) return "Uzak ekran durumu yükleniyor…";
     if (v.available) return "Uzak ekranı yeni sekmede aç (VNC şifresi sorulur).";
@@ -597,6 +599,7 @@
         return;
       }
       KUI.toast(KUI.t("Uzak ekran yeni sekmede açılıyor; VNC şifresini girin."), { kind: "success" });
+      KUI.toast(KUI.t(LOGIN_TIP), { kind: "info", timeout: 15000 });
     }).catch(function (err) {
       if (win) { try { win.close(); } catch (e) { /* already closed */ } }
       if (err && err.status === 404) { KUI.toast(KUI.t(ERRORS.not_found_vnc), { kind: "danger" }); refreshConnection().catch(function () {}); }
@@ -681,7 +684,7 @@
 
   window.MT5 = {
     MODES: MODES, money: money, signed: signed, pnlClass: pnlClass, price: price, lot: lot, num: num, clock: clock, ago: ago,
-    duration: duration, timeAgo: timeAgo, en: en, fmt: fmt, bi: bi, k: k, errorText: errorText, errorToast: errorToast,
+    duration: duration, timeAgo: timeAgo, en: en, fmt: fmt, bi: bi, k: k, errorText: errorText, errorToast: errorToast, loginTip: LOGIN_TIP,
     owner: owner, sideCell: sideCell, td: td, emptyRow: emptyRow, emptyItem: emptyItem, chip: chip, announce: announce,
     onOverview: onOverview, refreshShell: refreshShell, ownShell: ownShell,
     lockReason: lockReason, lockText: lockText, lastOverview: function () { return last; },

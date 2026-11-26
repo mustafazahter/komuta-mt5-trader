@@ -63,3 +63,8 @@ kayıtlı bir grafikte varsa hiçbir şey eklemez ya da silmez; yoksa yalnız bu
 gösterge yok, nesne yok, tek pencere) siler ve bir yeni grafik açılır. Senin kendi grafiklerine (başka sembol ya da
 periyot, gösterge ya da çizim eklenmiş grafikler) dokunulmaz. Her açılışta her grafik dosyası için bir `[mt5] grafik:`
 satırı günlüğe yazılır.
+
+**File → Open an Account'u açtım, yalnızca aracı kurum listesi var. Nasıl girerim?**
+O pencereyi kapatın ve **File → Login to Trade Account** kullanın: hesap numarası, şifre, sunucu (örneğin
+`Exness-MT5Trial9`). "Open an Account" yeni hesap açar. Ya da hesabı panelde kaydedin ve **Hesaba otomatik gir** anahtarını
+açın.

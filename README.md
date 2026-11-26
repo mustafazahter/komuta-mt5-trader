@@ -98,6 +98,10 @@ executes it, sends the `ack` + `opened` events → the bot writes the result and
 4. **Publish.** The first start installs MT5 (a few minutes).
 5. Open the service URL (remote screen) → log in to your **demo** account in MT5 → send `/mod` in Telegram: `EA: bağlı` (connected).
 
+> **Logging in to MT5:** on the remote screen use **File → Login to Trade Account** (account number, password, server).
+> **File → Open an Account** only creates a new account and never logs you in to an existing one. Or skip the remote screen:
+> enter the account in the panel (Account and connection) and turn **Log in to the account automatically** on.
+
 Step by step, screens and troubleshooting: [docs/SETUP.md](docs/SETUP.md). Installing with MCP: `.claude/skills/deploy-to-komuta`.
 
 ### B) Locally with docker compose
@@ -289,6 +293,10 @@ Details: [docs/BRIDGES.md](docs/BRIDGES.md) · [docs/COMBINED.md](docs/COMBINED.
   bridge and MCP calls were verified with curl against a real uvicorn server.
 - **Not applied on Komuta;** the manifests pass the local validator.
 - Algo layer: the bot template and `ChartApplyTemplate` were not tried on a live MT5 (note above).
+- **MT5 chart layout is not saved when the service stops:** on Komuta the platform sends `SIGTERM` to every process of the
+  container at once (observed in the logs: Xvfb, x11vnc and the Wine processes end within milliseconds), so MT5 cannot close
+  and write its charts. Charts you add or change while it runs may be lost at the next restart, and KomutaBridgeEA is attached
+  again at every start (`deploy/mt5/chart-tidy.py` keeps this to one blank default chart). The account login is not affected.
 - Single replica (confirmation ids are in memory). Instead of the `gmag11/metatrader5_vnc:1.1` base in the design document, the Debian + Wine 11.21
   base that tradegram later moved to is used (why: top of the [Dockerfile](Dockerfile)).
 

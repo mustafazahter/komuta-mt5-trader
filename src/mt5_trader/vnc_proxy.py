@@ -213,6 +213,10 @@ INFO_PAGE = """<!doctype html>
 bir bağlantı anahtarı alır. Bu adres tek başına bağlanamaz.</p>
 <p>Open the remote screen with the <strong>VNC aç</strong> button in the panel header: it fetches a 30-second,
 single-use connection ticket. This address cannot connect on its own.</p>
+<p><strong>MT5'te hesaba girmek için File → Login to Trade Account menüsünü kullanın. “Open an Account” yeni hesap
+açar, var olan hesaba girmez.</strong></p>
+<p><strong>To log in to MT5 use File → Login to Trade Account. “Open an Account” creates a new account; it does not
+log you in to an existing one.</strong></p>
 <p><a href="/ui/">Panele dön / Back to the panel</a></p>
 </main></body></html>
 """
