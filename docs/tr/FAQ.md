@@ -68,3 +68,9 @@ satırı günlüğe yazılır.
 O pencereyi kapatın ve **File → Login to Trade Account** kullanın: hesap numarası, şifre, sunucu (örneğin
 `Exness-MT5Trial9`). "Open an Account" yeni hesap açar. Ya da hesabı panelde kaydedin ve **Hesaba otomatik gir** anahtarını
 açın.
+
+**Grafiklerim yeniden dağıtımdan sonra kalır mı? Neyi yedeklemeliyim?**
+Güvenilir biçimde kalmaz. Komuta'da platform servisi durdururken bütün süreçlere aynı anda sinyal gönderiyor, MT5 grafik
+düzenini kaydedemiyor. Dağıtımdan önce **File → Profiles → Save As…** ve **Template → Save Template…** kullan, kendi
+kopyanı da sakla. Hesap girişi, pozisyonlar, emirler, EA, bot ve panel ayarları etkilenmez. Bkz.
+[SETUP](SETUP.md).

@@ -67,3 +67,9 @@ indicators or drawings) are never touched. Each start logs one `[mt5] grafik:` l
 Cancel that window and use **File → Login to Trade Account**: account number, password, server (for example
 `Exness-MT5Trial9`). "Open an Account" creates a new account. Or save the account in the panel and switch on **Log in to
 the account automatically**.
+
+**Will my charts survive a redeploy? What should I back up?**
+Not reliably. On Komuta the platform signals every process at once when it stops the service, so MT5 cannot save its chart
+layout. Before a deploy use **File → Profiles → Save As…** and **Template → Save Template…**, and keep your own copy. The
+account login, positions, orders, the EA, the bot and the panel settings are not affected. See
+[SETUP](SETUP.md#charts-and-redeploys-back-up-your-mt5-layout-first).

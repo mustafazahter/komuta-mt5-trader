@@ -92,6 +92,14 @@ Coverage: grammar, lot/risk, limit/stop, the confirmation flow, MODE guards (bot
 a lost response → resend, single execution, event de-duplication, expiry), `/ea/sync` not being on the bridge port,
 the manifest, MCP two-step, Telegram buttons, SQLite persistence, plugins, manifest validation.
 
+## Know this before you promise anything about MT5 charts
+
+The platform signals every process of the container at once when it stops the service, so MT5 cannot close and does not
+save its chart layout (see the README "Known limits"). Do not build features on the saved layout, and do not tell users
+that charts or profiles persist across a redeploy. When your change makes a redeploy necessary, tell the user to back up
+first (**File → Profiles → Save As…**, **Template → Save Template…**; `docs/SETUP.md`). `deploy/mt5/chart-tidy.py` may only
+delete blank copies of the default EA chart, never a chart with an indicator, an object or the EA.
+
 ## Publish your own version
 
 1. Fork → change → `.venv/bin/python -m pytest -q`.

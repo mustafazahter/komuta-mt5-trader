@@ -113,6 +113,24 @@ in to the real account; `dry` keeps whatever account is connected. Without any p
   checkbox in the panel dialog, or typing `ACIK` after the phrase in Telegram. Close them first if you do not want them
   left open.
 
+### Charts and redeploys: back up your MT5 layout first
+
+On Komuta the platform stops the service by signalling every process at once, so MetaTrader 5 cannot close normally and
+does not save its chart layout. **Whatever you set up only on the remote screen (charts, indicators, drawings, profiles)
+can be lost at the next restart or deploy.** Not affected: the account login, positions and orders (they live at the
+broker), KomutaBridgeEA (attached again at every start), the bot, the panel settings and the database.
+
+Before every deploy or restart, back up what you care about:
+
+1. **File → Profiles → Save As…** (give it a name). It writes the layout to disk straight away; after the deploy reopen it
+   with File → Profiles.
+2. **Right-click a chart → Template → Save Template…** for every customised chart (indicators, drawings).
+3. Keep your own copy of anything important (screenshots, the saved templates).
+
+These are MT5's own save functions and they write immediately, but we have not verified on this image that the files survive
+a deploy: check once after your first redeploy. `deploy/mt5/chart-tidy.py` only stops blank default charts from piling up;
+it never deletes a chart that has an indicator or a drawing.
+
 ## 3. Verify the EA is connected
 
 - In Telegram `/mod` → `EA: bağlı` (connected), `Hesap türü: demo` (account type).

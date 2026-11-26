@@ -32,3 +32,10 @@ Post-deploy steps (panel layout, from the first real deploy):
 Rules: never apply without the user's approval; never write secrets into chat history, files or commits; on stacks that move money, do not change the default mode (e.g. `MODE=demo`).
 
 Note: this skill was not tried with a real Komuta apply while the kit was developed (the repos are not published yet); the tool names were taken from the Komuta MCP tool list.
+
+## Before you redeploy
+
+The platform signals every process at once when it stops the service, so MetaTrader 5 does not save its chart layout.
+Tell the user BEFORE a redeploy or restart: charts, indicators and drawings set up only on the remote screen can be lost;
+back them up with **File → Profiles → Save As…** and **Template → Save Template…** (`docs/SETUP.md`, "Charts and redeploys").
+The account login, positions, orders, the EA, the bot and the panel settings are not affected.

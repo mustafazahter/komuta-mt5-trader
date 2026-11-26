@@ -92,6 +92,14 @@ Kapsam: dilbilgisi, lot/risk, limit/stop, onay akışı, MODE korumaları (iki t
 kayıp yanıt → yeniden gönderim, tek uygulama, olay tekrar engelleme, süre dolumu), `/ea/sync`'in köprü portunda olmaması,
 manifest, MCP iki adım, Telegram düğmeleri, SQLite kalıcılığı, plugin'ler, manifest doğrulaması.
 
+## MT5 grafikleri hakkında söz vermeden önce bunu bil
+
+Platform servisi durdururken konteynerdeki bütün süreçlere aynı anda sinyal gönderiyor; MT5 kapanamıyor ve grafik düzenini
+kaydetmiyor (README "Bilinen sınırlar"). Kayıtlı düzene dayanan özellik yazma ve kullanıcılara grafik ya da profillerin
+yeniden dağıtımdan sonra kalacağını söyleme. Değişikliğin yeniden dağıtım gerektiriyorsa kullanıcıya önce yedek almasını
+söyle (**File → Profiles → Save As…**, **Template → Save Template…**; `docs/tr/SETUP.md`). `deploy/mt5/chart-tidy.py` yalnızca
+varsayılan EA grafiğinin boş kopyalarını silebilir; gösterge, nesne ya da EA içeren grafiği asla silmez.
+
 ## Kendi sürümünü yayınla
 
 1. Fork → değişiklik → `.venv/bin/python -m pytest -q`.

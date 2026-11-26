@@ -98,6 +98,10 @@ uygular, `ack` + `opened` olaylarını yollar → bot sonucu yazar, olay webhook
 4. **Yayınla.** İlk açılışta MT5 kurulur (birkaç dakika).
 5. Servis adresini aç (uzak ekran) → MT5'te **demo** hesabına gir → Telegram'da `/mod` yaz: `EA: bağlı`.
 
+> **Yeniden dağıtmadan önce:** platform servisi durdururken MT5'in grafik düzenini kaydetmesine izin vermiyor; yalnızca uzak
+> ekranda hazırladığın grafikler, göstergeler ve çizimler kaybolabilir. Önce **File → Profiles → Save As…** ve
+> **Template → Save Template…** ile kaydet (ayrıntı: [docs/tr/SETUP.md](docs/tr/SETUP.md)).
+
 > **MT5'te hesaba giriş:** uzak ekranda **File → Login to Trade Account** menüsünü kullanın (hesap numarası, şifre, sunucu).
 > **File → Open an Account** yalnızca yeni hesap açar, var olan hesaba girmez. Ya da uzak ekrana hiç girmeyin: hesabı panelde
 > (Hesap ve bağlantı) yazın ve **Hesaba otomatik gir** anahtarını açın.

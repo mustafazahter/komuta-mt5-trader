@@ -65,3 +65,4 @@ Design: `../docs/superpowers/specs/2026-11-19-komuta-stack-design.md` §8.
 - Never show a secret back in the UI/API/error messages (only `…last4`); never bind `/ui` to the EA listener.
 - Never edit inside `stack_kit/` or `stack_ui/` (do it in their own repos, then sync); never change `bridge_panel=False` and `allow_protection_off=False` in `mount_ui`.
 - Never git commit/push (the user does it).
+- MT5 chart layout is NOT saved when the platform stops the service (SIGTERM to every process): never promise that charts, indicators or profiles persist across a restart or deploy. Before you redeploy for a user, tell them to back up (File → Profiles → Save As…, Template → Save Template…; `docs/SETUP.md`). `deploy/mt5/chart-tidy.py` may delete only blank copies of the default EA chart, never a chart with an indicator, an object or the EA.

@@ -112,6 +112,23 @@ değiştirmez. Hiç profil yoksa yukarıdakilerin hepsi olduğu gibi kalır.
   yok). Önizleme bunları listeler. Gerçek hesaptan açık pozisyon/emirle ayrılmak açık onay ister: panel penceresindeki
   kutu ya da Telegram'da ifadeden sonra `ACIK` yazmak. Açık kalmasını istemiyorsan önce kapat.
 
+### Grafikler ve yeniden dağıtım: önce MT5 düzenini yedekle
+
+Komuta'da platform servisi durdururken bütün süreçlere aynı anda sinyal gönderiyor; bu yüzden MetaTrader 5 normal kapanamıyor
+ve grafik düzenini kaydetmiyor. **Yalnızca uzak ekranda hazırladığın şeyler (grafikler, göstergeler, çizimler, profiller)
+bir sonraki yeniden başlatmada ya da dağıtımda kaybolabilir.** Etkilenmeyenler: hesap girişi, pozisyonlar ve emirler
+(aracı kurumda durur), KomutaBridgeEA (her açılışta yeniden bağlanır), bot, panel ayarları ve veritabanı.
+
+Her dağıtımdan ya da yeniden başlatmadan önce önemli olanı yedekle:
+
+1. **File → Profiles → Save As…** (bir ad ver). Düzeni hemen diske yazar; dağıtımdan sonra File → Profiles ile yeniden aç.
+2. Özelleştirdiğin her grafik için **grafiğe sağ tık → Template → Save Template…** (gösterge, çizim).
+3. Önemli olanın kendi kopyasını sakla (ekran görüntüsü, kaydedilen şablonlar).
+
+Bunlar MT5'in kendi kaydetme işlevleri ve hemen yazıyorlar, ama dosyaların dağıtımdan sonra kaldığını bu imajda doğrulamadık:
+ilk yeniden dağıtımdan sonra bir kez kontrol et. `deploy/mt5/chart-tidy.py` yalnızca boş varsayılan grafiklerin birikmesini
+önler; gösterge ya da çizim eklenmiş grafiği hiç silmez.
+
 ## 3. EA'nın bağlandığını doğrula
 
 - Telegram'da `/mod` → `EA: bağlı`, `Hesap türü: demo`.
