@@ -55,3 +55,10 @@ simulator.
 **Where is the data?**
 On Komuta the `/config` disk: the Wine prefix + MT5 + `mt5-trader/mt5-trader.db` (the command queue, the event log, settings).
 Locally `DATA_DIR` (default `./data`).
+
+**Why does MT5 show a blank XAUUSD H1 chart, and will it pile up?**
+KomutaBridgeEA needs a chart. When no saved chart layout contains it, `start-mt5.sh` opens one default chart of the
+default symbol (H1) at start and attaches the EA. `deploy/mt5/chart-tidy.py` runs first: if the EA is in a saved chart
+it adds and deletes nothing; otherwise it deletes only blank copies of that default chart (no EA, no indicator, no
+object, one window) and then one new chart is opened. Your own charts (other symbols or periods, charts with
+indicators or drawings) are never touched. Each start logs one `[mt5] grafik:` line per chart file.

@@ -1,0 +1,116 @@
+"""deploy/mt5/chart-tidy.py: keeps the user's charts, removes only blank duplicates of the default chart."""
+
+import importlib.util
+import subprocess
+import sys
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parent.parent / "deploy" / "mt5" / "chart-tidy.py"
+spec = importlib.util.spec_from_file_location("chart_tidy", SCRIPT)
+tidy = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tidy)
+
+
+def chr_text(symbol="XAUUSD", period=("1", "1"), ea=None, indicators=(), objects=0, windows=1):
+    lines = ["<chart>", "id=1", f"symbol={symbol}", f"period_type={period[0]}", f"period_size={period[1]}", "digits=2"]
+    for w in range(windows):
+        lines += ["<window>", "height=100", "<indicator>", "name=Main", "path=", "</indicator>"]
+        if w == 0:
+            for i in indicators:
+                lines += ["<indicator>", f"name={i}", "path=", "</indicator>"]
+            for n in range(objects):
+                lines += ["<object>", f"name=line{n}", "type=2", "</object>"]
+        lines += ["</window>"]
+    if ea:
+        lines += ["<expert>", f"name=Komuta\\{ea}", f"path=Experts\\Komuta\\{ea}.ex5", "</expert>"]
+    lines += ["</chart>"]
+    return "\r\n".join(lines) + "\r\n"
+
+
+def put(root, name, text, enc="utf-16"):
+    d = root / "Profiles" / "Charts" / "Default"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / name).write_bytes(text.encode(enc))
+    return d / name
+
+
+def run(root, symbol="XAUUSD"):
+    return tidy.main([symbol, "KomutaBridgeEA", str(root)])
+
+
+def test_ea_present_deletes_nothing(tmp_path, capsys):
+    blank = put(tmp_path, "chart01.chr", chr_text())
+    withea = put(tmp_path, "chart02.chr", chr_text(ea="KomutaBridgeEA"))
+    assert run(tmp_path) == 0
+    assert blank.exists() and withea.exists()
+    assert "grafik eklenmez" in capsys.readouterr().out
+
+
+def test_blank_default_duplicates_removed_users_charts_kept(tmp_path, capsys):
+    dup1 = put(tmp_path, "chart01.chr", chr_text())
+    dup2 = put(tmp_path, "chart02.chr", chr_text())
+    with_ind = put(tmp_path, "chart03.chr", chr_text(indicators=["Moving Average"]))
+    with_obj = put(tmp_path, "chart04.chr", chr_text(objects=2))
+    two_windows = put(tmp_path, "chart05.chr", chr_text(windows=2))
+    other_symbol = put(tmp_path, "chart06.chr", chr_text(symbol="EURUSD"))
+    other_period = put(tmp_path, "chart07.chr", chr_text(period=("0", "15")))
+    other_ea = put(tmp_path, "chart08.chr", chr_text(ea="SomeOtherEA"))
+    assert run(tmp_path) == 10                          # EA missing: one new chart will be opened
+    assert not dup1.exists() and not dup2.exists()
+    for kept in (with_ind, with_obj, two_windows, other_symbol, other_period, other_ea):
+        assert kept.exists(), kept.name
+    out = capsys.readouterr().out
+    assert "2 boş kopya temizlendi" in out and "indicators" not in out
+
+
+def test_unreadable_or_unknown_format_is_kept(tmp_path):
+    odd = put(tmp_path, "chart01.chr", "not a chart file at all\nsymbol=XAUUSD\n")      # no <chart> wrapper
+    broken = put(tmp_path, "chart02.chr", "", enc="utf-8")
+    bad_bytes = tmp_path / "Profiles" / "Charts" / "Default" / "chart03.chr"
+    bad_bytes.write_bytes(b"\xff\xfe\x00\xd8\x00")        # broken UTF-16
+    assert run(tmp_path) == 10
+    assert odd.exists() and broken.exists() and bad_bytes.exists()
+
+
+def test_symbol_match_is_case_insensitive_and_exact(tmp_path):
+    a = put(tmp_path, "chart01.chr", chr_text(symbol="XAUUSDm"))
+    b = put(tmp_path, "chart02.chr", chr_text(symbol="XAUUSDM"))
+    assert run(tmp_path, symbol="xauusdm") == 10
+    assert not a.exists() and not b.exists()
+    c = put(tmp_path, "chart03.chr", chr_text(symbol="XAUUSD"))
+    assert run(tmp_path, symbol="XAUUSDm") == 10 and c.exists()   # XAUUSD is not XAUUSDm
+
+
+def test_plain_utf8_and_no_bom_utf16le_are_read(tmp_path):
+    u8 = put(tmp_path, "chart01.chr", chr_text(), enc="utf-8")
+    u16 = put(tmp_path, "chart02.chr", chr_text(), enc="utf-16-le")
+    assert run(tmp_path) == 10
+    assert not u8.exists() and not u16.exists()
+
+
+def test_only_chart_folders_are_touched(tmp_path):
+    other = tmp_path / "Config"
+    other.mkdir()
+    keep = other / "chart01.chr"
+    keep.write_bytes(chr_text().encode("utf-16"))
+    put(tmp_path, "chart02.chr", chr_text(ea="KomutaBridgeEA"))
+    assert run(tmp_path) == 0 and keep.exists()
+    no_charts = tmp_path / "empty"
+    no_charts.mkdir()
+    assert run(no_charts) == 1                            # nothing to look at: the start script falls back
+
+
+def test_cli_exit_codes_and_crash_safety(tmp_path):
+    put(tmp_path, "chart01.chr", chr_text())
+    r = subprocess.run([sys.executable, str(SCRIPT), "XAUUSD", "KomutaBridgeEA", str(tmp_path)], capture_output=True, text=True)
+    assert r.returncode == 10 and "silindi" in r.stdout
+    r = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True)
+    assert r.returncode == 1
+
+
+def test_start_script_uses_the_helper_and_keeps_the_fallback():
+    sh = (Path(__file__).resolve().parent.parent / "deploy" / "mt5" / "start-mt5.sh").read_text()
+    assert "/komuta/chart-tidy.py" in sh and '"$chart_rc" = "0"' in sh and '"$chart_rc" != "10"' in sh
+    assert "ea_charts" in sh                              # the old detection stays as the fallback
+    for df in ("Dockerfile", "deploy/combined/Dockerfile"):
+        assert "chart-tidy.py" in (Path(__file__).resolve().parent.parent / df).read_text()

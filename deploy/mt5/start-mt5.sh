@@ -206,9 +206,21 @@ if [ -e "$MT5_EXE" ]; then
                 fi
             done
     }
-    has_ea=0
-    [ -n "$(ea_charts | head -c 1)" ] && has_ea=1
     CHART_SYMBOL="${EA_CHART_SYMBOL:-${DEFAULT_SYMBOL:-XAUUSD}}"
+    # chart-tidy.py: grafik dosyalarını günlüğe yazar; EA kayıtlıysa hiçbir şey silmez (çıkış 0), değilse yalnız
+    # süslenmemiş $CHART_SYMBOL H1 kopyalarını siler ve yeni grafik açılmasını ister (çıkış 10); başka çıkışta eski yöntem.
+    has_ea=0
+    chart_rc=1
+    if [ -f /komuta/chart-tidy.py ]; then
+        python3 /komuta/chart-tidy.py "$CHART_SYMBOL" "$EA_NAME" "$MT5_DIR" "$PREFIX/drive_c/users" 2>&1 \
+            | sed 's/^/[mt5] grafik: /'
+        chart_rc=${PIPESTATUS[0]}
+    fi
+    if [ "$chart_rc" = "0" ]; then
+        has_ea=1
+    elif [ "$chart_rc" != "10" ]; then
+        [ -n "$(ea_charts | head -c 1)" ] && has_ea=1
+    fi
     if [ "$has_ea" = "0" ] && [ -f "$MT5_DIR/MQL5/Experts/Komuta/$EA_NAME.ex5" ]; then
         log "grafik düzeninde $EA_NAME yok: $CHART_SYMBOL grafiğine bağlanacak"
         printf '[StartUp]\r\nExpert=Komuta\\%s\r\nSymbol=%s\r\nPeriod=H1\r\n' "$EA_NAME" "$CHART_SYMBOL" \
@@ -244,11 +256,17 @@ if [ -e "$MT5_EXE" ]; then
     # (sert öldürmede EA grafiği bir sonraki açılışta kaybolabiliyordu).
     graceful_stop() {
         log "MetaTrader 5 düzgün kapatılıyor"
+        t0=$(date +%s)
         timeout 6 wine taskkill /im terminal64.exe >/dev/null 2>&1
         for _ in $(seq 1 10); do
             kill -0 "$wpid" 2>/dev/null || break
             sleep 1
         done
+        if kill -0 "$wpid" 2>/dev/null; then
+            log "MetaTrader 5 10 sn içinde kapanmadı ($(( $(date +%s) - t0 )) sn): zorla kapatılıyor, grafik düzeni kaydedilmemiş olabilir"
+        else
+            log "MetaTrader 5 kendi kapandı ($(( $(date +%s) - t0 )) sn): grafik düzeni kaydedilmiş olmalı"
+        fi
         wineserver -k >/dev/null 2>&1
         exit 0
     }

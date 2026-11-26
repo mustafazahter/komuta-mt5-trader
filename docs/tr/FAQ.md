@@ -55,3 +55,11 @@ simülatörüyle uçtan uca test edildi.
 **Veriler nerede?**
 Komuta'da `/config` diski: Wine öneki + MT5 + `mt5-trader/mt5-trader.db` (komut kuyruğu, olay günlüğü, ayarlar).
 Yerelde `DATA_DIR` (varsayılan `./data`).
+
+**MT5'te neden boş bir XAUUSD H1 grafiği var, birikir mi?**
+KomutaBridgeEA'nın bir grafiğe ihtiyacı var. Kayıtlı grafik düzenlerinin hiçbirinde EA yoksa `start-mt5.sh` açılışta
+varsayılan sembolün (H1) bir varsayılan grafiğini açıp EA'yı ona bağlar. Önce `deploy/mt5/chart-tidy.py` çalışır: EA
+kayıtlı bir grafikte varsa hiçbir şey eklemez ya da silmez; yoksa yalnız bu varsayılan grafiğin boş kopyalarını (EA yok,
+gösterge yok, nesne yok, tek pencere) siler ve bir yeni grafik açılır. Senin kendi grafiklerine (başka sembol ya da
+periyot, gösterge ya da çizim eklenmiş grafikler) dokunulmaz. Her açılışta her grafik dosyası için bir `[mt5] grafik:`
+satırı günlüğe yazılır.

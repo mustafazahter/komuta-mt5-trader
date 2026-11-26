@@ -21,7 +21,7 @@ Design: `../docs/superpowers/specs/2026-11-19-komuta-stack-design.md` §8.
   - `origin.py` who placed an order (human channel marker) + the automation stop-loss rule · `recovery.py` restart report, reconcile of unknown commands, stopped-unit limit alerts (read-only)
   - `vnc_proxy.py` remote screen under `/ui/vnc/` (noVNC reverse proxy to fixed `127.0.0.1:VNC_UPSTREAM_PORT`, single-use WebSocket tickets; off unless `VNC_PROXY_ENABLED=true`)
 - `mt5/KomutaBridgeEA.mq5` the EA (CANNOT be compiled on this machine)
-- `deploy/mt5/` image scripts (tradegram's working solutions) · `deploy/combined/` mt5 + ai-bot single image
+- `deploy/mt5/` image scripts (tradegram's working solutions; `chart-tidy.py` keeps the user's MT5 charts and removes only blank duplicates of the default EA chart) · `deploy/combined/` mt5 + ai-bot single image
 - `plugins/` developer area · `experts/<name>/` EA bots (`bot.yaml`) · `strategies/*.py` Python strategies
 - `tests/` pytest + `ea_sim.py` (EA simulator; includes bot/strategy commands)
 - `komuta.yaml` default manifest · `examples/` optional manifests · `docs/` documentation (English in `docs/`, Turkish in `docs/tr/`)
