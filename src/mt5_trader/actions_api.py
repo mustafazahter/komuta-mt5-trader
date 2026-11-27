@@ -170,6 +170,9 @@ REGISTRY: dict[str, Action] = {a.id: a for a in (
     # handled by mode_control.ModeControl (memory only, preconditions, TTL); live target needs the typed phrase.
     Action("mode.set", "system", "Modu değiştir (dry / demo / live)", "action.mode.set", "money", None,
            (MODE_TARGET, ACK_OPEN_POSITIONS), telegram=("mod",)),
+    # Plain MT5 restart (header button; owner's decision): also NOT a stack tool, so no bridge/MCP/plugin/Telegram path
+    # can restart MT5; mode_control.restart_terminal stops the units first (positions are never closed).
+    Action("terminal.restart", "system", "MT5'i yeniden başlat", "action.terminal.restart", "low", None, ()),
 )}
 
 # Telegram commands that have a panel equivalent OUTSIDE the registry (read pages) or are intentionally not a panel
@@ -368,6 +371,12 @@ class ActionEngine:
             return m.check(params["mode"], channel="panel", protected=True)
         return None
 
+    def _restart_refusal(self, user: UIUser | None) -> tuple[str, str, dict] | None:
+        m = self.modes
+        if m is None:
+            return "unavailable", "MT5 yeniden başlatma bu kurulumda yok / MT5 restart unavailable", {}
+        return m.restart_check(channel="panel", protected=self.protected(user))
+
     # ------------------------------------------------------------------ availability (mode / EA / kill-switch)
     def _killed_cleanup(self) -> list[str]:
         """Units whose kill-switch fired and whose positions are still open (cleanup in progress)."""
@@ -381,6 +390,9 @@ class ActionEngine:
         """``(code, Turkish reason)`` when the action cannot run now, else ``None``. Uses the core's own guards."""
         if action.id == "mode.set":
             ref = self._mode_refusal(params, user)
+            return (ref[0], ref[1]) if ref else None
+        if action.id == "terminal.restart":
+            ref = self._restart_refusal(user)
             return (ref[0], ref[1]) if ref else None
         try:
             if action.risk == "read":
@@ -520,6 +532,8 @@ class ActionEngine:
             params = self.validate(action, raw)
             if action.id == "mode.set":
                 return await self._preview_mode(user, action, params)
+            if action.id == "terminal.restart":
+                return await self._preview_restart(user, action)
             ref = self.refusal(action, params)
             if ref:
                 raise ActionError(409, ref[0], ref[1])
@@ -589,6 +603,8 @@ class ActionEngine:
                 raise ActionError(409, "mode_changed", "mod önizlemeden sonra değişti; yeniden önizleyin")
             if action.id == "mode.set":
                 return await self._confirm_mode(user, action, pending, typed)
+            if action.id == "terminal.restart":
+                return await self._confirm_restart(user, action)
             if pending.phrase is not None:
                 if not self.live():
                     raise ActionError(409, "mode_changed", "mod önizlemeden sonra değişti; yeniden önizleyin")
@@ -671,6 +687,41 @@ class ActionEngine:
             return exc.status, _err_body(exc.code, exc.message, **exc.extra)
         log.warning("UI action confirm user=%s action=%s params=%s -> ok", redact(user.label)[:80], action.id,
                     _summary(pending.args))
+        return 200, {"ok": True, "action": action.id, "result": info}
+
+    # ------------------------------------------------------------------ terminal.restart (no stack tool; mode_control.py)
+    async def _preview_restart(self, user: UIUser, action: Action) -> tuple[int, dict]:
+        """Raises ActionError on refusal (caught by ``preview``)."""
+        ref = self._restart_refusal(user)
+        if ref:
+            raise ActionError(409, ref[0], ref[1], **ref[2])
+        now = self.clock()
+        self._purge(now)
+        if sum(1 for p in self.pending.values() if p.user_id == user.id) >= self.max_pending:
+            raise ActionError(429, "too_many_pending", f"en çok {self.max_pending} bekleyen onay olabilir; "
+                                                       "önce onaylayın ya da bekleyin / too many open confirmations")
+        info = self.modes.restart_preview()
+        confirm_id = "uc_" + secrets.token_urlsafe(24)
+        self.pending[confirm_id] = Pending(user.id, action.id, params_hash(action.id, {}), "", {}, "", None,
+                                           now + self.ttl, self._epoch())
+        self.audit("preview", user, action.id, {}, "ok")
+        return 200, {"ok": True, "action": action.id, "needs_confirmation": True, "confirm_id": confirm_id,
+                     "expires_in": int(self.ttl), "live_phrase_required": False, "live_phrase": None,
+                     "preview": {"title": action.label, "text": info["text"], "params": {},
+                                 "mode": self.trader.settings.effective_mode, "risk": action.risk,
+                                 "mode_change": {k: v for k, v in info.items() if k != "text"}}}
+
+    async def _confirm_restart(self, user: UIUser, action: Action) -> tuple[int, dict]:
+        try:
+            try:
+                info = self.modes.restart_terminal(actor=f"panel:{redact(user.label)[:60]}", channel="panel",
+                                                   protected=self.protected(user))
+            except ToolError as exc:
+                raise ActionError(409, exc.code, exc.message) from None
+        except ActionError as exc:
+            self.audit("refused", user, action.id, {}, exc.code)
+            return exc.status, _err_body(exc.code, exc.message, **exc.extra)
+        log.warning("UI action confirm user=%s action=%s -> ok", redact(user.label)[:80], action.id)
         return 200, {"ok": True, "action": action.id, "result": info}
 
     async def _read(self, user: UIUser, action: Action, params: dict, args: dict) -> dict:

@@ -78,3 +78,7 @@ kopyanı da sakla. Hesap girişi, pozisyonlar, emirler, EA, bot ve panel ayarlar
 **Diğerlerinin üstünde boş bir XAUUSD grafiği var. Kapatabilir miyim?**
 Hayır. Bu KomutaBridgeEA'nın grafiği; hesap bağlanana kadar boştur. Kapatırsanız EA durur ve bekçi yaklaşık 4 dakika sonra
 MT5'i yeniden başlatır. Diğer grafikleri isterseniz kapatabilirsiniz.
+
+**Hesabı panelde kaydettim ama MT5 bağlanmadı. Yeniden başlatmam gerekir mi?**
+Evet, MT5 hesabı yalnızca açılırken okur. Üst çubuktaki **MT5'i yeniden başlat** düğmesine basıp onaylayın. Hiçbir şey
+kapanmaz: açık pozisyon ve emirler aracı kurumda kalır; EA yaklaşık 1-3 dakika bağlı olmaz.

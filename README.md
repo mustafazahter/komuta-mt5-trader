@@ -102,6 +102,10 @@ executes it, sends the `ack` + `opened` events → the bot writes the result and
 > indicators and drawings you set up only on the remote screen can be lost. Save them first with **File → Profiles → Save As…**
 > and **Template → Save Template…** (details: [docs/SETUP.md](docs/SETUP.md#charts-and-redeploys-back-up-your-mt5-layout-first)).
 
+> **Applying account details:** MT5 reads the account only when it starts. After you save it in the panel, press **Restart
+> MT5** in the header: the confirmation lists what is interrupted (the EA is offline for 1-3 minutes, EA bots and strategies
+> are stopped, open positions and orders are NOT closed and stay at the broker).
+
 > **Do not close the EA chart:** the XAUUSD chart that opens on top of the others looks blank until an account is
 > connected, but KomutaBridgeEA runs on it. If you close it, the watchdog restarts MT5 after about 4 minutes and the chart
 > opens again; until then no orders can be sent.

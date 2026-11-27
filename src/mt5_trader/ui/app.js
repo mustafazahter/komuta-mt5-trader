@@ -378,7 +378,7 @@
     not_found_vnc: "Uzak ekran bu kurulumda kapalı.",
     invalid_password: "Mevcut şifre yanlış.",
     open_positions_ack_required: "Ayrılan hesapta açık pozisyon/bekleyen emir var: hesap değişince bu sistem onları yönetmez. Onay kutusunu işaretleyip yeniden önizleyin.",
-    terminal_restart_unavailable: "MT5 terminali buradan yeniden başlatılamıyor; hesap değiştiren mod geçişi yapılamaz. Mod değişmedi.",
+    terminal_restart_unavailable: "MT5 terminali buradan yeniden başlatılamıyor (imajın içinde değil): yeniden başlatma ve hesap değiştiren mod geçişi yapılamaz.",
     profile_switch_failed: "Hesap değişimi başarısız; mod değişmedi.",
     sl_invalid: "Otomasyonun SL'si fiyattan çok uzak (SL_MAX_DISTANCE_PERCENT); emir reddedildi. Panel emirlerinde bu sınır yoktur.",
     live_profile_missing: "Canlı hesap profili eksik: canlı mod bir hesaba bağlanamaz. Kurulum sihirbazında (MT5 hesapları) canlı hesabı tanımlayın.",
@@ -608,6 +608,19 @@
     return btn ? KUI.busy(btn, p) : p;
   }
 
+  /* Header "MT5'i yeniden başlat": the registry action terminal.restart (two steps). The confirm dialog lists what a
+     restart interrupts (EA offline 1-3 min, units stopped, open positions stay at the broker, unsaved charts). */
+  function restartMt5(btn) {
+    if (!window.MT5A) return Promise.resolve();
+    var p = window.MT5A.run("terminal.restart", {}, { title: KUI.t("MT5 yeniden başlatılsın mı?") }).then(function (res) {
+      if (res && res.ok) {
+        KUI.toast(KUI.t("MT5 yeniden başlatılıyor: EA yaklaşık 1-3 dakika bağlı olmaz. Hesap bilgileri açılışta okunur."), { kind: "success", timeout: 9000 });
+        setTimeout(function () { refreshConnection().catch(function () {}); }, 4000);
+      }
+    });
+    return btn ? KUI.busy(btn, p) : p;
+  }
+
   // ------------------------------------------------------------------ page-to-page navigation
   /* Cross-document view transitions are pure CSS (app.css @view-transition). When one is running the page's
      own entrance animation is skipped (html.vt) so the content moves once, not twice. */
@@ -654,6 +667,8 @@
     if (!t) return;
     var vnc = t.closest("[data-vnc]");
     if (vnc) { e.preventDefault(); openVnc(vnc); return; }
+    var rst = t.closest("[data-restart-mt5]");
+    if (rst) { e.preventDefault(); restartMt5(rst); return; }
     var wiz = t.closest("[data-open-wizard]");
     if (wiz && window.MT5Wizard) { e.preventDefault(); window.MT5Wizard.open(Number(wiz.getAttribute("data-open-wizard")) || 0); }
   });

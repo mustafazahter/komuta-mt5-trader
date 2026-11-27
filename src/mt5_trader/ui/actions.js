@@ -462,7 +462,9 @@
       var cancel = el("button", { class: "btn", type: "button", text: "Vazgeç" });
       cancel.addEventListener("click", function () { d.close(); });
       var parts = [
-        el("p", { class: "small muted", text: "Önizleme: hiçbir şey gönderilmedi. Onaylarsanız çekirdek aynı korumalardan (mod, hesap, limitler, kill-switch) geçirerek bir kez çalıştırır." }),
+        el("p", { class: "small muted", text: id === "terminal.restart"
+          ? "Önizleme: MT5 henüz yeniden başlatılmadı. Onaylarsanız aşağıdakiler yarıda kalır; pozisyonlar kapanmaz."
+          : "Önizleme: hiçbir şey gönderilmedi. Onaylarsanız çekirdek aynı korumalardan (mod, hesap, limitler, kill-switch) geçirerek bir kez çalıştırır." }),
         el("pre", { class: "act-preview", text: previewText(modeChangeText(pv)) }),
         paramList(a, pv.params || params)
       ].concat(modeChangeParts(pv));

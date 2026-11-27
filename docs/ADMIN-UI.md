@@ -218,6 +218,7 @@ or an explicit exclusion):
 | `/bakiye` | `mt5.account` | page: `GET /ui/api/overview`, `GET /ui/api/connection` | read | — |
 | `/mod` | `mt5.status` | page: `GET /ui/api/overview`, `GET /ui/api/connection` (mode status) | read | — |
 | `/mod dry\|demo\|live` | — (no tool on purpose, `mode_control.py`) | `mode.set` (`mode`: `dry`/`demo`/`live`, optional bool `ack_open_positions`, group `system`) | money | 2 steps; target live: phrase `LIVE I-ACCEPT-THE-RISK` + preconditions (§2b); account profiles: open-position acknowledgement = Telegram `ACIK` (§2b-1) |
+| — (panel only) | — (no tool on purpose, `mode_control.py`) | `terminal.restart` (no params, group `system`) | low | 2 steps; header button "Restart MT5"; the preview lists what is interrupted (EA offline 1-3 min, units stopped, open positions/orders stay at the broker, unsaved MT5 charts); protected panel only; 2 min cooldown; refused while an account switch is pending; never from the bridge, MCP, a tool, a plugin, a webhook or Telegram |
 | `/botlar`, `/botdurum`, `/strateji liste\|durum` | `mt5.bots`, `mt5.bot_status`, `mt5.strategies` | page: `GET /ui/api/units` | read | — |
 | `/otoislem` | `mt5.autotrading` | page: `GET /ui/api/overview` (`account.terminal_trade_allowed`) | read | — |
 

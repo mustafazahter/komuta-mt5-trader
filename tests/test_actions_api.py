@@ -116,6 +116,19 @@ async def _arrange(ui, action, mode):
         return {"sl": 1990.0, "risk_percent": 1.0}, None
     if action == "mode.set":  # risk-reducing / sideways switch; live switches: tests/test_mode_switch.py
         return {"mode": "dry" if mode == "demo" else "demo"}, None
+    if action == "terminal.restart":  # no stack tool; full coverage in tests/test_terminal_restart.py
+        class _Terminal:
+            requests = 0
+            last_failure = None
+
+            def available(self):
+                return True, None
+
+            def restart(self, reason):
+                self.requests += 1
+
+        e.stack.mode_control.terminal = _Terminal()
+        return {}, None
     raise AssertionError(action)
 
 

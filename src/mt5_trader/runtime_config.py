@@ -98,7 +98,7 @@ TEXT = {
     "field.DEFAULT_LOT.help": "Lotsuz emirlerde. MAX_LOT üstüne çıkamaz.",
     "field.SYMBOL_ALIASES": "Sembol takma adları",
     "field.SYMBOL_ALIASES.help": "altin=XAUUSD,gold=XAUUSD biçiminde.",
-    "restart.mt5_start_script": "MT5 otomatik giriş bilgileri MetaTrader açılırken okunur: servisi yeniden başlatın.",
+    "restart.mt5_start_script": "MT5 otomatik giriş bilgileri MetaTrader açılırken okunur: üst çubuktaki \"MT5'i yeniden başlat\" düğmesine basın.",
     "restart.telegram_not_owned": "Telegram botu bu serviste başka bir modüle ait (birleşik servis / ai-bot): "
                                   "değişiklik için servisi yeniden başlatın.",
     "applied.telegram_restarted": "Telegram botu yeni token'la yeniden başlatıldı.",
@@ -133,8 +133,8 @@ TEXT = {
                                  "hesaba uzak ekrandan kendiniz girersiniz ve mod değişince hesap kendiliğinden "
                                  "değişmez (canlıya geçmeden önce canlı hesaba girmiş olmalısınız).",
     "profile.auto_login_off": "Otomatik giriş kapalı: hesap olduğu gibi kalır (hesabı uzak ekrandan kendiniz değiştirin).",
-    "restart.mt5_profile": "Hesap profilleri MT5 açılırken okunur: değişiklik bir sonraki MT5 açılışında (hesap değiştiren "
-                           "mod geçişi ya da servis yeniden başlatma) geçerli olur.",
+    "restart.mt5_profile": "Hesap bilgileri MT5 açılırken okunur: değişiklik MT5 yeniden başlayınca geçerli olur (üst çubuktaki "
+                           "\"MT5'i yeniden başlat\" düğmesi ya da hesap değiştiren mod geçişi).",
     "note.mt5_profile_incomplete": "Bir hesap profili eksik: hesap numarası, şifre ve sunucunun üçü de gerekli (otomatik "
                                    "giriş kapalıysa yalnız numara ve sunucu); eksik profil kullanılmaz.",
     "note.mt5_profiles": "Demo ve canlı hesap ayrı tanımlanırsa mod değişince MT5 o hesapla yeniden başlar (1-3 dk). "
@@ -151,8 +151,8 @@ TEXT = {
     "error.open_positions_ack_required": "Ayrılan hesapta açık pozisyon/bekleyen emir var: hesap değişince bunlar bu "
                                          "sistemce yönetilmez. Onay kutusunu (Telegram'da ACIK) işaretleyin.",
     "error.profile_switch_failed": "Hesap değişimi başarısız; mod değişmedi.",
-    "error.terminal_restart_unavailable": "MT5 terminali buradan yeniden başlatılamıyor (imajın içinde değil); hesap "
-                                          "değiştiren geçiş yapılamaz.",
+    "error.terminal_restart_unavailable": "MT5 terminali buradan yeniden başlatılamıyor (imajın içinde değil): yeniden "
+                                          "başlatma ve hesap değiştiren mod geçişi yapılamaz.",
     "note.unprotected_read_only": "Panel korumasız (UI_AUTH=off ya da kimliksiz kullanıcı): kurulum değerleri yalnız "
                                   "okunur. Komuta girişi veya panel parolasıyla girin.",
     "note.password_optional": "Komuta girişi iletiliyorsa parola sorulmaz; yoksa panel parolası zorunludur "

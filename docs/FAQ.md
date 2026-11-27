@@ -77,3 +77,7 @@ account login, positions, orders, the EA, the bot and the panel settings are not
 **There is a blank XAUUSD chart on top of the others. Can I close it?**
 No. It is KomutaBridgeEA's chart; it is blank until an account is connected. If you close it the EA stops and the watchdog
 restarts MT5 after about 4 minutes. Close the other charts if you like.
+
+**I saved my account in the panel but MT5 is not connected. Do I need to restart?**
+Yes, MT5 reads the account only when it starts. Press **Restart MT5** in the header and confirm. Nothing is closed:
+open positions and orders stay at the broker; the EA is offline for about 1-3 minutes.

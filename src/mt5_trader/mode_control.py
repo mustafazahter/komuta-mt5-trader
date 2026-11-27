@@ -81,6 +81,7 @@ PHRASE_TIMEOUT_S = 60          # Telegram: the phrase must be typed within 60 s 
 OPEN_POSITIONS_ACK_WORD = "ACIK"  # Telegram: typed after the phrase when the account left has open positions
 CHANNELS = ("panel", "telegram")
 AUTO_LOGIN_OFF = "auto_login_off"   # switch_plan reason: MT5_AUTO_LOGIN is off, the account is never switched
+RESTART_COOLDOWN_S = 120.0   # plain MT5 restart (panel button): at most one per two minutes
 SWITCH_STATES = ("idle", "restarting", "waiting_for_account", "failed")
 _AUTO = object()   # _persist: record the account that is connected now (no switch)
 PENDING_ORDERS_WARNING = ("⚠️ Bu birimlerin bekleyen emirleri İPTAL EDİLMEZ ve dolabilir: önce panel/Telegram iptal "
@@ -154,6 +155,7 @@ class ModeControl:
         self.profiles_config = None
         self.terminal = None                        # mt5_control.TerminalControl (the one restart helper; injectable)
         self.selected_profile: str | None = None    # the profile recorded in the saved selection
+        self.terminal_restart_at: float | None = None   # clock() of the last plain MT5 restart (cooldown)
         self.switch: dict | None = None             # account switch in progress (persisted as account_switch)
         self.switch_failed: dict | None = None      # last failed/cancelled switch (reporting only)
         # live account binding: the fingerprint live was applied for (switch / restore / account switch); for an
@@ -612,7 +614,7 @@ class ModeControl:
             out.append({"name": name, "kind": kind, "pending_orders": pending})
         return out
 
-    def stop_units(self, reason: str) -> list[str]:
+    def stop_units(self, reason: str, *, label: str = "mod değişti, yeniden başlatın / mode changed") -> list[str]:
         """THE one place a mode change stops units (switch and TTL revert both call it): running/starting EA bots and
         strategies become ``stopped``; bot charts get a DETACH_EA (control command, sent in every mode). Never closes
         positions, never trips the kill-switch. Returns the stopped names."""
@@ -626,15 +628,98 @@ class ModeControl:
                     # the reconcile only detaches charts the EA already reported
                     self.trader.queue_now("DETACH_EA", {"bot": name, "chart_id": str(st.get("chart_id") or "")},
                                           source="mode-change")
-                    a.set_state(name, "stopped", reason=f"mod değişti, yeniden başlatın / mode changed: {reason}"[:200],
+                    a.set_state(name, "stopped", reason=f"{label}: {reason}"[:200],
                                 detaching=int(time.time()))
                 else:
-                    a.set_state(name, "stopped", reason=f"mod değişti, yeniden başlatın / mode changed: {reason}"[:200])
+                    a.set_state(name, "stopped", reason=f"{label}: {reason}"[:200])
             except Exception:
                 log.exception("could not stop unit %s on mode change", name)
         if names:
             log.warning("mode change stopped units (positions NOT closed, no kill-switch): %s", ", ".join(names))
         return names
+
+    # ------------------------------------------------------------------ plain MT5 restart (panel header button)
+    def restart_check(self, *, channel: str, protected: bool = True) -> tuple[str, str, dict] | None:
+        """``(code, bilingual message, extra)`` when MT5 may not be restarted now, else ``None``. The panel is the ONLY
+        channel (never the bridge, MCP, a tool, a plugin, a webhook or Telegram) and it must be protected."""
+        if channel != "panel":
+            return ("channel_not_allowed", "MT5 yalnız korumalı panelden yeniden başlatılır / MT5 is restarted only "
+                    "from the protected panel", {})
+        if not protected:
+            return ("unprotected", "panel koruması kapalı: MT5 yeniden başlatılamaz / panel protection is off, MT5 "
+                    "cannot be restarted", {})
+        if self.switch is not None:
+            return ("account_switch_pending", "bir hesap değişimi sürüyor; bitmesini ya da iptalini bekleyin / an "
+                    "account switch is in progress", {})
+        if self.terminal_restart_at is not None:
+            left = RESTART_COOLDOWN_S - (self.clock() - self.terminal_restart_at)
+            if left > 0:
+                return ("restart_cooldown", f"MT5 az önce yeniden başlatıldı; {int(left) + 1} sn sonra yeniden "
+                        f"deneyin / MT5 was just restarted, retry in {int(left) + 1} s", {})
+        ok, why = self._terminal().available()
+        if not ok:
+            return ("terminal_restart_unavailable", "MT5 terminali buradan yeniden başlatılamıyor (imajın içinde "
+                    "değil) / the MT5 terminal cannot be restarted here (not inside the image)", {})
+        return None
+
+    def restart_preview(self) -> dict:
+        """What a plain restart interrupts (the confirm dialog shows these as warnings). Changes nothing."""
+        t = self.trader
+        units = self.units_to_stop_detail()
+        exposure = self.open_exposure()
+        queued = len(t.store.open_commands()) if getattr(t, "store", None) is not None else 0
+        auto = self._auto_login()
+        lines = [
+            "MT5 yeniden başlatılacak: yaklaşık 1-3 dk EA bağlı olmaz, bu sürede panel, bot ve köprü emir gönderemez / "
+            "MT5 restarts: the EA is offline for about 1-3 minutes, no orders can be sent meanwhile",
+            "Uzak ekranda açık MT5 oturumu kapanır; kaydetmediğiniz grafik, gösterge ve çizimler kaybolabilir "
+            "(önce File → Profiles → Save As…) / the MT5 session on the remote screen closes; charts, indicators and "
+            "drawings you did not save may be lost",
+        ]
+        if units:
+            lines.append("Durdurulacak birimler / units to stop: " + ", ".join(u["name"] for u in units)
+                         + " (pozisyonları kapanmaz; yeniden başlatma onay ister / positions are not closed)")
+        if queued:
+            lines.append(f"{queued} gönderilmemiş komut var; EA kesilince süresi dolup iptal olabilir / {queued} "
+                         "command(s) not yet delivered may expire")
+        if exposure["count"] or exposure["orders"]:
+            lines.append(f"{exposure['count']} açık pozisyon ve {exposure['orders']} bekleyen emir KAPANMAZ, "
+                         "aracı kurumda kalır; yeniden bağlanana kadar bu sistem onları yönetmez / "
+                         f"{exposure['count']} open position(s) and {exposure['orders']} pending order(s) stay at the "
+                         "broker, this system does not manage them until MT5 is back")
+        elif not exposure["known"]:
+            lines.append("Açık pozisyonlar bilinmiyor (EA bağlı değil) / open positions are unknown (EA offline)")
+        lines.append("Hesap: otomatik giriş açık, MT5 panelde kayıtlı hesapla girer / account: auto-login is on, MT5 logs "
+                     "in with the account saved in the panel" if auto else
+                     "Hesap: otomatik giriş kapalı, MT5 kayıtlı girişini kullanır; gerekirse uzak ekrandan girin / "
+                     "account: auto-login is off, MT5 uses its saved login; log in on the remote screen if needed")
+        return {"units_to_stop": units,
+                "pending_orders_warning": PENDING_ORDERS_WARNING if any(u["pending_orders"] for u in units) else None,
+                "open_positions": exposure["count"], "pending_orders": exposure["orders"], "queued_commands": queued,
+                "auto_login": auto, "ea_online": t.ea_online(), "text": "\n".join(lines)}
+
+    def restart_terminal(self, *, actor: str, channel: str, protected: bool = True) -> dict:
+        """Stop the units (positions are NOT closed, no kill-switch), then ask the ONE restart helper for a plain MT5
+        restart. Raises ``ToolError``. MT5 re-reads the saved account at its start (``mt5-ini``)."""
+        ref = self.restart_check(channel=channel, protected=protected)
+        if ref:
+            log.warning("MT5 RESTART refused actor=%s channel=%s: %s", _mask_actor(actor), channel, ref[0])
+            raise ToolError(ref[1], code=ref[0])
+        stopped = self.stop_units("MT5 yeniden başlatılıyor", label="MT5 yeniden başlatıldı, birimi yeniden başlatın / "
+                                                                   "MT5 restarted")
+        try:
+            self._terminal().restart(f"panel restart ({_mask_actor(actor)})")
+        except Exception as exc:
+            log.warning("MT5 RESTART failed actor=%s: %s", _mask_actor(actor), type(exc).__name__)
+            raise ToolError("MT5 yeniden başlatılamadı; birimler durduruldu, MT5 olduğu gibi çalışıyor / MT5 could not "
+                            "be restarted; units were stopped, MT5 keeps running", code="terminal_restart_unavailable") from None
+        self.terminal_restart_at = self.clock()
+        log.warning("MT5 RESTART requested actor=%s channel=%s (units stopped: %s; positions NOT closed)",
+                    _mask_actor(actor), channel, ", ".join(stopped) or "-")
+        self._alert(f"🔄 MT5 yeniden başlatılıyor ({channel}); EA 1-3 dk bağlı olmaz. Durdurulan birimler: "
+                    f"{', '.join(stopped) or '-'}. / MT5 is restarting; the EA is offline for 1-3 minutes.")
+        return {"restarting": True, "stopped_units": stopped, "positions_closed": False,
+                "expected_offline_minutes": "1-3"}
 
     def real_account(self) -> bool:
         return str((self.trader.account or {}).get("trade_mode") or "").lower() == "real"

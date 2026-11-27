@@ -113,6 +113,15 @@ in to the real account; `dry` keeps whatever account is connected. Without any p
   checkbox in the panel dialog, or typing `ACIK` after the phrase in Telegram. Close them first if you do not want them
   left open.
 
+### Applying account details: Restart MT5
+
+MT5 reads the account only when it starts. After you save the account in the panel (wizard or Account and connection),
+press **Restart MT5** in the header (every page). The confirmation dialog lists what a restart interrupts: the EA is
+offline for about 1-3 minutes and no orders can be sent, EA bots and strategies are stopped (their positions are not
+closed), the MT5 session on the remote screen closes and unsaved charts can be lost, and open positions and pending orders
+stay at the broker without being managed until MT5 is back. Only a protected panel can do it, one restart per 2 minutes,
+and never while an account switch is pending. Restarting is not possible from the bot, the bridge or MCP.
+
 ### Do not close the EA chart
 
 The XAUUSD H1 chart that opens on top of the others is KomutaBridgeEA's chart. It looks blank until an account is connected

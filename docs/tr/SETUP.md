@@ -112,6 +112,15 @@ değiştirmez. Hiç profil yoksa yukarıdakilerin hepsi olduğu gibi kalır.
   yok). Önizleme bunları listeler. Gerçek hesaptan açık pozisyon/emirle ayrılmak açık onay ister: panel penceresindeki
   kutu ya da Telegram'da ifadeden sonra `ACIK` yazmak. Açık kalmasını istemiyorsan önce kapat.
 
+### Hesap bilgilerini uygulamak: MT5'i yeniden başlat
+
+MT5 hesabı yalnızca açılırken okur. Hesabı panelde kaydettikten sonra (sihirbaz ya da Hesap ve bağlantı) üst çubuktaki (her
+sayfada) **MT5'i yeniden başlat** düğmesine basın. Onay penceresi nelerin yarıda kalacağını listeler: EA yaklaşık 1-3 dakika
+bağlı olmaz ve emir gönderilemez, EA botları ve stratejiler durur (pozisyonları kapanmaz), uzak ekrandaki MT5 oturumu kapanır
+ve kaydedilmemiş grafikler kaybolabilir, açık pozisyon ve bekleyen emirler MT5 dönene kadar yönetilmeden aracı kurumda kalır.
+Yalnızca korumalı panel yapabilir, 2 dakikada bir, hesap değişimi sürerken yapılamaz. Bot, köprü ya da MCP'den yeniden
+başlatılamaz.
+
 ### EA grafiğini kapatmayın
 
 Diğerlerinin üstüne açılan XAUUSD H1 grafiği KomutaBridgeEA'nın grafiğidir. Hesap bağlanana kadar boş görünür (henüz fiyat yok)

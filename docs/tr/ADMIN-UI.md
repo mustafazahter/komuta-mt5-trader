@@ -221,6 +221,7 @@ düğmesini kaldırır).
 | `/bakiye` | `mt5.account` | sayfa: `GET /ui/api/overview`, `GET /ui/api/connection` | read | — |
 | `/mod` | `mt5.status` | sayfa: `GET /ui/api/overview`, `GET /ui/api/connection` (mod durumu) | read | — |
 | `/mod dry\|demo\|live` | — (bilerek araç yok, `mode_control.py`) | `mode.set` (`mode`: `dry`/`demo`/`live`, isteğe bağlı bool `ack_open_positions`, grup `system`) | money | 2 adım; hedef live: `LIVE I-ACCEPT-THE-RISK` ifadesi + ön koşullar (§2b); hesap profilleri: açık pozisyon onayı = Telegram `ACIK` (§2b-1) |
+| — (yalnız panel) | — (bilerek araç yok, `mode_control.py`) | `terminal.restart` (parametre yok, grup `system`) | low | 2 adım; üst çubuktaki "MT5'i yeniden başlat" düğmesi; önizleme nelerin yarıda kaldığını listeler (EA 1-3 dk bağlı olmaz, birimler durur, açık pozisyon/emirler aracı kurumda kalır, kaydedilmemiş MT5 grafikleri); yalnız korumalı panel; 2 dk bekleme; hesap değişimi sürerken reddedilir; köprü, MCP, araç, eklenti, webhook ya da Telegram'dan asla |
 | `/botlar`, `/botdurum`, `/strateji liste\|durum` | `mt5.bots`, `mt5.bot_status`, `mt5.strategies` | sayfa: `GET /ui/api/units` | read | — |
 | `/otoislem` | `mt5.autotrading` | sayfa: `GET /ui/api/overview` (`account.terminal_trade_allowed`) | read | — |
 
