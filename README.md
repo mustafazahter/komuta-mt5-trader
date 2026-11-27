@@ -102,6 +102,10 @@ executes it, sends the `ack` + `opened` events → the bot writes the result and
 > indicators and drawings you set up only on the remote screen can be lost. Save them first with **File → Profiles → Save As…**
 > and **Template → Save Template…** (details: [docs/SETUP.md](docs/SETUP.md#charts-and-redeploys-back-up-your-mt5-layout-first)).
 
+> **Do not close the EA chart:** the XAUUSD chart that opens on top of the others looks blank until an account is
+> connected, but KomutaBridgeEA runs on it. If you close it, the watchdog restarts MT5 after about 4 minutes and the chart
+> opens again; until then no orders can be sent.
+
 > **Logging in to MT5:** on the remote screen use **File → Login to Trade Account** (account number, password, server).
 > **File → Open an Account** only creates a new account and never logs you in to an existing one. Or skip the remote screen:
 > enter the account in the panel (Account and connection) and turn **Log in to the account automatically** on.

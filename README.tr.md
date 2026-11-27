@@ -102,6 +102,10 @@ uygular, `ack` + `opened` olaylarını yollar → bot sonucu yazar, olay webhook
 > ekranda hazırladığın grafikler, göstergeler ve çizimler kaybolabilir. Önce **File → Profiles → Save As…** ve
 > **Template → Save Template…** ile kaydet (ayrıntı: [docs/tr/SETUP.md](docs/tr/SETUP.md)).
 
+> **EA grafiğini kapatmayın:** diğerlerinin üstüne açılan XAUUSD grafiği hesap bağlanana kadar boş görünür, ama
+> KomutaBridgeEA orada çalışır. Kapatırsanız bekçi yaklaşık 4 dakika sonra MT5'i yeniden başlatır ve grafik yeniden açılır;
+> o süre boyunca emir gönderilemez.
+
 > **MT5'te hesaba giriş:** uzak ekranda **File → Login to Trade Account** menüsünü kullanın (hesap numarası, şifre, sunucu).
 > **File → Open an Account** yalnızca yeni hesap açar, var olan hesaba girmez. Ya da uzak ekrana hiç girmeyin: hesabı panelde
 > (Hesap ve bağlantı) yazın ve **Hesaba otomatik gir** anahtarını açın.

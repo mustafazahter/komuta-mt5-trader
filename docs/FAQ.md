@@ -73,3 +73,7 @@ Not reliably. On Komuta the platform signals every process at once when it stops
 layout. Before a deploy use **File → Profiles → Save As…** and **Template → Save Template…**, and keep your own copy. The
 account login, positions, orders, the EA, the bot and the panel settings are not affected. See
 [SETUP](SETUP.md#charts-and-redeploys-back-up-your-mt5-layout-first).
+
+**There is a blank XAUUSD chart on top of the others. Can I close it?**
+No. It is KomutaBridgeEA's chart; it is blank until an account is connected. If you close it the EA stops and the watchdog
+restarts MT5 after about 4 minutes. Close the other charts if you like.

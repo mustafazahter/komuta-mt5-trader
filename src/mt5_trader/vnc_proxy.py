@@ -217,6 +217,8 @@ single-use connection ticket. This address cannot connect on its own.</p>
 açar, var olan hesaba girmez.</strong></p>
 <p><strong>To log in to MT5 use File → Login to Trade Account. “Open an Account” creates a new account; it does not
 log you in to an existing one.</strong></p>
+<p>Üstte açılan boş görünen XAUUSD grafiği EA'nın grafiğidir, kapatmayın. / The blank-looking XAUUSD chart on top is the
+EA's chart, do not close it.</p>
 <p><a href="/ui/">Panele dön / Back to the panel</a></p>
 </main></body></html>
 """

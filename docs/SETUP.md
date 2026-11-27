@@ -113,6 +113,13 @@ in to the real account; `dry` keeps whatever account is connected. Without any p
   checkbox in the panel dialog, or typing `ACIK` after the phrase in Telegram. Close them first if you do not want them
   left open.
 
+### Do not close the EA chart
+
+The XAUUSD H1 chart that opens on top of the others is KomutaBridgeEA's chart. It looks blank until an account is connected
+(there are no prices yet), but the EA runs on it. If you close it, the EA stops; the watchdog (`deploy/mt5/ea-once.sh`)
+notices after about 3 minutes and restarts MT5, and the chart opens again. Until then the bot and the panel cannot send
+orders. Close the other charts freely.
+
 ### Charts and redeploys: back up your MT5 layout first
 
 On Komuta the platform stops the service by signalling every process at once, so MetaTrader 5 cannot close normally and

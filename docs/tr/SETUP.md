@@ -112,6 +112,12 @@ değiştirmez. Hiç profil yoksa yukarıdakilerin hepsi olduğu gibi kalır.
   yok). Önizleme bunları listeler. Gerçek hesaptan açık pozisyon/emirle ayrılmak açık onay ister: panel penceresindeki
   kutu ya da Telegram'da ifadeden sonra `ACIK` yazmak. Açık kalmasını istemiyorsan önce kapat.
 
+### EA grafiğini kapatmayın
+
+Diğerlerinin üstüne açılan XAUUSD H1 grafiği KomutaBridgeEA'nın grafiğidir. Hesap bağlanana kadar boş görünür (henüz fiyat yok)
+ama EA orada çalışır. Kapatırsanız EA durur; bekçi (`deploy/mt5/ea-once.sh`) yaklaşık 3 dakika sonra fark edip MT5'i yeniden
+başlatır ve grafik yeniden açılır. O zamana kadar bot ve panel emir gönderemez. Diğer grafikleri istediğiniz gibi kapatabilirsiniz.
+
 ### Grafikler ve yeniden dağıtım: önce MT5 düzenini yedekle
 
 Komuta'da platform servisi durdururken bütün süreçlere aynı anda sinyal gönderiyor; bu yüzden MetaTrader 5 normal kapanamıyor

@@ -371,6 +371,7 @@
         el("div", { class: "wiz-vnc-box" }, vnc,
           el("p", { class: "small muted", text: "Yeni sekmede noVNC açılır ve VNC şifresini sorar. Uzak ekran kapalıysa düğme pasiftir; nedeni üzerine gelince görünür." })),
         note(MT5.loginTip),
+        note("Üstte açılan boş görünen XAUUSD grafiği EA'nın grafiğidir, kapatmayın: kapanırsa EA durur ve bekçi MT5'i yaklaşık 4 dakika sonra yeniden başlatır."),
         mt5Block());
     },
 

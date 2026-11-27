@@ -74,3 +74,7 @@ Güvenilir biçimde kalmaz. Komuta'da platform servisi durdururken bütün süre
 düzenini kaydedemiyor. Dağıtımdan önce **File → Profiles → Save As…** ve **Template → Save Template…** kullan, kendi
 kopyanı da sakla. Hesap girişi, pozisyonlar, emirler, EA, bot ve panel ayarları etkilenmez. Bkz.
 [SETUP](SETUP.md).
+
+**Diğerlerinin üstünde boş bir XAUUSD grafiği var. Kapatabilir miyim?**
+Hayır. Bu KomutaBridgeEA'nın grafiği; hesap bağlanana kadar boştur. Kapatırsanız EA durur ve bekçi yaklaşık 4 dakika sonra
+MT5'i yeniden başlatır. Diğer grafikleri isterseniz kapatabilirsiniz.
