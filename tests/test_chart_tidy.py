@@ -78,8 +78,25 @@ def test_unreadable_or_unknown_format_is_kept(tmp_path):
     broken = put(tmp_path, "chart02.chr", "", enc="utf-8")
     bad_bytes = tmp_path / "Profiles" / "Charts" / "Default" / "chart03.chr"
     bad_bytes.write_bytes(b"\xff\xfe\x00\xd8\x00")        # broken UTF-16
-    assert run(tmp_path) == 10
+    assert run(tmp_path) == 0                             # an unreadable file may hold the EA: nothing is touched
     assert odd.exists() and broken.exists() and bad_bytes.exists()
+
+
+def test_unreadable_file_blocks_deletion_of_blank_copies(tmp_path):
+    blank = put(tmp_path, "chart01.chr", chr_text())
+    bad_bytes = tmp_path / "Profiles" / "Charts" / "Default" / "chart02.chr"
+    bad_bytes.write_bytes(b"\xff\xfe\x00\xd8\x00")
+    assert run(tmp_path) == 0 and blank.exists() and bad_bytes.exists()
+
+
+def test_blank_copy_is_moved_to_a_backup_not_destroyed(tmp_path):
+    blank = put(tmp_path, "chart01.chr", chr_text())
+    original = blank.read_bytes()
+    assert run(tmp_path) == 10 and not blank.exists()
+    saved = list((tmp_path / "Profiles" / "_tidy-backup").rglob("*.chr"))
+    assert len(saved) == 1 and saved[0].read_bytes() == original
+    assert saved[0].name == "Default-chart01.chr"
+    assert run(tmp_path) == 1                              # backup folder is outside Profiles/Charts: never scanned
 
 
 def test_symbol_match_is_case_insensitive_and_exact(tmp_path):

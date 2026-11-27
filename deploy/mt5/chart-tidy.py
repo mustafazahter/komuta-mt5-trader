@@ -6,7 +6,7 @@ Neden: EA kayıtlı düzende bulunmayınca betik her açılışta [StartUp] ile 
 ona bağlar. Düzen kapanışta EA'sız kaydedilirse her açılış bir boş grafik daha ekler. Bu yardımcı
 - her grafik dosyasını (profiles/charts/**/*.chr) günlüğe yazar (ad, boyut, sembol, periyot, EA, süslü mü);
 - EA bir grafikte kayıtlıysa HİÇBİR ŞEY silmez (çıkış 0);
-- EA yoksa YALNIZ süslenmemiş <sembol> H1 grafiklerini siler (EA yok, gösterge yok, nesne yok, en çok tek pencere; MT5'in açılışta yarım yazdığı grafik dosyaları da bu sayılır),
+- EA yoksa YALNIZ süslenmemiş <sembol> H1 grafiklerini siler (yedeği profiles/_tidy-backup/ altında kalır) (EA yok, gösterge yok, nesne yok, en çok tek pencere; MT5'in açılışta yarım yazdığı grafik dosyaları da bu sayılır),
   kullanıcının kendi grafiklerine (başka sembol/periyot, gösterge ya da çizim eklenmiş) dokunmaz (çıkış 10).
 Bir dosya okunamaz ya da biçimi tanınmazsa dosya KORUNUR. Hiç dosya ya da bir hata olursa çıkış 1 (betik eski
 yönteme düşer). Hiçbir değer ya da şifre yazılmaz."""
@@ -93,6 +93,14 @@ def find_chr(roots: list[Path]) -> list[Path]:
     return sorted(set(out))
 
 
+def backup_root(chr_path: Path) -> Path:
+    """``…/profiles/_tidy-backup`` next to the ``charts`` folder (MT5 never reads it)."""
+    for parent in chr_path.parents:
+        if parent.name.lower() == "charts" and parent.parent.name.lower() == "profiles":
+            return parent.parent / "_tidy-backup"
+    return chr_path.parent / "_tidy-backup"
+
+
 def main(argv: list[str]) -> int:
     if len(argv) < 3:
         print("kullanım: chart-tidy.py <sembol> <ea-adı> <klasör>...", file=sys.stderr)
@@ -122,6 +130,10 @@ def main(argv: list[str]) -> int:
     if ea_found:
         print(f"{ea_name} kayıtlı düzende var: grafik eklenmez, hiçbir şey silinmez")
         return 0
+    if any(p is None for p in info.values()):
+        # okunamayan bir dosya EA'yı taşıyor olabilir: bilinmiyorsa hiçbir şey silme, yeni grafik de ekletme
+        print("okunamayan grafik dosyası var: EA'nın orada olması mümkün, hiçbir şey silinmez")
+        return 0
     removed = 0
     for f, p in info.items():
         if p is None:
@@ -129,11 +141,14 @@ def main(argv: list[str]) -> int:
         pristine = (not p["has_expert_block"] and p["objects"] == 0 and p["indicators"] == 0 and p["windows"] <= 1)
         if pristine and p["symbol"].lower() == symbol and p["period"] == H1:
             try:
-                f.unlink()
+                # silmek yerine yedek klasörüne taşı (MT5 yalnız profiles/charts altına bakar)
+                dest_dir = backup_root(f) / time.strftime("%Y%m%d-%H%M%S")
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                f.replace(dest_dir / f"{f.parent.name}-{f.name}")
                 removed += 1
-                print(f"{f.name}: süslenmemiş {symbol.upper()} H1 kopyası silindi")
+                print(f"{f.name}: süslenmemiş {symbol.upper()} H1 kopyası silindi (yedek: profiles/_tidy-backup/{dest_dir.name})")
             except OSError as exc:
-                print(f"{f.name}: silinemedi ({type(exc).__name__})")
+                print(f"{f.name}: taşınamadı, korunur ({type(exc).__name__})")
     print(f"{ea_name} kayıtlı düzende yok: {removed} boş kopya temizlendi, yeni grafik açılacak")
     return 10
 

@@ -708,6 +708,12 @@ def _profile_traces(data_dir: str | os.PathLike[str] | None) -> bool:
     return False
 
 
+def _panel_state_exists(data_dir: str | None) -> bool:
+    """True when the panel already stores settings/secrets (so an unreadable setting must fail closed)."""
+    base = Path(data_dir) if data_dir else default_data_dir()
+    return any((base / f).exists() for f in ("ui-secrets.json", "ui-settings.db"))
+
+
 def _main(argv: list[str]) -> int:
     if len(argv) == 2 and argv[0] == "mt5-ini":
         try:
@@ -716,8 +722,10 @@ def _main(argv: list[str]) -> int:
             print(f"[mt5] UYARI: panel ayarları okunamadı ({type(exc).__name__})")
             if (os.environ.get("MT5_AUTO_LOGIN") or "").strip().lower() in ("0", "false", "no", "off"):
                 return 6
-            if _profile_traces(None):
-                return 5      # a profile exists: never fall back to the legacy env account
+            if _profile_traces(None) or _panel_state_exists(None):
+                # a profile exists, or the panel stores settings we cannot read (the auto-login switch may be off):
+                # never fall back to the legacy env account
+                return 5
             return 1
     print("usage: python -m mt5_trader.runtime_config mt5-ini <startup.ini>", file=sys.stderr)
     return 2

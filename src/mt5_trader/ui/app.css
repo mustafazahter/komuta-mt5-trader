@@ -348,13 +348,13 @@ html { scroll-padding-top: calc(var(--topbar) + var(--kui-banner-offset, 0px) + 
 /* ------------------------------------------------------------------ header: TR | EN switch + "VNC aç" */
 .lang-switch { flex: none; }
 .lang-switch button { min-width: 38px; min-height: 34px; padding: 0 var(--s-2); font-weight: 650; letter-spacing: 0.06em; }
-.btn-vnc { flex: none; gap: var(--s-2); }
+.btn-vnc, .btn-restart { flex: none; gap: var(--s-2); }
 .btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; box-shadow: inset 0 0 0 1px var(--line); }
 .btn[aria-disabled="true"]:hover { transform: none; }
 .btn-primary[aria-disabled="true"], .btn-danger[aria-disabled="true"] { background: var(--surface-3); color: var(--muted); }
 @media (max-width: 860px) {
-  .btn-vnc { width: 44px; min-height: 44px; padding: 0; justify-content: center; }
-  .btn-vnc .btn-vnc-label { display: none; }
+  .btn-vnc, .btn-restart { width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+  .btn-vnc .btn-vnc-label, .btn-restart .btn-vnc-label { display: none; }
   /* only the other language shows on phones: one 44 px toggle instead of two small buttons */
   .lang-switch { padding: 0; background: transparent; box-shadow: none; }
   .lang-switch button { min-width: 44px; min-height: 44px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line); }

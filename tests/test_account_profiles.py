@@ -866,6 +866,19 @@ def test_auto_login_off_writes_nothing_and_never_falls_back(tmp_path, monkeypatc
     assert rc._main(["mt5-ini", str(tmp_path / "other.ini")]) == 6
 
 
+def test_helper_crash_with_panel_settings_never_falls_back_to_env_account(tmp_path, monkeypatch):
+    # the panel stores settings (the auto-login switch may be off) but they cannot be read: no legacy env account
+    (tmp_path / "ui-settings.db").write_bytes(b"x")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("MT5_AUTO_LOGIN", raising=False)
+    monkeypatch.setattr(rc.RuntimeConfig, "__init__", lambda self, *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    assert rc._main(["mt5-ini", str(tmp_path / "other.ini")]) == 5
+    empty = tmp_path / "fresh"
+    empty.mkdir()
+    monkeypatch.setenv("DATA_DIR", str(empty))          # nothing stored at all: the old env path still works
+    assert rc._main(["mt5-ini", str(tmp_path / "other.ini")]) == 1
+
+
 def test_start_script_handles_exit_code_6():
     sh = open(os.path.join(os.path.dirname(__file__), "..", "deploy", "mt5", "start-mt5.sh")).read()
     assert 'ini_rc" = "6"' in sh and "MT5_AUTO_LOGIN" in sh
@@ -879,6 +892,21 @@ def test_profile_needs_no_password_when_auto_login_is_off(tmp_path):
     cfg.save("MT5_AUTO_LOGIN", False)
     assert cfg.profile("live")["configured"] is True              # off: number + server bind the live account
     assert "password" not in cfg.profile("live")
+
+
+def test_live_switch_refused_while_a_plain_restart_is_still_starting_mt5(tmp_path):
+    async def go():
+        e = penv(tmp_path, mode="demo")
+        save_profiles(str(tmp_path))
+        await online(e)
+        m = modes(e)
+        assert m.switch_plan("live")["restart"] is True
+        m.terminal_restart_at = e.settings.clock()
+        with pytest.raises(ToolError) as exc:
+            m.apply("live", actor="t", channel="panel")
+        assert exc.value.code == "restart_in_progress" and m.terminal.calls == []
+        await e.aclose()
+    run(go())
 
 
 def test_live_switch_refused_when_auto_login_is_off_unless_already_on_the_live_account(tmp_path):

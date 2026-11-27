@@ -61,7 +61,7 @@ IDLE_CHECK_S = 15.0
 # noVNC's vnc.html carries an inline <script type="module">; the scoped CSP (script-src 'self') blocks it, so the
 # page would stay on its loading spinner forever. The proxy moves each inline script into its own same-origin file.
 INLINE_SCRIPT_RE = re.compile(rb"<script(?P<attrs>(?:\s[^>]*)?)>(?P<body>.*?)</script\s*>", re.S | re.I)
-INLINE_NAME_RE = re.compile(r"^(?P<stem>[A-Za-z0-9_-]{1,40})-inline-(?P<i>[0-9])\.js$")
+INLINE_NAME_RE = re.compile(r"^(?P<stem>[A-Za-z0-9_-]{1,40})-inline-(?P<i>[0-9]{1,2})\.js$")
 
 
 def split_inline_scripts(html: bytes, stem: str) -> tuple[bytes, list[bytes]]:
@@ -70,7 +70,7 @@ def split_inline_scripts(html: bytes, stem: str) -> tuple[bytes, list[bytes]]:
 
     def repl(m: "re.Match[bytes]") -> bytes:
         attrs, body = m.group("attrs"), m.group("body")
-        if re.search(rb"\ssrc\s*=", attrs, re.I) or not body.strip() or len(scripts) >= 9:
+        if re.search(rb"\ssrc\s*=", attrs, re.I) or not body.strip() or len(scripts) >= 99:
             return m.group(0)
         scripts.append(body)
         return b"<script%s src=\"%s-inline-%d.js\"></script>" % (attrs, stem.encode(), len(scripts) - 1)

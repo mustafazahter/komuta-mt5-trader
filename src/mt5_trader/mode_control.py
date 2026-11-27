@@ -81,7 +81,7 @@ PHRASE_TIMEOUT_S = 60          # Telegram: the phrase must be typed within 60 s 
 OPEN_POSITIONS_ACK_WORD = "ACIK"  # Telegram: typed after the phrase when the account left has open positions
 CHANNELS = ("panel", "telegram")
 AUTO_LOGIN_OFF = "auto_login_off"   # switch_plan reason: MT5_AUTO_LOGIN is off, the account is never switched
-RESTART_COOLDOWN_S = 120.0   # plain MT5 restart (panel button): at most one per two minutes
+RESTART_COOLDOWN_S = 180.0   # plain MT5 restart (panel button): at most one per three minutes (MT5 needs 1-3 min to come back)
 SWITCH_STATES = ("idle", "restarting", "waiting_for_account", "failed")
 _AUTO = object()   # _persist: record the account that is connected now (no switch)
 PENDING_ORDERS_WARNING = ("⚠️ Bu birimlerin bekleyen emirleri İPTAL EDİLMEZ ve dolabilir: önce panel/Telegram iptal "
@@ -780,6 +780,11 @@ class ModeControl:
             return ("auto_login_off", "otomatik giriş kapalı: canlıya geçmeden önce uzak ekrandan canlı hesaba girin "
                     "(ya da Hesap ve bağlantı sayfasından otomatik girişi açın); mod değişmedi / auto-login is off: "
                     "log in to the live account on the remote screen first (or turn auto-login on); mode unchanged", {})
+        if plan and plan["restart"] and self.terminal_restart_at is not None and \
+                self.clock() - self.terminal_restart_at < RESTART_COOLDOWN_S:
+            return ("restart_in_progress", "MT5 az önce yeniden başlatıldı, henüz açılıyor; birkaç dakika sonra "
+                    "deneyin; mod değişmedi / MT5 was just restarted and is still starting, retry in a few minutes; "
+                    "mode unchanged", {})
         if plan and plan["restart"] and not plan["restart_available"]:
             return ("terminal_restart_unavailable", "canlı hesap profiline geçmek için MT5 yeniden başlatılmalı ama "
                     "burada yapılamıyor (imajın içinde değil); mod değişmedi / the MT5 terminal cannot be restarted "

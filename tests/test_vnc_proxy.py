@@ -519,3 +519,11 @@ def test_idle_session_is_closed(tmp_path):
             assert proxy.active == 0
             await ui.aclose()
     run(go())
+
+
+def test_many_inline_scripts_are_all_split_out():
+    from mt5_trader.vnc_proxy import INLINE_NAME_RE, split_inline_scripts
+    html = b"".join(b"<script>var a%d=1</script>" % i for i in range(12))
+    page, scripts = split_inline_scripts(html, "vnc")
+    assert len(scripts) == 12 and b"<script>" not in page
+    assert INLINE_NAME_RE.match("vnc-inline-11.js")
