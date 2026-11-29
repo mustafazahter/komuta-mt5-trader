@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from stack_kit import env_bool, env_int, env_list, env_str, redact
 from stack_ui import Setting, UIUser, current_user, mount_ui, secret_store, settings_store
@@ -591,6 +591,23 @@ def make_prefs(trader, path: str | Path | None = None):
     return settings_store(schema, path or Path(s.data_dir) / "ui-settings.db")
 
 
+BRAND_FILES = {"logo.svg": "image/svg+xml", "logo.png": "image/png"}
+
+
+def mount_brand(app) -> None:
+    """Public ``/ui/brand/logo.svg|png`` (the app logo; favicon and iOS home-screen icon requests carry no cookie, so
+    they must not sit behind the sign-in). Registered before ``mount_ui`` so the kit's ``/ui/{path}`` catch-all does
+    not shadow it. Only the two fixed files are served."""
+
+    @app.get("/ui/brand/{name}", include_in_schema=False)
+    async def brand_asset(name: str):
+        kind = BRAND_FILES.get(name)
+        if kind is None:
+            return JSONResponse({"ok": False, "error": {"code": "not_found", "message": "not found"}}, status_code=404)
+        return FileResponse(UI_DIR / name, media_type=kind, headers={"Cache-Control": "public, max-age=3600",
+                                                                      "X-Content-Type-Options": "nosniff"})
+
+
 def mount_admin_ui(app, stack, *, config=None, data_path: str | Path | None = None, vnc_proxy=None,
                    http_transport=None, telegram_api_base: str = "https://api.telegram.org"):
     """Mount ``/ui`` on the bridge app (``create_app`` result). Returns the kit ``UIRuntime``."""
@@ -618,6 +635,7 @@ def mount_admin_ui(app, stack, *, config=None, data_path: str | Path | None = No
     _install_ring()
     # remote screen under /ui/vnc/ (off unless VNC_PROXY_ENABLED=true); registered before mount_ui so the
     # kit's /ui/{path} catch-all does not shadow it
+    mount_brand(app)
     vnc = vnc_proxy if vnc_proxy is not None else VncProxy()
     mount_vnc(app, vnc)
     install_log_filter()

@@ -571,6 +571,7 @@ aktarmada ve `tests/test_setup_api.py`'de denetlenir).
 
 | Konu | Koruma |
 |---|---|
+| Herkese açık dosyalar | `/ui/brand/logo.svg` ve `/ui/brand/logo.png` (uygulama logosu; sekme ve iOS ana ekran ikonu istekleri çerez taşımaz) girişsiz sunulan tek panel dosyalarıdır; `mount_brand` yalnızca bu iki adı sunar (testli). Kitin `/ui/_kit/` yolu eskisi gibi herkese açıktır. |
 | Yer | `/ui` yalnız köprü uygulamasına bağlanır; EA dinleyicisinde (127.0.0.1:8080, `/ea/sync`) `/ui` yoktur ve köprüde `/ea` yoktur (testli). |
 | Kimlik, `komuta` (varsayılan) | Yalnız `x-komuta-identity` JWT'si: ES256, yayımlanan anahtar kümesindeki `kid`, `iss=komuta-access`, `aud` = `UI_ALLOWED_HOSTS` (yoksa istek host'u), `exp`/`nbf`/`sid`/`sub`. `x-komuta-user-id`/`-email` başlıkları yok sayılır. Kimlik yoksa 403 + yönlendirme sayfası. `cryptography` paketi gerekir (bağımlılıklarda). |
 | Kimlik, `auto` (kod varsayılanı) | Geçerli bir iletilen `x-komuta-identity` yukarıdaki gibi giriş yaptırır; yoksa (ya da geçersizse) aşağıdaki `password` kuralları geçerlidir. |

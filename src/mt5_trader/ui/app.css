@@ -642,7 +642,7 @@ html.act-open { overflow: hidden; }
   --accent: #1f4fd8; --accent-hover: #1a42b8; --accent-ink: #ffffff; --accent-soft: #e3eaff; --accent-soft-ink: #1a3a9c;
   --focus: 0 0 0 3px rgba(31, 79, 216, 0.38);
   --bg: #f0f4ff; --bg-tint: #e6edff; --surface: #ffffff; --surface-2: #f5f8ff; --surface-3: #e4ebfb;
-  --ink: #0b1430; --ink-2: #34406a; --muted: #5f6b90;
+  --ink: #0b1430; --ink-2: #34406a; --muted: #55608a;
   --line: rgba(26, 58, 156, 0.11); --line-strong: rgba(26, 58, 156, 0.2);
   --platinum: #dbe4fb; --platinum-ink: #26346b;
 }
@@ -664,7 +664,6 @@ html.act-open { overflow: hidden; }
   --line: rgba(143, 176, 255, 0.12); --line-strong: rgba(143, 176, 255, 0.22);
   --platinum: #1d2a4d; --platinum-ink: #cfdbff;
 }
-.brand-mark { background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow-1); }
 .nav a[aria-current="page"], .subnav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent-soft-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent); }
 .nav a[aria-current="page"] .icon { color: var(--accent); }
 .nav a:hover { background: color-mix(in srgb, var(--accent) 9%, transparent); }
@@ -672,3 +671,9 @@ html.act-open { overflow: hidden; }
 .eyebrow { color: var(--accent); }
 .btn-restart .icon, .btn-vnc .icon { color: var(--accent); }
 .bottombar a[aria-current="page"] { color: var(--accent); }
+
+/* logo: the mark is a full square icon (logo.svg), no extra plate behind it */
+.brand-mark { width: 36px; height: 36px; border-radius: 10px; background: none; box-shadow: var(--shadow-1), 0 0 0 1px var(--line-strong); overflow: hidden; }
+.brand-mark img { display: block; width: 100%; height: 100%; }
+.topbar-logo { display: none; flex: none; width: 28px; height: 28px; border-radius: 8px; }
+@media (max-width: 860px) { .topbar-logo { display: block; } }

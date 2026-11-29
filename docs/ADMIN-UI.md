@@ -575,6 +575,7 @@ page lists. A secret is never in a response, a log line or an error message; the
 
 | Topic | Protection |
 |---|---|
+| Public files | `/ui/brand/logo.svg` and `/ui/brand/logo.png` (the app logo, favicon and iOS home-screen icon requests carry no cookie) are the only panel files served without sign-in; `mount_brand` serves exactly those two names (tested). The kit's `/ui/_kit/` is public as before. |
 | Place | `/ui` is attached only to the bridge app; the EA listener (127.0.0.1:8080, `/ea/sync`) has no `/ui` and the bridge has no `/ea` (tested). |
 | Identity, `komuta` (default) | Only the `x-komuta-identity` JWT: ES256, a `kid` in the published key set, `iss=komuta-access`, `aud` = `UI_ALLOWED_HOSTS` (otherwise the request host), `exp`/`nbf`/`sid`/`sub`. The `x-komuta-user-id`/`-email` headers are ignored. With no identity, 403 + a redirect page. The `cryptography` package is required (it is in the dependencies). |
 | Identity, `auto` (code default) | A valid forwarded `x-komuta-identity` signs in as above; without one (or with an invalid one) the `password` rules below apply. |

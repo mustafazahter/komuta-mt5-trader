@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="mt5-trader">
+  <title>mt5-trader</title>
+  <rect width="64" height="64" rx="15" fill="#1f4fd8"/>
+  <g stroke="#ffffff" stroke-width="2.6" stroke-linecap="round">
+    <line x1="18" y1="26" x2="18" y2="50" opacity=".62"/>
+    <line x1="32" y1="17" x2="32" y2="46" opacity=".82"/>
+    <line x1="46" y1="9" x2="46" y2="38"/>
+  </g>
+  <rect x="13.5" y="33" width="9" height="12" rx="2.4" fill="#ffffff" opacity=".62"/>
+  <rect x="27.5" y="23" width="9" height="16" rx="2.4" fill="#ffffff" opacity=".82"/>
+  <rect x="41.5" y="14" width="9" height="19" rx="2.4" fill="#ffffff"/>
+  <path d="M10 54h44" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" opacity=".35"/>
+</svg>

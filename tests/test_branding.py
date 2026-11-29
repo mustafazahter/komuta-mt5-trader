@@ -1,0 +1,49 @@
+"""Logo + favicon: every panel page links the icon and the files exist and are served."""
+import re
+from pathlib import Path
+
+from conftest import run
+from test_ui import UI
+
+UI_DIR = Path(__file__).resolve().parent.parent / "src" / "mt5_trader" / "ui"
+
+
+def test_logo_files_exist_and_are_wellformed():
+    svg = (UI_DIR / "logo.svg").read_text(encoding="utf-8")
+    assert svg.startswith("<svg") and 'viewBox="0 0 64 64"' in svg and "<script" not in svg.lower()
+    png = (UI_DIR / "logo.png").read_bytes()
+    assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) < 60_000
+    assert png[25] == 2, "apple-touch icon must be opaque RGB (no alpha, no black corners on iOS)"
+
+
+def test_every_page_links_the_icon_and_uses_the_logo_in_the_brand():
+    pages = sorted(UI_DIR.glob("*.html"))
+    assert len(pages) == 8
+    for p in pages:
+        html = p.read_text(encoding="utf-8")
+        assert re.search(r'<link rel="icon" type="image/svg\+xml" href="/ui/brand/logo\.svg">', html), p.name
+        assert 'rel="apple-touch-icon" href="/ui/brand/logo.png"' in html, p.name
+        assert '<span class="brand-mark"><img src="/ui/brand/logo.svg"' in html, p.name
+
+
+def test_topbar_shows_the_logo_on_phones():
+    for p in sorted(UI_DIR.glob("*.html")):
+        html = p.read_text(encoding="utf-8")
+        assert '<img class="topbar-logo" src="/ui/brand/logo.svg" alt=""' in html, p.name
+    css = (UI_DIR / "app.css").read_text(encoding="utf-8")
+    assert ".topbar-logo { display: none;" in css and "@media (max-width: 860px) { .topbar-logo { display: block; } }" in css
+
+
+def test_logo_is_public_without_a_cookie_and_nothing_else_is(tmp_path):
+    async def go():
+        ui = UI(tmp_path)                                        # not signed in
+        for name, kind in (("logo.svg", "image/svg+xml"), ("logo.png", "image/png")):
+            r = await ui.client.get(f"/ui/brand/{name}", follow_redirects=False)
+            assert r.status_code == 200 and r.headers["content-type"].startswith(kind), name
+            assert r.headers["x-content-type-options"] == "nosniff"
+        for bad in ("secret.txt", "..%2fapp.css", "app.css", "logo.svg.bak"):
+            r = await ui.client.get(f"/ui/brand/{bad}", follow_redirects=False)
+            assert r.status_code in (303, 404), bad      # 303 = the signed-in catch-all, never a file
+        assert (await ui.client.get("/ui/app.css", follow_redirects=False)).status_code in (301, 302, 303, 307, 401, 403)
+        await ui.aclose()
+    run(go())
