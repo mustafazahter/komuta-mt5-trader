@@ -635,3 +635,40 @@ html.act-open { overflow: hidden; }
 .wiz-switch-label { font-weight: 620; cursor: pointer; }
 .wiz-switch-card .hint { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .wiz-acc, .wiz-acc > summary::after { transition: none; } }
+
+/* ------------------------------------------------------------------ theme: cobalt (owner's choice; replaces the kit's steel blue for this app only).
+   Not only the accent: the neutrals lean blue too, so the page reads as coloured instead of grey. Danger / success stay as they are. */
+:root {
+  --accent: #1f4fd8; --accent-hover: #1a42b8; --accent-ink: #ffffff; --accent-soft: #e3eaff; --accent-soft-ink: #1a3a9c;
+  --focus: 0 0 0 3px rgba(31, 79, 216, 0.38);
+  --bg: #f0f4ff; --bg-tint: #e6edff; --surface: #ffffff; --surface-2: #f5f8ff; --surface-3: #e4ebfb;
+  --ink: #0b1430; --ink-2: #34406a; --muted: #5f6b90;
+  --line: rgba(26, 58, 156, 0.11); --line-strong: rgba(26, 58, 156, 0.2);
+  --platinum: #dbe4fb; --platinum-ink: #26346b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --accent: #8fb0ff; --accent-hover: #a9c3ff; --accent-ink: #0a0d11; --accent-soft: #172652; --accent-soft-ink: #c3d4ff;
+    --focus: 0 0 0 3px rgba(143, 176, 255, 0.45);
+    --bg: #080c1a; --bg-tint: #0b1124; --surface: #101830; --surface-2: #141d38; --surface-3: #1b2748;
+    --ink: #e8eeff; --ink-2: #b4c0e6; --muted: #8b98c2;
+    --line: rgba(143, 176, 255, 0.12); --line-strong: rgba(143, 176, 255, 0.22);
+    --platinum: #1d2a4d; --platinum-ink: #cfdbff;
+  }
+}
+:root[data-theme="dark"] {
+  --accent: #8fb0ff; --accent-hover: #a9c3ff; --accent-ink: #0a0d11; --accent-soft: #172652; --accent-soft-ink: #c3d4ff;
+  --focus: 0 0 0 3px rgba(143, 176, 255, 0.45);
+  --bg: #080c1a; --bg-tint: #0b1124; --surface: #101830; --surface-2: #141d38; --surface-3: #1b2748;
+  --ink: #e8eeff; --ink-2: #b4c0e6; --muted: #8b98c2;
+  --line: rgba(143, 176, 255, 0.12); --line-strong: rgba(143, 176, 255, 0.22);
+  --platinum: #1d2a4d; --platinum-ink: #cfdbff;
+}
+.brand-mark { background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow-1); }
+.nav a[aria-current="page"], .subnav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent-soft-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent); }
+.nav a[aria-current="page"] .icon { color: var(--accent); }
+.nav a:hover { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.segmented button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-soft-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent); font-weight: 640; }
+.eyebrow { color: var(--accent); }
+.btn-restart .icon, .btn-vnc .icon { color: var(--accent); }
+.bottombar a[aria-current="page"] { color: var(--accent); }
