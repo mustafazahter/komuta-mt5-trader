@@ -78,16 +78,22 @@ def test_unreadable_or_unknown_format_is_kept(tmp_path):
     broken = put(tmp_path, "chart02.chr", "", enc="utf-8")
     bad_bytes = tmp_path / "Profiles" / "Charts" / "Default" / "chart03.chr"
     bad_bytes.write_bytes(b"\xff\xfe\x00\xd8\x00")        # broken UTF-16
-    assert run(tmp_path) == 0                             # an unreadable file may hold the EA: nothing is touched
+    assert run(tmp_path) == 10        # nothing deleted, but the EA chart is still added (the EA lock stops a 2nd copy)
     assert odd.exists() and broken.exists() and bad_bytes.exists()
 
 
 def test_unreadable_file_blocks_deletion_of_blank_copies(tmp_path):
+    import os
     blank = put(tmp_path, "chart01.chr", chr_text())
-    bad_bytes = tmp_path / "Profiles" / "Charts" / "Default" / "chart02.chr"
-    bad_bytes.write_bytes(b"\xff\xfe\x00\xd8\x00")
-    assert run(tmp_path) == 0 and blank.exists() and bad_bytes.exists()
-
+    locked = put(tmp_path, "chart02.chr", chr_text(ea="KomutaBridgeEA"))
+    locked.chmod(0)                                       # cannot be read: it might hold the EA
+    try:
+        if os.access(locked, os.R_OK):
+            import pytest
+            pytest.skip("running as root: chmod 0 does not stop reading")
+        assert run(tmp_path) == 10 and blank.exists() and locked.exists()   # delete nothing, still add the EA chart
+    finally:
+        locked.chmod(0o644)
 
 def test_blank_copy_is_moved_to_a_backup_not_destroyed(tmp_path):
     blank = put(tmp_path, "chart01.chr", chr_text())
@@ -141,3 +147,21 @@ def test_start_script_uses_the_helper_and_keeps_the_fallback():
     assert "ea_charts" in sh                              # the old detection stays as the fallback
     for df in ("Dockerfile", "deploy/combined/Dockerfile"):
         assert "chart-tidy.py" in (Path(__file__).resolve().parent.parent / df).read_text()
+
+
+def test_half_written_utf16_file_is_read_and_never_blocks_the_ea_chart(tmp_path):
+    """Regression: MT5 killed by SIGTERM leaves a chart file with an odd byte count. It was read as 'unreadable', the
+    helper answered 'EA may be there' (exit 0), no EA chart was opened and the EA never connected."""
+    d = tmp_path / "Profiles" / "Charts" / "Default"
+    d.mkdir(parents=True)
+    f = d / "chart01.chr"
+    f.write_bytes(chr_text().encode("utf-16")[:-1])
+    assert tidy.read_chr(f) is not None
+    assert run(tmp_path) == 10                            # blank default copy: the EA chart is opened
+
+
+def test_exit_0_only_when_the_ea_is_really_in_a_saved_chart(tmp_path):
+    put(tmp_path, "chart01.chr", chr_text())
+    assert run(tmp_path) != 0
+    put(tmp_path, "chart03.chr", chr_text(ea="KomutaBridgeEA"))
+    assert run(tmp_path) == 0

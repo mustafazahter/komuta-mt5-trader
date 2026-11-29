@@ -25,17 +25,13 @@ def read_chr(path: Path) -> str | None:
         raw = path.read_bytes()
     except OSError:
         return None
+    # MT5 SIGTERM ile öldürülünce dosyayı yarım (tek sayıda bayt) bırakabilir: son eksik bayt atılır, bozuk
+    # karakterler yer tutucuya döner; dosya yine okunur (yarım dosya = süslenmemiş sayılabilir)
     if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
-        try:
-            return raw.decode("utf-16")
-        except UnicodeDecodeError:
-            return None
+        return raw[: len(raw) // 2 * 2].decode("utf-16", errors="replace")
     # BOM'suz UTF-16LE: her ikinci bayt sıfır
     if len(raw) > 8 and raw[1:8:2] == b"\x00\x00\x00\x00":
-        try:
-            return raw.decode("utf-16-le")
-        except UnicodeDecodeError:
-            return None
+        return raw[: len(raw) // 2 * 2].decode("utf-16-le", errors="replace")
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -131,9 +127,10 @@ def main(argv: list[str]) -> int:
         print(f"{ea_name} kayıtlı düzende var: grafik eklenmez, hiçbir şey silinmez")
         return 0
     if any(p is None for p in info.values()):
-        # okunamayan bir dosya EA'yı taşıyor olabilir: bilinmiyorsa hiçbir şey silme, yeni grafik de ekletme
-        print("okunamayan grafik dosyası var: EA'nın orada olması mümkün, hiçbir şey silinmez")
-        return 0
+        # okunamayan bir dosya EA'yı taşıyor olabilir: hiçbir şey silinmez. Yine de EA grafiği eklenir (çıkış 10):
+        # EA yoksa bağlantı hiç kurulmaz; varsa ikinci kopya EA'nın tek-kopya kilidiyle kendini durdurur.
+        print("okunamayan grafik dosyası var: hiçbir şey silinmez; EA grafiği yine eklenir (ikinci kopya kendini durdurur)")
+        return 10
     removed = 0
     for f, p in info.items():
         if p is None:
