@@ -47,3 +47,9 @@ def test_logo_is_public_without_a_cookie_and_nothing_else_is(tmp_path):
         assert (await ui.client.get("/ui/app.css", follow_redirects=False)).status_code in (301, 302, 303, 307, 401, 403)
         await ui.aclose()
     run(go())
+
+
+def test_no_endless_animation_on_the_overview_cards():
+    """The live-EA halo (infinite kui-pulse) made the 'Bağlı' card flicker while hovering the quick-action buttons."""
+    css = (UI_DIR / "app.css").read_text(encoding="utf-8")
+    assert not re.search(r"animation:[^;}]*infinite", css) and "kui-pulse 2" not in css

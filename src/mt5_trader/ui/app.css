@@ -221,8 +221,8 @@ html { scroll-padding-top: calc(var(--topbar) + var(--kui-banner-offset, 0px) + 
 @media (prefers-reduced-motion: no-preference) {
   .enter { animation-duration: 280ms; }
   .enter-2 { animation-delay: 40ms; } .enter-3 { animation-delay: 80ms; } .enter-4 { animation-delay: 120ms; }
-  /* live EA: a calm halo; every other status dot stays still */
-  .dot-success.dot-live::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--success); animation: kui-pulse 2.4s var(--ease-out) infinite; }
+  /* no endless halo on the live EA dot (the kit keeps status dots still): an infinite transform animation inside a
+     card made Chrome repaint and flicker the "Bağlı" card while the pointer moved over the quick-action buttons */
 }
 @media (prefers-reduced-motion: reduce) {
   .meter-fill, .mode-pill { transition: none; }
