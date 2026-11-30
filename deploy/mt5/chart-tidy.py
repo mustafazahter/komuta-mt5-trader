@@ -101,17 +101,39 @@ def backup_root(chr_path: Path) -> Path:
 SUFFIX_RE = re.compile(r"^[A-Za-z0-9._#+-]{1,5}$")
 
 
-def symbol_candidates(base: str, roots: list[Path]) -> list[tuple[float, str]]:
-    """``(mtime, symbol)`` for every symbol this MT5 has seen whose name is ``base`` or ``base`` + a short broker
-    suffix (``XAUUSDm``, ``XAUUSD.r``, ``XAUUSD#``): saved charts and the per-symbol history folders MT5 creates
-    after a login (``Bases/<server>/history/<symbol>``)."""
-    want = base.strip().upper()
-    found: dict[str, float] = {}
+FAILED_RE = re.compile(r"initializing of \S+ \(([^,()]+),[^)]*\) failed[^\n]*symbol synchronization timeout", re.I)
 
-    def consider(name: str, mtime: float) -> None:
+
+def failed_symbols(roots: list[Path], ea_name: str = "") -> set[str]:
+    """Symbols MT5 could not open for an EA ("initializing of <EA> (<symbol>,H1) failed ... symbol synchronization
+    timeout") in the newest terminal journals (``<MT5>/logs/*.log``, UTF-16)."""
+    out: set[str] = set()
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for logs in (root / "logs", root / "Logs"):
+            if not logs.is_dir():
+                continue
+            files = sorted(logs.glob("*.log"), key=lambda f: f.stat().st_mtime, reverse=True)[:3]
+            for f in files:
+                text = read_chr(f) or ""
+                for m in FAILED_RE.finditer(text):
+                    if not ea_name or ea_name in m.group(0):
+                        out.add(m.group(1).strip())
+    return out
+
+
+def symbol_candidates(base: str, roots: list[Path]) -> dict[str, list[tuple[float, str]]]:
+    """Every symbol this MT5 has seen whose name is ``base`` or ``base`` + a short broker suffix (``XAUUSDm``,
+    ``XAUUSD.r``, ``XAUUSD#``), newest first, by source: ``charts`` (saved charts: the account really has it) and
+    ``history`` (``Bases/<server>/history/<symbol>``; MT5 may create one even for a symbol it then cannot open)."""
+    want = base.strip().upper()
+    found: dict[str, dict[str, float]] = {"charts": {}, "history": {}}
+
+    def consider(src: str, name: str, mtime: float) -> None:
         up = name.upper()
         if up == want or (up.startswith(want) and SUFFIX_RE.match(name[len(want):])):
-            found[name] = max(found.get(name, 0.0), mtime)
+            found[src][name] = max(found[src].get(name, 0.0), mtime)
 
     for f in find_chr(roots):
         text = read_chr(f)
@@ -119,7 +141,7 @@ def symbol_candidates(base: str, roots: list[Path]) -> list[tuple[float, str]]:
             sym = parse(text)["symbol"]
             if sym:
                 try:
-                    consider(sym, f.stat().st_mtime)
+                    consider("charts", sym, f.stat().st_mtime)
                 except OSError:
                     pass
     for root in roots:
@@ -130,25 +152,36 @@ def symbol_candidates(base: str, roots: list[Path]) -> list[tuple[float, str]]:
             if low.endswith("/history") and "/bases/" in low + "/":
                 for d in dirs:
                     try:
-                        consider(d, (Path(dirpath) / d).stat().st_mtime)
+                        consider("history", d, (Path(dirpath) / d).stat().st_mtime)
                     except OSError:
                         pass
                 dirs[:] = []
-    return sorted(((t, n) for n, t in found.items()), reverse=True)
+    return {k: sorted(((t, n) for n, t in v.items()), reverse=True) for k, v in found.items()}
 
 
-def resolve_symbol(base: str, roots: list[Path]) -> str:
-    """The symbol the EA chart should open. A broker that lists gold as ``XAUUSDm`` has no ``XAUUSD``: MT5 then fails
-    the EA with "symbol synchronization timeout" and the EA never connects. Exact name if this MT5 has seen it,
-    else the most recently used suffixed name, else ``base`` unchanged."""
+def resolve_symbol(base: str, roots: list[Path], ea_name: str = "", notes: list[str] | None = None) -> str:
+    """The symbol the EA chart should open. A broker that lists gold as ``XAUUSDm`` has no ``XAUUSD``: MT5 then drops
+    the EA with "symbol synchronization timeout" and the EA never connects. Order: a name the journal shows MT5 could
+    not open is never chosen; the exact name, then a suffixed name from a saved chart (newest), then one from the
+    history folders; else ``base`` unchanged."""
+    notes = notes if notes is not None else []
+    failed = failed_symbols(roots, ea_name)
     cands = symbol_candidates(base, roots)
-    names = [n for _, n in cands]
-    if base in names:
-        return base
-    for name in names:
-        if name.upper() == base.strip().upper():
-            return name
-    return names[0] if names else base
+    charts = [n for _, n in cands["charts"] if n not in failed]
+    history = [n for _, n in cands["history"] if n not in failed]
+    notes.append(f"aday: grafik={charts or '-'} gecmis={history or '-'} acilamayan={sorted(failed) or '-'}")
+    for pool in (charts, history):
+        if base in pool:
+            return base
+    for pool in (charts, history):
+        for name in pool:
+            if name.upper() == base.strip().upper():
+                return name
+    if charts:
+        return charts[0]
+    if history:
+        return history[0]
+    return base
 
 
 def main(argv: list[str]) -> int:
@@ -156,7 +189,12 @@ def main(argv: list[str]) -> int:
         if len(argv) < 3:
             print("kullanım: chart-tidy.py resolve <sembol> <klasör>...", file=sys.stderr)
             return 1
-        print(resolve_symbol(argv[1], [Path(a) for a in argv[2:]]))
+        notes: list[str] = []
+        ea = os.environ.get("EA_NAME", "")
+        chosen = resolve_symbol(argv[1], [Path(a) for a in argv[2:]], ea, notes)
+        for n in notes:
+            print(n)
+        print(chosen)                      # the last line is the symbol (start-mt5.sh reads it)
         return 0
     if len(argv) < 3:
         print("kullanım: chart-tidy.py <sembol> <ea-adı> <klasör>...", file=sys.stderr)

@@ -173,7 +173,7 @@ def test_resolve_uses_the_broker_suffixed_name_this_mt5_has_seen(tmp_path):
     put(tmp_path, "chart01.chr", chr_text(symbol="XAUUSDm"))
     assert tidy.resolve_symbol("XAUUSD", [tmp_path]) == "XAUUSDm"
     r = subprocess.run([sys.executable, str(SCRIPT), "resolve", "XAUUSD", str(tmp_path)], capture_output=True, text=True)
-    assert r.returncode == 0 and r.stdout.strip() == "XAUUSDm"
+    assert r.returncode == 0 and r.stdout.strip().splitlines()[-1] == "XAUUSDm"
 
 
 def test_resolve_reads_history_folders_and_prefers_the_exact_name(tmp_path):
@@ -195,3 +195,32 @@ def test_resolve_ignores_other_symbols_and_keeps_the_name_when_nothing_is_known(
 def test_start_script_resolves_the_chart_symbol_unless_it_is_set():
     sh = (SCRIPT.parent / "start-mt5.sh").read_text(encoding="utf-8")
     assert 'chart-tidy.py resolve "$CHART_SYMBOL"' in sh and '[ -z "${EA_CHART_SYMBOL:-}" ]' in sh
+
+
+def test_a_symbol_the_journal_shows_mt5_could_not_open_is_never_chosen(tmp_path):
+    """Live: MT5 keeps a history folder for XAUUSD after failing to open it, so 'exact name wins' kept choosing it."""
+    (tmp_path / "Bases" / "Exness-MT5Trial16" / "history" / "XAUUSD").mkdir(parents=True)
+    put(tmp_path, "chart01.chr", chr_text(symbol="XAUUSDm"))
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    (logs / "20261130.log").write_bytes(
+        "NR\t2\t12:35:19.237\tExperts\tinitializing of KomutaBridgeEA (XAUUSD,H1) failed with code 0 "
+        "(symbol synchronization timeout)\r\n".encode("utf-16"))
+    notes = []
+    assert tidy.resolve_symbol("XAUUSD", [tmp_path], "KomutaBridgeEA", notes) == "XAUUSDm"
+    assert "acilamayan=['XAUUSD']" in notes[0]
+    assert tidy.failed_symbols([tmp_path], "OtherEA") == set()
+
+
+def test_a_saved_chart_beats_a_history_folder(tmp_path):
+    hist = tmp_path / "Bases" / "Srv" / "history"
+    (hist / "XAUUSD.r").mkdir(parents=True)
+    put(tmp_path, "chart01.chr", chr_text(symbol="XAUUSDm"))
+    assert tidy.resolve_symbol("XAUUSD", [tmp_path]) == "XAUUSDm"
+
+
+def test_resolve_cli_prints_notes_then_the_symbol_last(tmp_path):
+    put(tmp_path, "chart01.chr", chr_text(symbol="XAUUSDm"))
+    r = subprocess.run([sys.executable, str(SCRIPT), "resolve", "XAUUSD", str(tmp_path)], capture_output=True, text=True)
+    lines = r.stdout.strip().splitlines()
+    assert lines[-1] == "XAUUSDm" and lines[0].startswith("aday:")
