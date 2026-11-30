@@ -82,7 +82,7 @@ umask 077
   echo "TELEGRAM_BOT_TOKEN=$TELEGRAM_BOT_TOKEN"
   echo "ALLOWED_CHAT_IDS=$ALLOWED_CHAT_IDS"
   echo "PASSWORD=$PASSWORD"
-  echo "EXNESS_SERVERS=1"
+  echo "BROKER_SERVERS=auto"
 } > .env
 
 echo

@@ -126,8 +126,8 @@ services:
         value: "true"             # uzak ekran panelden: /ui/vnc/ (giriş + tek kullanımlık anahtar + VNC şifresi)
       - name: BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP
         value: "true"             # açık köprüde "confirmed:true" kısayolu KAPALI: her işlem önizleme + confirm_id
-      - name: EXNESS_SERVERS
-        value: "1"                # Exness sunucu listesini bir kez içe aktar (başka aracı kurumda 0)
+      - name: BROKER_SERVERS
+        value: auto               # aracı kurum sunucu listesi: auto (giriş sunucusundan bulur) | kurum adı (exness, xm...) | 0 kapalı
       - name: LOG_LEVEL
         value: INFO
       - name: TZ

@@ -200,7 +200,7 @@ Run MT5's algo trading from Telegram, in two layers behind one guard:
 | `MAX_RISK_PERCENT` | `2` | max % of balance lost at the SL |
 | `HTTP_HOST` / `HTTP_PORT` | `127.0.0.1` / `8081` | bridge + MCP |
 | `EA_PORT` | `8080` | EA listener (always 127.0.0.1) |
-| `EXNESS_SERVERS` | `1` | import Exness's server list once |
+| `BROKER_SERVERS` | `auto` | import the broker's MT5 server list once: `auto` (from the login server), a broker key (`exness`, `xm`, …) or `0` |
 | `MT5_LOGIN` / `MT5_PASSWORD` / `MT5_SERVER` | — | optional automatic login (password as a Secret) |
 | `WEBHOOKS_OUT_URL` / `_SECRET` | — | event webhook |
 | `CMD_TTL_S` | `30` | lifetime of a command that cannot be sent |
@@ -378,9 +378,9 @@ A bare number is a price: a pending order is placed (a limit if below the market
 Not with the default `MODE=demo`: the EA checks the account type, and so does the core. Live needs `MODE=live` + `LIVE_ACK=I-ACCEPT-THE-RISK`.
 </details>
 
-<details><summary><b>I cannot find my Exness server.</b></summary>
+<details><summary><b>I cannot find my broker's server.</b></summary>
 
-`EXNESS_SERVERS=1` (the default) imports the server list on first start. Log: `Exness sunucu listesi kopyalandı` (Exness server list copied). See [SETUP §6](docs/SETUP.md#6-exness-and-the-server-list).
+`BROKER_SERVERS=auto` (the default) finds the broker from the login server and imports its server list once; for a VNC-only login set the broker by name, for example `BROKER_SERVERS=exness`. Log: `… sunucu listesi kopyalandı` (server list copied). See [SETUP §6](docs/SETUP.md#6-broker-server-list).
 </details>
 
 <details><summary><b>Can Claude open trades for me?</b></summary>

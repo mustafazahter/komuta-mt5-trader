@@ -44,6 +44,18 @@ from .actions_api import ActionEngine, build_actions_router
 from .config import parse_aliases
 from .vnc_proxy import VncProxy, install_log_filter, mount_vnc
 
+
+def broker_servers_setting() -> str:
+    """The effective BROKER_SERVERS value, as deploy/mt5/start-mt5.sh reads it: ``auto`` (the default), a broker key
+    (``exness``) or ``0``. The old EXNESS_SERVERS counts only while BROKER_SERVERS is empty (1 -> exness, else 0)."""
+    value = os.environ.get("BROKER_SERVERS", "").strip()
+    if value:
+        return value[:40]
+    legacy = os.environ.get("EXNESS_SERVERS", "").strip()
+    if legacy:
+        return "exness" if legacy == "1" else "0"
+    return "auto"
+
 log = logging.getLogger("mt5_trader.ui")
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
@@ -348,7 +360,7 @@ def build_router(stack, trader, algo, *, prefs, secrets, vnc=None, actions=None)
                         "account_known": bool(a), "trade_mode": a.get("trade_mode"), "server": a.get("server") or "",
                         "terminal_trade_allowed": a.get("terminal_trade_allowed"),
                         "trade_allowed": a.get("trade_allowed"),
-                        "exness_servers": env_bool("EXNESS_SERVERS", False),
+                        "broker_servers": broker_servers_setting(),
                         "default_symbol": s.default_symbol},
                 "ea_build": ea_build_status(),
                 "mode": s.effective_mode}

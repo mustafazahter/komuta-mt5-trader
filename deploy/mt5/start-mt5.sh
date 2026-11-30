@@ -5,7 +5,7 @@
 #   - önek sahipliği (kalıcı diskin kökü başka uid'ye ait olabilir), Mono/Gecko sorusuz önek
 #   - Windows 11 sürüm kaydı (MT5 kopya korumasının Wine'da yanlış "debugger" algısı; Wine >= 11.6)
 #   - Wine sürümü değişince / MT5 yarım kalınca öneki bir kez baştan kurma
-#   - Exness sunucu listesi (servers.dat) Exness'in kendi MT5 kurulumundan, en fazla 3 deneme + saklanan kopya
+#   - aracı kurum sunucu listesi (servers.dat) kurumun kendi MT5 kurulumundan (BROKER_SERVERS), en fazla 3 deneme + saklanan kopya
 #   - MT5 ayar klasörü adı "config" (büyük/küçük harf), common.ini'ye WebRequest izni (mt5-settings.py)
 #   - başlangıç dosyası /tmp'de (şifre içerebilir), 60 sn sonra silinir
 #   - EA grafikte yoksa bir kez bağlanır; ikinci kopya açılmaz; düzgün kapatma (grafik düzeni kaydedilir)
@@ -83,61 +83,95 @@ if [ ! -e "$MT5_EXE" ]; then
     rm -f /tmp/mt5setup.exe
 fi
 
-# Exness sunucu listesi. Temiz bir MT5 kurulumunda Exness sunucuları yoktur ve sunucu adı tanınmaz;
-# giriş denenmez. Exness'in kendi MT5 kurulumu sunucularıyla gelir: bir kez kurulur, onun servers.dat
-# dosyası bu terminalin ayar klasörüne kopyalanır. En fazla 3 kez denenir (kurulum HTTPS ister).
-# EXNESS_SERVERS=0 ile kapatılır (başka aracı kurumda gerekmez).
-exness_servers() {
-    local done="$STATE/.exness-servers-v2" tries="$STATE/.exness-servers-tries" n src pf
-    local keep="$STATE/exness-servers.dat"
-    [ "${EXNESS_SERVERS:-1}" = "1" ] || return 0
+# Aracı kurum sunucu listesi (BROKER_SERVERS). Temiz bir MT5 kurulumunda bazı kurumların (ör. Exness) sunucuları
+# yoktur; sunucu adı tanınmaz ve giriş denenmez. Kurumun kendi MT5 kurulumu sunucularıyla gelir: bir kez kurulur,
+# onun servers.dat dosyası bu terminalin ayar klasörüne kopyalanır ve saklanır. Kurum ve kurulum adresi
+# broker-symbols.json listesinden gelir (chart-tidy.py broker). Değerler:
+#   auto (varsayılan) = giriş sunucusundan (startup.ini Server=, MT5_SERVER, yoksa MT5 günlüğündeki son giriş denemesi)
+#                       kurum bulunursa onun listesi; yoksa hiçbir şey
+#   <anahtar> (exness, xm, hfm, ...) = o kurumun listesi;  0 = kapalı.
+# Eski ad: BROKER_SERVERS boşsa EXNESS_SERVERS=1 -> exness, EXNESS_SERVERS=0 -> 0.
+# Kurum başına en fazla 3 deneme (kurulum HTTPS ister); liste kaybolursa saklanan kopyadan geri konur.
+broker_servers() {
+    local setting="${BROKER_SERVERS:-}" line reason key name url done tries keep n pf stamp src exe
+    if [ -z "$setting" ] && [ -n "${EXNESS_SERVERS:-}" ]; then
+        if [ "$EXNESS_SERVERS" = "1" ]; then setting="exness"; else setting="0"; fi
+    fi
+    setting="${setting:-auto}"
+    [ -f /komuta/chart-tidy.py ] || return 0
+    line="$(BROKER_LOG_ROOT="$MT5_DIR" python3 /komuta/chart-tidy.py broker "$setting" \
+        "$(grep -a -m1 '^Server=' "$INI_DIR/startup.ini" 2>/dev/null | cut -d= -f2- | tr -d '\r')" \
+        "${MT5_SERVER:-}" 2>/dev/null | tail -n 1)"
+    IFS=$'\t' read -r reason key name url <<< "$line"
+    case "$reason" in
+        off) return 0 ;;
+        auto:no-server) log "aracı kurum sunucu listesi: giriş sunucusu bilinmiyor, içe aktarma yok (BROKER_SERVERS=auto)"; return 0 ;;
+        auto:none) log "aracı kurum sunucu listesi: sunucu listede yok, içe aktarma yok (gerekirse MT5'te Dosya > Hesap Aç ile kurumu ara)"; return 0 ;;
+        unknown) log "UYARI: BROKER_SERVERS=$setting tanınmadı; içe aktarma yok"; return 0 ;;
+        auto:*|set) ;;
+        *) return 0 ;;
+    esac
+    [ -n "$key" ] || return 0
+    done="$STATE/.broker-servers-$key"
+    keep="$STATE/broker-servers-$key.dat"
+    tries="$STATE/.broker-servers-$key-tries"
+    # eski Exness işaretleri (EXNESS_SERVERS dönemi) yeni adlara taşınır
+    if [ "$key" = "exness" ]; then
+        [ -f "$STATE/.exness-servers-v2" ] && [ ! -f "$done" ] && touch "$done"
+        [ -f "$STATE/exness-servers.dat" ] && [ ! -f "$keep" ] && cp -f "$STATE/exness-servers.dat" "$keep"
+    fi
     if [ -f "$done" ]; then
         # sunucu listesi kaybolduysa (ör. ayar klasörü sıfırlandı) saklanan kopyadan geri konur
         if [ ! -f "$CFG/servers.dat" ] && [ -f "$keep" ]; then
-            cp -f "$keep" "$CFG/servers.dat" && log "Exness sunucu listesi saklanan kopyadan geri kondu"
+            cp -f "$keep" "$CFG/servers.dat" && log "$name sunucu listesi saklanan kopyadan geri kondu"
         elif [ ! -f "$keep" ] && [ -f "$CFG/servers.dat" ]; then
             cp -f "$CFG/servers.dat" "$keep"
         fi
+        return 0
+    fi
+    if [ -z "$url" ]; then
+        log "aracı kurum sunucu listesi: $name için doğrulanmış kurulum adresi yok; MT5'te Dosya > Hesap Aç ile kurumu ara"
         return 0
     fi
     n=$(cat "$tries" 2>/dev/null || echo 0)
     [ "$n" -ge 3 ] && return 0
     echo $((n + 1)) > "$tries"
     pf="$PREFIX/drive_c/Program Files"
+    exe="/tmp/$(basename "$url")"
+    stamp="$STATE/.broker-servers-stamp"
+    touch "$stamp"
+    # yalnız bu kurulumdan sonra oluşan servers.dat sayılır (daha önce kurulmuş başka bir kurumunki değil)
     find_src() {
-        find "$pf" -ipath '*/config/servers.dat' ! -path "$MT5_DIR/*" -printf '%T@ %p\n' 2>/dev/null \
+        find "$pf" -ipath '*/config/servers.dat' ! -path "$MT5_DIR/*" -newer "$stamp" -printf '%T@ %p\n' 2>/dev/null \
             | sort -rn | head -n 1 | cut -d' ' -f2-
     }
-    src="$(find_src)"
-    if [ -z "$src" ]; then
-        log "Exness MT5 kurulumu indiriliyor (yalnız sunucu listesi için; deneme $((n + 1))/3)"
-        if ! curl -fsSL -o /tmp/exness5setup.exe \
-            https://download.mql5.com/cdn/web/exness.technologies.ltd/mt5/exness5setup.exe; then
-            log "UYARI: Exness kurulumu indirilemedi"
-            return 0
-        fi
-        WINEDEBUG=-all wine /tmp/exness5setup.exe /auto >/dev/null 2>&1 &
-        # kurulum bitince Exness terminali kendiliğinden açılır; sunucu listesi oluşunca kapatılır
-        for _ in $(seq 1 60); do
-            src="$(find_src)"
-            [ -n "$src" ] && break
-            sleep 10
-        done
-        sleep 20
-        timeout 15 wine taskkill /f /im terminal64.exe >/dev/null 2>&1
-        timeout 15 wine taskkill /f /im exness5setup.exe >/dev/null 2>&1
-        wineserver -k >/dev/null 2>&1
-        rm -f /tmp/exness5setup.exe
-        src="$(find_src)"
+    log "$name MT5 kurulumu indiriliyor (yalnız sunucu listesi için; deneme $((n + 1))/3)"
+    if ! curl -fsSL -o "$exe" "$url"; then
+        log "UYARI: $name kurulumu indirilemedi"
+        return 0
     fi
+    WINEDEBUG=-all wine "$exe" /auto >/dev/null 2>&1 &
+    # kurulum bitince kurumun terminali kendiliğinden açılır; sunucu listesi oluşunca kapatılır
+    src=""
+    for _ in $(seq 1 60); do
+        src="$(find_src)"
+        [ -n "$src" ] && break
+        sleep 10
+    done
+    sleep 20
+    timeout 15 wine taskkill /f /im terminal64.exe >/dev/null 2>&1
+    timeout 15 wine taskkill /f /im "$(basename "$exe")" >/dev/null 2>&1
+    wineserver -k >/dev/null 2>&1
+    rm -f "$exe"
+    src="$(find_src)"
     if [ -n "$src" ] && [ -f "$src" ]; then
         [ -f "$CFG/servers.dat" ] && cp -f "$CFG/servers.dat" "$CFG/servers.dat.bak"
         cp -f "$src" "$CFG/servers.dat"
         cp -f "$src" "$keep"
         touch "$done"
-        log "Exness sunucu listesi kopyalandı: $src ($(stat -c %s "$src") bayt)"
+        log "$name sunucu listesi kopyalandı: $src ($(stat -c %s "$src") bayt)"
     else
-        log "UYARI: Exness sunucu listesi oluşmadı; giriş için MT5 içinden şirket araması gerekebilir"
+        log "UYARI: $name sunucu listesi oluşmadı; giriş için MT5 içinden kurum araması gerekebilir"
     fi
 }
 
@@ -257,7 +291,7 @@ if [ -e "$MT5_EXE" ]; then
         log "MT5_RESET_CONFIG=1: MT5 Config klasörü yenilendi (eski: Config.old, bir kez)"
     fi
     mkdir -p "$CFG"
-    exness_servers
+    broker_servers
     # WebRequest izni, algo trading, DLL izni, düşük bar sayısı: terminal açılmadan ayar dosyasına yazılır
     if python3 /komuta/mt5-settings.py "$CFG/common.ini"; then
         log "MT5 ayarları yazıldı (WebRequest izni 127.0.0.1:${EA_PORT:-8080}, algo trading açık, en fazla 5000 bar)"

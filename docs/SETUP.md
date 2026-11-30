@@ -11,7 +11,7 @@ English · [Türkçe](tr/SETUP.md)
 
 Contents: [On Komuta](#1-step-by-step-on-komuta) · [Logging in to the MT5 account (VNC)](#2-logging-in-to-the-mt5-account-vnc) ·
 [Verify the EA is connected](#3-verify-the-ea-is-connected) · [Docker compose](#4-locally-docker-compose) ·
-[Core only (no MT5)](#5-core-only-no-mt5) · [Exness notes](#6-exness-and-the-server-list) ·
+[Core only (no MT5)](#5-core-only-no-mt5) · [Broker server list](#6-broker-server-list) ·
 [Troubleshooting](#7-troubleshooting)
 
 ## 1. Step by step on Komuta
@@ -209,13 +209,25 @@ In another terminal the EA simulator (it speaks the real EA's protocol):
 Then `curl -s 127.0.0.1:8081/health`. To try demo mode start with `MODE=demo` (the simulator reports a demo account;
 if you pass `--real` the core refuses trades).
 
-## 6. Exness and the server list
+## 6. Broker server list
 
-A problem solved in tradegram: on a clean MT5 install the Exness servers are **missing**, the server name is not recognised and no login is attempted.
-With `EXNESS_SERVERS=1` (the default) this image downloads Exness's own MT5 installer once, copies the resulting `servers.dat` into this
-terminal's settings folder and keeps it as `/config/mt5-trader/exness-servers.dat` (at most 3 attempts; if the list
-disappears it is restored from the kept copy). If you use another broker set `EXNESS_SERVERS=0` and search for the company in VNC on the
-**File → Open an Account** screen.
+On a clean MT5 install some brokers' servers are **missing** (Exness is the known case, solved first in tradegram): the server name
+is not recognised and no login is attempted. A broker's own MT5 installer comes with its servers, so this image can run it once,
+copy the resulting `servers.dat` into this terminal's settings folder and keep it as
+`/config/mt5-trader/broker-servers-<key>.dat` (at most 3 attempts per broker; if the list disappears it is restored from the kept
+copy). `BROKER_SERVERS` picks the broker:
+
+| Value | What happens |
+|---|---|
+| `auto` (default) | the broker is found from the login server: the `Server=` of the account the image logs in with (`MT5_SERVER`, account profiles), else the last login attempt in the MT5 journal (a VNC login is picked up at the next start). No match: nothing is downloaded. |
+| a broker key, e.g. `exness` | that broker's list, even before the first login (use this when you log in only through VNC) |
+| `0` | off |
+
+Brokers and installers come from [`deploy/mt5/broker-symbols.json`](../deploy/mt5/broker-symbols.json). Installers that answered on
+the MetaQuotes CDN (HTTP 200, checked 2026-12-01): `exness`, `xm`, `hfm`, `pepperstone`, `octa`, `tickmill`, `roboforex`, `axi`.
+Listed without an installer (symbol names only): `admirals`, `icmarkets`, `vantage`, `fusion`. For those and any other broker, search
+the company in VNC on the **File → Open an Account** screen; most brokers are found there. The old `EXNESS_SERVERS=1` still means
+`exness` (`0` = off) while `BROKER_SERVERS` is empty, and an earlier Exness import counts as done.
 
 Symbol names vary by broker: on Exness gold is usually `XAUUSDm` (standard account) or `XAUUSDc` (cent).
 A plain name (`XAUUSD`, the default, an alias target) is mapped to the account's spelling when the EA reports exactly one

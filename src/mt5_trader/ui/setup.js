@@ -47,9 +47,12 @@
       [b.compiled ? b.fresh : null, ".ex5 güncel", null],
       [m.ea_online, "EA grafikte çalışıyor (senkron var)", null]
     ]);
-    done += step("step-exness", [
-      [m.exness_servers ? true : null, "EXNESS_SERVERS=" + (m.exness_servers ? "1" : "0"), m.exness_servers ? "sunucu listesi içe aktarılır" : "Exness değilse sorun değil"],
-      [null, MT5.fmt("Varsayılan sembol: {0}", m.default_symbol), "Exness'te genelde son ekli (XAUUSDm)"]
+    var bs = String(m.broker_servers || "auto"), bsOff = /^(0|off|no|false|none)$/i.test(bs);
+    done += step("step-broker", [
+      [bsOff ? null : true, "BROKER_SERVERS=" + bs,
+        bsOff ? "kapalı: kurumu MT5'te Dosya > Hesap Aç ile ara" : (bs.toLowerCase() === "auto" ? "giriş sunucusundan kurum bulunursa listesi içe aktarılır" : "bu kurumun sunucu listesi içe aktarılır")],
+      [m.server ? true : null, MT5.fmt("Giriş sunucusu: {0}", m.server || "henüz yok"), m.server ? null : "hesaba girince görünür"],
+      [null, MT5.fmt("Varsayılan sembol: {0}", m.default_symbol), "kuruma göre son ek alabilir (ör. XAUUSDm)"]
     ]);
     MT5.patch("#setup-progress", [MT5.chip(done === 4 ? "badge-success" : "badge-outline", done === 4 ? "check" : "list", MT5.fmt("{0} / {1} adım tamam", done, 4))]);
 

@@ -1,117 +1,137 @@
 {
-  "about": "Broker list for the EA chart symbol (deploy/mt5/chart-tidy.py resolve). server_prefixes: start of the MT5 login server name, matched case-insensitively with non-alphanumerics ignored (longest prefix wins). gold: names to try for XAUUSD/GOLD, in order; fx_suffixes: suffixes to try for any other symbol. A name the MT5 journal shows it could not open is skipped, so each restart tries the next one; a name already seen in a saved chart wins. Only sourced values; confidence says how sure. Override everything with EA_CHART_SYMBOL. Researched 2026-11-30.",
+  "about": "Broker list. (1) EA chart symbol (deploy/mt5/chart-tidy.py resolve): server_prefixes = start of the MT5 login server name, matched case-insensitively with non-alphanumerics ignored (longest prefix wins); gold = names to try for XAUUSD/GOLD, in order; fx_suffixes = suffixes to try for any other symbol. A name the MT5 journal shows it could not open is skipped, so each restart tries the next one; a name already seen in a saved chart wins. Override with EA_CHART_SYMBOL. (2) Server list import (deploy/mt5/start-mt5.sh, BROKER_SERVERS): key = the value to name a broker with; installer = the broker's own MT5 installer on the MetaQuotes CDN (HTTP 200 checked), run once so its servers.dat can be copied; empty = not verified, the user searches the broker in MT5 instead. Only sourced values; confidence says how sure. Researched 2026-11-30, installers checked 2026-12-01.",
   "brokers": [
     {
+      "key": "exness",
       "name": "Exness",
       "server_prefixes": ["Exness-MT5Real", "Exness-MT5Trial", "Exness"],
+      "installer": "https://download.mql5.com/cdn/web/exness.technologies.ltd/mt5/exness5setup.exe",
       "gold": ["XAUUSDm", "XAUUSD", "XAUUSDc", "XAUUSDz"],
       "fx_suffixes": ["m", "", "c", "z"],
-      "notes": "Standard m, Standard Cent c, Pro and Raw Spread no suffix; Zero is z or no suffix (sources disagree). The suffix applies to every instrument.",
+      "notes": "Standard m, Standard Cent c, Pro and Raw Spread no suffix; Zero is z or no suffix (sources disagree). The suffix applies to every instrument. Installer: used since the first release.",
       "confidence": "high (Zero: low)",
-      "sources": [
-        "https://exnesshelpcenter1650503396.zendesk.com/hc/en-us/articles/10301358816028-What-are-trading-account-type-suffixes",
-        "https://help.exnessaffiliates.com/hc/en-us/articles/360010697820-Zero-and-Raw-Spread",
-        "https://www.mql5.com/en/forum/474429"
-      ]
+      "sources": ["https://exnesshelpcenter1650503396.zendesk.com/hc/en-us/articles/10301358816028-What-are-trading-account-type-suffixes", "https://help.exnessaffiliates.com/hc/en-us/articles/360010697820-Zero-and-Raw-Spread", "https://www.mql5.com/en/forum/474429"]
     },
     {
+      "key": "hfm",
       "name": "HFM (HotForex)",
       "server_prefixes": ["HFMarkets", "HotForex", "HFM"],
+      "installer": "https://download.mql5.com/cdn/web/hf.markets.ltd/mt5/hfmarkets5setup.exe",
       "gold": ["XAUUSD", "XAUUSDc", "XAUUSDr", "XAUUSDb", "XAUUSDx"],
       "fx_suffixes": ["", "c", "r", "b", "x"],
-      "notes": "Premium no suffix, Cent c, Pro r, Zero b, InfinityX x. Server names not verified.",
+      "notes": "Premium no suffix, Cent c, Pro r, Zero b, InfinityX x. Server names not verified. Installer: exists on the MetaQuotes CDN (HTTP 200).",
       "confidence": "medium (server: low)",
       "sources": ["https://www.gohfm.com/int/bg/platforms/trading-platforms-comparison"]
     },
     {
+      "key": "admirals",
       "name": "Admirals (Admiral Markets)",
       "server_prefixes": ["AdmiralsGroup", "Admirals", "AdmiralMarkets"],
+      "installer": "",
       "gold": ["GOLD", "XAUUSD-Z", "XAUUSD"],
       "fx_suffixes": [""],
-      "notes": "Trade.MT5 GOLD; Zero.MT5 XAUUSD-Z. Server names not verified.",
+      "notes": "Trade.MT5 GOLD; Zero.MT5 XAUUSD-Z. Server names not verified. Installer: not found on the MetaQuotes CDN (search the broker in MT5).",
       "confidence": "low-medium",
       "sources": ["https://admiralmarkets.com/about-us/news/important-notice-removing-the-last-decimal-point-of-gold-related-symbols"]
     },
     {
+      "key": "xm",
       "name": "XM (XM Global)",
       "server_prefixes": ["XMGlobal", "XM"],
+      "installer": "https://download.mql5.com/cdn/web/xm.global.limited/mt5/xmglobal5setup.exe",
       "gold": ["GOLD", "GOLD#", "XAUUSD"],
       "fx_suffixes": [""],
-      "notes": "Gold is GOLD (GOLD# on some accounts). Server like 'XMGlobal-MT5 2' or 'XMGlobal-MT5Live1'.",
+      "notes": "Gold is GOLD (GOLD# on some accounts). Server like 'XMGlobal-MT5 2' or 'XMGlobal-MT5Live1'. Installer: exists on the MetaQuotes CDN (HTTP 200).",
       "confidence": "low",
       "sources": ["https://www.mql5.com/en/forum/390474", "https://brokerlistings.com/reviews/xm/how-to-connect-xm-to-mt5"]
     },
     {
+      "key": "icmarkets",
       "name": "IC Markets",
       "server_prefixes": ["ICMarketsSC", "ICMarkets"],
+      "installer": "",
       "gold": ["XAUUSD"],
       "fx_suffixes": [""],
-      "notes": "Server like ICMarketsSC-MT5-6; gold symbol name not verified.",
+      "notes": "Server like ICMarketsSC-MT5-6; gold symbol name not verified. Installer: not found on the MetaQuotes CDN (search the broker in MT5).",
       "confidence": "server medium, symbol low",
       "sources": ["https://www.mql5.com/en/blogs/post/768993", "https://icmarkets.com.au/en/trade-gold"]
     },
     {
+      "key": "pepperstone",
       "name": "Pepperstone",
       "server_prefixes": ["Pepperstone"],
+      "installer": "https://download.mql5.com/cdn/web/pepperstone.group.limited/mt5/pepperstone5setup.exe",
       "gold": ["XAUUSD"],
       "fx_suffixes": [""],
-      "notes": "Servers like Pepperstone-Edge05, Pepperstone-Demo05, PepperstoneUK-Live.",
+      "notes": "Servers like Pepperstone-Edge05, Pepperstone-Demo05, PepperstoneUK-Live. Installer: exists on the MetaQuotes CDN (HTTP 200).",
       "confidence": "low-medium",
       "sources": ["https://pepperstone.com/en-ae/support/how-do-i-login-to-mt4-5-on-a-pc-mac"]
     },
     {
+      "key": "tickmill",
       "name": "Tickmill",
       "server_prefixes": ["Tickmill"],
+      "installer": "https://download.mql5.com/cdn/web/19497/mt5/tickmill5setup.exe",
       "gold": ["XAUUSD"],
       "fx_suffixes": [""],
-      "notes": "Servers Tickmill-Live, TickmillEU-Live, TickmillUK-Live; XAUUSD.24-7 is a separate 24/7 symbol.",
+      "notes": "Servers Tickmill-Live, TickmillEU-Live, TickmillUK-Live; XAUUSD.24-7 is a separate 24/7 symbol. Installer: exists on the MetaQuotes CDN (HTTP 200), link found on a third-party page.",
       "confidence": "server medium, symbol low",
       "sources": ["https://www.mql5.com/en/signals/2374740", "https://www.tickmill.com/lp/trade-gold-24-7"]
     },
     {
+      "key": "roboforex",
       "name": "RoboForex",
       "server_prefixes": ["RoboForex"],
+      "installer": "https://download.mql5.com/cdn/web/robomarkets.ltd/mt5/roboforex5setup.exe",
       "gold": ["XAUUSD"],
       "fx_suffixes": [""],
-      "notes": "Servers RoboForex-Pro, RoboForex-ECN (2020 notice); gold suffix not verified.",
+      "notes": "Servers RoboForex-Pro, RoboForex-ECN (2020 notice); gold suffix not verified. Installer: exists on the MetaQuotes CDN (HTTP 200), link found on a third-party page.",
       "confidence": "server medium, symbol low",
-      "sources": ["https://roboforex.com/about/company/news/show/7910-mt5-server-changes-062020"]
+      "sources": ["https://roboforex.com/about/company/news/show/7910-mt5-server-changes-062020", "https://teletype.in/@777ivan7/fWJjmV4u5Gh"]
     },
     {
+      "key": "vantage",
       "name": "Vantage",
       "server_prefixes": ["VantageInternational", "Vantage"],
+      "installer": "",
       "gold": ["XAUUSD"],
       "fx_suffixes": [""],
-      "notes": "XAUUSD247 is a separate 24/7 gold CFD.",
+      "notes": "XAUUSD247 is a separate 24/7 gold CFD. Installer: not found on the MetaQuotes CDN (search the broker in MT5).",
       "confidence": "low",
       "sources": ["https://takeprofitapp.com/en/learn/vantage-mt5-login-international-group-limited"]
     },
     {
+      "key": "octa",
       "name": "Octa (OctaFX)",
       "server_prefixes": ["OctaFX", "Octa"],
+      "installer": "https://download.mql5.com/cdn/web/octa.markets.incorporated/mt5/octafx5setup.exe",
       "gold": ["XAUUSD"],
       "fx_suffixes": [""],
-      "notes": "Server OctaFX-Real.",
+      "notes": "Server OctaFX-Real. Installer: exists on the MetaQuotes CDN (HTTP 200).",
       "confidence": "low",
       "sources": ["https://mql5.com/en/signals/2262088"]
     },
     {
+      "key": "fusion",
       "name": "Fusion Markets",
       "server_prefixes": ["FusionMarkets"],
+      "installer": "",
       "gold": ["XAUUSD"],
       "fx_suffixes": [""],
-      "notes": "Server FusionMarkets-Live.",
+      "notes": "Server FusionMarkets-Live. Installer: not found on the MetaQuotes CDN (search the broker in MT5).",
       "confidence": "low",
       "sources": ["https://www.mql5.com/en/signals/2312655"]
     },
     {
+      "key": "axi",
       "name": "Axi",
       "server_prefixes": ["AxiCorp", "AxiTrader"],
+      "installer": "https://download.mql5.com/cdn/web/axicorp.financial.services/mt5/axi5setup.exe",
       "gold": ["XAUUSD"],
       "fx_suffixes": [""],
-      "notes": "Spot gold XAUUSD on Axi's own pages; server names not verified (no plain 'Axi' prefix: it would match Axiory).",
+      "notes": "Spot gold XAUUSD on Axi's own pages; server names not verified (no plain 'Axi' prefix: it would match Axiory). Installer: link from Axi's own MT5 page (HTTP 200).",
       "confidence": "symbol medium, server low",
-      "sources": ["https://www.axi.com/int/trade/cfds/commodities/precious-metals/xau-usd"]
+      "sources": ["https://www.axi.com/int/trade/cfds/commodities/precious-metals/xau-usd", "https://www.axi.com/int/trading-platforms/metatrader-5"]
     }
   ]
 }

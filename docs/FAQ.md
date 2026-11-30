@@ -20,7 +20,8 @@ write `lot 0.1` or `0.1x`.
 With `CONFIRM_TRADES=false` Telegram does not ask for the button; the MODE guards and risk rules still apply. MCP is always two-step.
 
 **Which brokers?**
-Any broker that offers MT5. For Exness the server list is imported automatically (`EXNESS_SERVERS=1`). Mind the symbol suffix
+Any broker that offers MT5. For the brokers in `deploy/mt5/broker-symbols.json` with a known installer (Exness, XM, HFM, Pepperstone, Octa, Tickmill, RoboForex, Axi) the
+server list is imported automatically (`BROKER_SERVERS=auto`, [SETUP §6](SETUP.md#6-broker-server-list)). Mind the symbol suffix
 (`XAUUSDm`, `XAUUSDc`): the EA chart opens on the account's real name, and a plain name (`XAUUSD`, the default, an alias target) is
 mapped to the one broker-suffixed symbol the EA reports (the preview shows it). Set `DEFAULT_SYMBOL` and `SYMBOL_ALIASES` when an
 account offers several variants.

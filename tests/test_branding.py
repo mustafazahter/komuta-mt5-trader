@@ -78,3 +78,24 @@ def test_restart_report_is_patched_not_rebuilt():
     assert "MT5.patch(host, nodes)" in body and "KUI.clear(host)" not in body
     assert "addEventListener" not in body  # the patched dismiss button is handled by the delegated click handler
     assert 'a.name === "open" && o.nodeName === "DETAILS"' in (UI_DIR / "app.js").read_text(encoding="utf-8")
+
+
+def test_setup_page_names_no_single_broker_setting():
+    """The setup step is about any broker (BROKER_SERVERS), not Exness only."""
+    js = (UI_DIR / "setup.js").read_text(encoding="utf-8")
+    html = (UI_DIR / "kurulum.html").read_text(encoding="utf-8")
+    assert "exness_servers" not in js and "EXNESS_SERVERS" not in html
+    assert "step-broker" in js and 'id="step-broker"' in html and "broker_servers" in js
+
+
+def test_broker_servers_setting_precedence(monkeypatch):
+    from mt5_trader.ui_api import broker_servers_setting
+    monkeypatch.delenv("BROKER_SERVERS", raising=False)
+    monkeypatch.delenv("EXNESS_SERVERS", raising=False)
+    assert broker_servers_setting() == "auto"
+    monkeypatch.setenv("EXNESS_SERVERS", "1")
+    assert broker_servers_setting() == "exness"
+    monkeypatch.setenv("EXNESS_SERVERS", "0")
+    assert broker_servers_setting() == "0"
+    monkeypatch.setenv("BROKER_SERVERS", "xm")
+    assert broker_servers_setting() == "xm"

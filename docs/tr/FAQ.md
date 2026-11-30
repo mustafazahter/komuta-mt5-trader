@@ -20,7 +20,8 @@ Varsayılanda hayır. `MODE=demo` iken hem çekirdek hem EA, MT5 hesabı DEMO de
 `CONFIRM_TRADES=false` ile Telegram'da düğme sorulmaz; MODE korumaları ve risk kuralları yine çalışır. MCP her zaman iki adımlıdır.
 
 **Hangi aracı kurumlar?**
-MT5 sunan her kurum. Exness için sunucu listesi otomatik içe aktarılır (`EXNESS_SERVERS=1`). Sembol son ekine dikkat
+MT5 sunan her kurum. `deploy/mt5/broker-symbols.json` listesinde kurulumu bilinen kurumlarda (Exness, XM, HFM, Pepperstone, Octa, Tickmill, RoboForex, Axi) sunucu
+listesi otomatik içe aktarılır (`BROKER_SERVERS=auto`, [SETUP §6](SETUP.md#6-aracı-kurum-sunucu-listesi)). Sembol son ekine dikkat
 (`XAUUSDm`, `XAUUSDc`): EA grafiği hesaptaki gerçek adla açılır; düz bir ad (`XAUUSD`, varsayılan, takma ad hedefi) EA'nın bildirdiği
 tek ekli sembole eşlenir (önizleme bunu gösterir). Hesap birden çok çeşit sunuyorsa `DEFAULT_SYMBOL` ve `SYMBOL_ALIASES`'i ayarla.
 

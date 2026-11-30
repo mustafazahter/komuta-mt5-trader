@@ -108,8 +108,8 @@ services:
         value: "8081"
       - name: EA_PORT
         value: "8080"
-      - name: EXNESS_SERVERS
-        value: "1"                # Exness sunucu listesini bir kez içe aktar (başka aracı kurumda 0)
+      - name: BROKER_SERVERS
+        value: auto               # aracı kurum sunucu listesi: auto (giriş sunucusundan bulur) | kurum adı (exness, xm...) | 0 kapalı
       # --- yönetim arayüzü /ui köprü portundadır; bu manifestte köprü dışarı açık olmadığı için arayüz de
       #     DIŞARIDAN GÖRÜNMEZ. Açmak için examples/komuta-arayuz.yaml (docs/ADMIN-UI.md).
       - name: UI_AUTH

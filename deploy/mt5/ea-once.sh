@@ -25,10 +25,10 @@ forward() {
     fi
 }
 
-# Dışarıya erişim testi: MT5'in aracı kurum ve MetaQuotes servislerine ulaşıp ulaşamadığı
+# Dışarıya erişim testi: MT5'in MetaQuotes servislerine (kurum kurulumları dahil) ulaşıp ulaşamadığı
 python3 - <<'PY' | sed 's/^/[net-check] /'
 import socket, time
-for host in ("download.mql5.com", "www.mql5.com", "exness.com", "my.exness.com", "api.telegram.org"):
+for host in ("download.mql5.com", "www.mql5.com", "www.metaquotes.net", "api.telegram.org"):
     t = time.time()
     try:
         ip = socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)[0][4][0]

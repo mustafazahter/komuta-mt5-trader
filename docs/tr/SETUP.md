@@ -11,7 +11,7 @@
 
 İçindekiler: [Komuta'da](#1-komutada-adım-adım) · [MT5 hesabına giriş (VNC)](#2-mt5-hesabına-giriş-vnc) ·
 [EA'nın bağlandığını doğrula](#3-eanın-bağlandığını-doğrula) · [Docker compose](#4-yerelde-docker-compose) ·
-[Yalnız çekirdek (MT5'siz)](#5-yalnız-çekirdek-mt5siz) · [Exness notları](#6-exness-ve-sunucu-listesi) ·
+[Yalnız çekirdek (MT5'siz)](#5-yalnız-çekirdek-mt5siz) · [Aracı kurum sunucu listesi](#6-aracı-kurum-sunucu-listesi) ·
 [Sorun giderme](#7-sorun-giderme)
 
 ## 1. Komuta'da adım adım
@@ -206,13 +206,24 @@ Başka bir terminalde EA simülatörü (gerçek EA'nın protokolünü konuşur):
 Sonra `curl -s 127.0.0.1:8081/health`. Demo mod denemesi için `MODE=demo` ile başlat (simülatör demo hesap bildirir;
 `--real` verirsen çekirdek işlemleri reddeder).
 
-## 6. Exness ve sunucu listesi
+## 6. Aracı kurum sunucu listesi
 
-tradegram'da çözülmüş sorun: temiz bir MT5 kurulumunda Exness sunucuları **yoktur**, sunucu adı tanınmaz ve giriş denenmez.
-Bu imaj `EXNESS_SERVERS=1` (varsayılan) iken bir kez Exness'in kendi MT5 kurulumunu indirir, oluşan `servers.dat`'ı bu
-terminalin ayar klasörüne kopyalar ve `/config/mt5-trader/exness-servers.dat` olarak saklar (en fazla 3 deneme; liste
-kaybolursa saklanan kopyadan geri konur). Başka bir aracı kurum kullanıyorsan `EXNESS_SERVERS=0` yap ve VNC'de
-**Dosya → Hesap Aç** ekranında şirket araması yap.
+Temiz bir MT5 kurulumunda bazı kurumların sunucuları **yoktur** (bilinen örnek Exness, ilk tradegram'da çözüldü): sunucu adı
+tanınmaz ve giriş denenmez. Kurumun kendi MT5 kurulumu sunucularıyla gelir; bu imaj onu bir kez çalıştırır, oluşan
+`servers.dat`'ı bu terminalin ayar klasörüne kopyalar ve `/config/mt5-trader/broker-servers-<anahtar>.dat` olarak saklar (kurum
+başına en fazla 3 deneme; liste kaybolursa saklanan kopyadan geri konur). Kurumu `BROKER_SERVERS` seçer:
+
+| Değer | Ne olur |
+|---|---|
+| `auto` (varsayılan) | kurum giriş sunucusundan bulunur: imajın girdiği hesabın `Server=` değeri (`MT5_SERVER`, hesap profilleri), yoksa MT5 günlüğündeki son giriş denemesi (VNC'den giriş bir sonraki açılışta yakalanır). Eşleşme yoksa hiçbir şey indirilmez. |
+| kurum anahtarı, ör. `exness` | o kurumun listesi, ilk girişten önce bile (yalnız VNC'den giriyorsan bunu kullan) |
+| `0` | kapalı |
+
+Kurumlar ve kurulumlar [`deploy/mt5/broker-symbols.json`](../../deploy/mt5/broker-symbols.json) listesinden gelir. MetaQuotes
+CDN'de yanıt veren kurulumlar (HTTP 200, 2026-12-01'de kontrol edildi): `exness`, `xm`, `hfm`, `pepperstone`, `octa`, `tickmill`,
+`roboforex`, `axi`. Kurulumu olmadan listede olanlar (yalnız sembol adları): `admirals`, `icmarkets`, `vantage`, `fusion`. Bunlar ve
+diğer kurumlar için VNC'de **Dosya → Hesap Aç** ekranında şirketi ara; çoğu kurum orada bulunur. Eski `EXNESS_SERVERS=1`,
+`BROKER_SERVERS` boşken hâlâ `exness` demektir (`0` = kapalı) ve daha önce yapılmış Exness içe aktarması tamamlanmış sayılır.
 
 Sembol adları aracı kuruma göre değişir: Exness'te altın genelde `XAUUSDm` (standart hesap) veya `XAUUSDc` (cent).
 Düz bir ad (`XAUUSD`, varsayılan, takma ad hedefi), EA tek bir ekli çeşit bildiriyorsa (grafik sembolü) hesabın yazımına eşlenir;

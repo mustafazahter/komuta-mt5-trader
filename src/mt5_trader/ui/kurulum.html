@@ -94,10 +94,10 @@
             <ul class="checklist" data-list aria-busy="true"><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li></ul>
             <p class="small muted">Derleme logu konteyner günlüğünde <code>[komuta-ea]</code> satırlarıdır; <code>Result: 0 errors</code> görünmeli. Görünmüyorsa uzak ekranda MetaEditor'de <code>KomutaBridgeEA.mq5</code>'i açıp F7 ile derleyin, sonra EA'yı bir grafiğe sürükleyin. Bu proje derlemeyi geliştirici makinesinde doğrulayamaz; ilk kurulumda logu kontrol edin.</p>
           </li>
-          <li class="card step" id="step-exness">
-            <div class="step-head"><span class="step-no">4</span><div><h2>Exness sunucu notu</h2><p class="card-sub">Sunucu listesi ve sembol son eki</p></div><span class="chip-slot" data-status><span class="skeleton sk sk-chip"></span></span></div>
+          <li class="card step" id="step-broker">
+            <div class="step-head"><span class="step-no">4</span><div><h2>Aracı kurum</h2><p class="card-sub">Sunucu listesi ve sembol son eki</p></div><span class="chip-slot" data-status><span class="skeleton sk sk-chip"></span></span></div>
             <ul class="checklist" data-list aria-busy="true"><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li><li class="sk-check" aria-hidden="true"><span class="skeleton sk sk-tick"></span><span class="skeleton sk sk-l"></span></li></ul>
-            <p class="small muted"><code>EXNESS_SERVERS=1</code> Exness sunucu listesini bir kez içe aktarır (başka aracı kurumda <code>0</code>). Exness'te altın genelde <code>XAUUSDm</code> gibi son ekle gelir; varsayılan sembolü Ayarlar'dan bu yazıma çekin.</p>
+            <p class="small muted">Bazı kurumların (ör. Exness) sunucuları temiz bir MT5'te çıkmaz; <code>BROKER_SERVERS</code> o kurumun sunucu listesini bir kez içe aktarır: <code>auto</code> giriş sunucusundan bulur, kurum adı (<code>exness</code>, <code>xm</code>, …) doğrudan seçer, <code>0</code> kapatır. Listede olmayan kurumu MT5'te Dosya &gt; Hesap Aç ile arayın. Sembol adı kuruma göre son ek alabilir (ör. <code>XAUUSDm</code>); grafik sembolü otomatik seçilir.</p>
           </li>
         </ol>
 

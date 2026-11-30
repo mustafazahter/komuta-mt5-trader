@@ -342,3 +342,66 @@ def test_dead_charts_are_cleaned_even_when_the_ea_is_saved(tmp_path, monkeypatch
     put(tmp_path, "chart01.chr", chr_text(symbol="XAUUSDm", ea="KomutaBridgeEA"))
     dead = put(tmp_path, "chart02.chr", chr_text(symbol="USDJPY"))
     assert tidy.main(["XAUUSDm", "KomutaBridgeEA", str(tmp_path)]) == 0 and not dead.exists()
+
+
+# --- broker server list import (BROKER_SERVERS, start-mt5.sh broker_servers) ---
+
+def test_every_broker_has_a_unique_key_and_only_cdn_installers():
+    brokers = tidy.load_brokers()
+    keys = [b["key"] for b in brokers]
+    assert len(keys) == len(set(keys)) and all(k == k.lower() and k.isalnum() for k in keys)
+    with_installer = [b["key"] for b in brokers if b["installer"]]
+    assert "exness" in with_installer and len(with_installer) >= 5
+    for b in brokers:
+        assert b["installer"] == "" or tidy.INSTALLER_RE.fullmatch(b["installer"]), b["key"]
+
+
+def test_broker_for_servers_picks_by_setting_or_login_server():
+    brokers = tidy.load_brokers()
+    pick = lambda setting, *servers: (lambda r: (r[0], r[1]["key"] if r[1] else None))(
+        tidy.broker_for_servers(setting, list(servers), brokers))
+    assert pick("0", "Exness-MT5Trial16") == ("off", None)
+    assert pick("off") == ("off", None)
+    assert pick("auto", "", "XMGlobal-MT5 2") == ("auto:XMGlobal-MT5 2", "xm")         # first known server
+    assert pick("", "Exness-MT5Real8") == ("auto:Exness-MT5Real8", "exness")           # empty = auto
+    assert pick("auto", "SomeBroker-Live") == ("auto:none", None)                      # unknown broker: nothing
+    assert pick("auto", "", "") == ("auto:no-server", None)                            # no login yet: nothing
+    assert pick("exness") == ("set", "exness")                                          # by key, no server needed
+    assert pick("Pepperstone") == ("set", "pepperstone")                                # by name
+    assert pick("ICMarketsSC-MT5-6") == ("set", "icmarkets")                            # by a server name
+    assert pick("x") == ("unknown", None) and pick("nosuchbroker") == ("unknown", None)
+
+
+def test_broker_cli_prints_one_tab_line(capsys):
+    assert tidy.main(["broker", "auto", "Exness-MT5Trial16"]) == 0
+    reason, key, name, url = capsys.readouterr().out.strip("\n").split("\t")
+    assert (reason, key, name) == ("auto:Exness-MT5Trial16", "exness", "Exness")
+    assert url.endswith("/exness5setup.exe")
+    assert tidy.main(["broker", "auto", "Vantage-Live"]) == 0                           # listed, no installer known
+    assert capsys.readouterr().out.strip("\n").split("\t") == ["auto:Vantage-Live", "vantage", "Vantage", ""]
+    assert tidy.main(["broker", "0"]) == 0
+    assert capsys.readouterr().out.strip("\n").split("\t") == ["off", "", "", ""]
+
+
+def test_start_script_imports_any_listed_broker_and_keeps_the_old_exness_switch():
+    sh = (SCRIPT.parent / "start-mt5.sh").read_text(encoding="utf-8")
+    assert "exness_servers" not in sh and "exness5setup" not in sh                       # no hard-coded broker
+    assert "broker_servers\n" in sh and 'chart-tidy.py broker "$setting"' in sh
+    assert 'if [ -z "$setting" ] && [ -n "${EXNESS_SERVERS:-}" ]' in sh                   # old name still works
+    assert '.exness-servers-v2' in sh                                                    # an earlier import counts
+    assert '-newer "$stamp"' in sh                                                       # never another broker's list
+
+
+def test_a_vnc_login_in_the_journal_names_the_broker_for_the_next_start(tmp_path, monkeypatch, capsys):
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    (logs / "20261201.log").write_bytes((
+        "NK\t0\tNetwork\t'51234567': authorization on Exness-MT5Trial16 failed (Invalid account)\r\n"
+        "AB\t0\tNetwork\t'7001': authorized on XMGlobal-MT5 2 through Access Server #2 (ping: 40 ms)\r\n").encode("utf-16"))
+    assert tidy.journal_servers([tmp_path]) == ["XMGlobal-MT5 2", "Exness-MT5Trial16"]   # latest line first
+    assert tidy.journal_servers([tmp_path / "none"]) == []
+    monkeypatch.setenv("BROKER_LOG_ROOT", str(tmp_path))
+    assert tidy.main(["broker", "auto", "", ""]) == 0                                    # no startup.ini server
+    assert capsys.readouterr().out.split("\t")[:2] == ["auto:XMGlobal-MT5 2", "xm"]
+    assert tidy.main(["broker", "auto", "Exness-MT5Real8"]) == 0                         # the login line wins
+    assert capsys.readouterr().out.split("\t")[1] == "exness"

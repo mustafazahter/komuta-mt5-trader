@@ -200,7 +200,7 @@ MT5'in algo trading özelliğini Telegram'dan yönet. İki katman, ikisi de ayn�
 | `MAX_RISK_PERCENT` | `2` | SL'de bakiyenin en fazla yüzdesi |
 | `HTTP_HOST` / `HTTP_PORT` | `127.0.0.1` / `8081` | köprü + MCP |
 | `EA_PORT` | `8080` | EA dinleyicisi (her zaman 127.0.0.1) |
-| `EXNESS_SERVERS` | `1` | Exness sunucu listesini bir kez içe aktar |
+| `BROKER_SERVERS` | `auto` | aracı kurumun MT5 sunucu listesini bir kez içe aktar: `auto` (giriş sunucusundan), kurum anahtarı (`exness`, `xm`, …) ya da `0` |
 | `MT5_LOGIN` / `MT5_PASSWORD` / `MT5_SERVER` | — | isteğe bağlı otomatik giriş (şifre Secret ile) |
 | `WEBHOOKS_OUT_URL` / `_SECRET` | — | olay webhook'u |
 | `CMD_TTL_S` | `30` | gönderilemeyen komutun ömrü |
@@ -380,9 +380,9 @@ Uç noktayı Claude'a eklemek için: `.claude/skills/add-mcp-client`.
 Varsayılan `MODE=demo`'da hayır: EA hesap türünü kontrol eder, çekirdek de. Canlı için `MODE=live` + `LIVE_ACK=I-ACCEPT-THE-RISK` gerekir.
 </details>
 
-<details><summary><b>Exness sunucumu bulamıyorum.</b></summary>
+<details><summary><b>Aracı kurumumun sunucusunu bulamıyorum.</b></summary>
 
-`EXNESS_SERVERS=1` (varsayılan) ilk açılışta sunucu listesini içe aktarır. Log: `Exness sunucu listesi kopyalandı`. Bkz. [SETUP §6](docs/tr/SETUP.md#6-exness-ve-sunucu-listesi).
+`BROKER_SERVERS=auto` (varsayılan) kurumu giriş sunucusundan bulur ve sunucu listesini bir kez içe aktarır; yalnız VNC'den giriş yapacaksan kurumu adıyla yaz, ör. `BROKER_SERVERS=exness`. Log: `… sunucu listesi kopyalandı`. Bkz. [SETUP §6](docs/tr/SETUP.md#6-aracı-kurum-sunucu-listesi).
 </details>
 
 <details><summary><b>Claude benim yerime işlem açabilir mi?</b></summary>
