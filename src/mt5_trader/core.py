@@ -11,6 +11,7 @@ import asyncio
 import hashlib
 import logging
 import math
+import re
 import time
 from typing import Any
 
@@ -18,6 +19,9 @@ from stack_kit import Stack, ToolError
 
 from . import risk
 from .config import Settings
+
+# a short broker suffix after the plain symbol name: XAUUSDm, XAUUSD.r, XAUUSD#, XAUUSD-Z
+BROKER_SUFFIX_RE = re.compile(r"[A-Za-z0-9._#+-]{1,5}")
 from .db import Store
 from .sizing import SymbolSpec, check_stops, choose_order_type, normalize_lot, risk_lot
 
@@ -135,18 +139,44 @@ class Trader:
                 self.settings.default_symbol, *self.settings.symbol_aliases.values()]
         return [s for s in dict.fromkeys(syms) if s]
 
+    def reported_symbols(self) -> list[str]:
+        """Symbols the EA itself reported (exact broker spelling): quotes, positions, orders."""
+        syms = [*self.quotes, *(p.get("symbol") for p in self.positions), *(o.get("symbol") for o in self.orders)]
+        return [s for s in dict.fromkeys(syms) if s]
+
+    def broker_spelling(self, sym: str) -> str:
+        """``sym`` as this account spells it. A reported symbol matched exactly or case-insensitively wins; else, when
+        the account gives the instrument a short broker suffix (Exness ``XAUUSDm`` for ``XAUUSD``) and exactly ONE
+        reported symbol is ``sym`` + such a suffix, that one (the EA always reports its chart symbol, which the start
+        script already resolved to the account's real name); else ``sym`` unchanged. The preview shows the result
+        before anything is confirmed."""
+        reported = self.reported_symbols()
+        if sym in reported:
+            return sym
+        folded = [k for k in reported if k.lower() == sym.lower()]
+        if folded:
+            return folded[0]
+        up = sym.upper()
+        suffixed = [k for k in reported
+                    if len(k) > len(sym) and k.upper().startswith(up) and BROKER_SUFFIX_RE.fullmatch(k[len(sym):])]
+        return suffixed[0] if len(suffixed) == 1 else sym
+
     def resolve_symbol(self, symbol: str | None) -> str:
         """Alias or known symbol, matched case-insensitively; otherwise the text as typed (never upper-cased:
-        broker suffixes such as ``XAUUSDm`` are case-sensitive). Unknown names fail later with a clear
-        "no price" error."""
+        broker suffixes such as ``XAUUSDm`` are case-sensitive). The default, an alias target and a typed name are
+        mapped to the account's spelling (``broker_spelling``: ``XAUUSD`` -> ``XAUUSDm`` on an Exness Standard
+        account). Unknown names fail later with a clear "no price" error."""
         sym = (symbol or "").strip()
         if not sym:
-            return self.settings.default_symbol
+            return self.broker_spelling(self.settings.default_symbol)
         alias = self.settings.symbol_aliases.get(sym.upper())
         if alias:
-            return alias
+            return self.broker_spelling(alias)
         if not all(c.isalnum() or c in "._#-" for c in sym) or len(sym) > 32:
             raise ToolError(f"geçersiz sembol / invalid symbol: {sym[:32]!r}", code="invalid_symbol")
+        spelled = self.broker_spelling(sym)
+        if spelled != sym:
+            return spelled
         exact = [k for k in self.known_symbols() if k == sym]
         if exact:
             return exact[0]

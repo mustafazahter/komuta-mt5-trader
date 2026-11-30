@@ -213,7 +213,9 @@ kaybolursa saklanan kopyadan geri konur). Başka bir aracı kurum kullanıyorsan
 **Dosya → Hesap Aç** ekranında şirket araması yap.
 
 Sembol adları aracı kuruma göre değişir: Exness'te altın genelde `XAUUSDm` (standart hesap) veya `XAUUSDc` (cent).
-`DEFAULT_SYMBOL` ve `SYMBOL_ALIASES`'i buna göre ayarla; yanlış adla `/al` "fiyat yok" diye reddedilir.
+Düz bir ad (`XAUUSD`, varsayılan, takma ad hedefi), EA tek bir ekli çeşit bildiriyorsa (grafik sembolü) hesabın yazımına eşlenir;
+önizleme onaydan önce sembolü gösterir. Birden çok çeşit varsa (ya da hiç yoksa) `DEFAULT_SYMBOL` ve `SYMBOL_ALIASES`'i ayarla;
+yanlış adla `/al` "fiyat yok" diye reddedilir.
 
 ## 7. Sorun giderme
 

@@ -216,7 +216,9 @@ disappears it is restored from the kept copy). If you use another broker set `EX
 **File → Open an Account** screen.
 
 Symbol names vary by broker: on Exness gold is usually `XAUUSDm` (standard account) or `XAUUSDc` (cent).
-Set `DEFAULT_SYMBOL` and `SYMBOL_ALIASES` accordingly; with a wrong name `/al` is refused with "no price".
+A plain name (`XAUUSD`, the default, an alias target) is mapped to the account's spelling when the EA reports exactly one
+broker-suffixed variant (its chart symbol); the preview shows the symbol before you confirm. With several variants (or none) set
+`DEFAULT_SYMBOL` and `SYMBOL_ALIASES`; with a wrong name `/al` is refused with "no price".
 
 ## 7. Troubleshooting
 

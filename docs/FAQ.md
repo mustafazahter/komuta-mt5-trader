@@ -21,7 +21,9 @@ With `CONFIRM_TRADES=false` Telegram does not ask for the button; the MODE guard
 
 **Which brokers?**
 Any broker that offers MT5. For Exness the server list is imported automatically (`EXNESS_SERVERS=1`). Mind the symbol suffix
-(`XAUUSDm`, `XAUUSDc`): set `DEFAULT_SYMBOL` and `SYMBOL_ALIASES`.
+(`XAUUSDm`, `XAUUSDc`): the EA chart opens on the account's real name, and a plain name (`XAUUSD`, the default, an alias target) is
+mapped to the one broker-suffixed symbol the EA reports (the preview shows it). Set `DEFAULT_SYMBOL` and `SYMBOL_ALIASES` when an
+account offers several variants.
 
 **Why `dz-premium`?**
 MT5 runs under Wine and needs 2 CPU / 4 GiB (the package tradegram uses on Komuta). About 36 USD per month; the disk is

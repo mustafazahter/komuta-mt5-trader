@@ -21,7 +21,8 @@ Hayır. Komutlar sabit bir dilbilgisiyle ayrıştırılır. AI isteyen ai-bot st
 
 **Hangi aracı kurumlar?**
 MT5 sunan her kurum. Exness için sunucu listesi otomatik içe aktarılır (`EXNESS_SERVERS=1`). Sembol son ekine dikkat
-(`XAUUSDm`, `XAUUSDc`): `DEFAULT_SYMBOL` ve `SYMBOL_ALIASES`'i ayarla.
+(`XAUUSDm`, `XAUUSDc`): EA grafiği hesaptaki gerçek adla açılır; düz bir ad (`XAUUSD`, varsayılan, takma ad hedefi) EA'nın bildirdiği
+tek ekli sembole eşlenir (önizleme bunu gösterir). Hesap birden çok çeşit sunuyorsa `DEFAULT_SYMBOL` ve `SYMBOL_ALIASES`'i ayarla.
 
 **Neden `dz-premium`?**
 MT5 Wine altında çalışır ve 2 CPU / 4 GiB ister (tradegram'ın Komuta'da kullandığı paket). Aylık ~36 USD; disk

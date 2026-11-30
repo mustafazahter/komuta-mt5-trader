@@ -147,3 +147,42 @@ def test_open_bridge_example_does_not_publish_vnc():
         t = (ROOT / f).read_text()
         if "storage:" in t:
             assert re.search(r"plan: Small\b", t), f
+
+
+def test_default_alias_and_typed_symbol_follow_the_account_spelling():
+    """Live (Exness demo): the EA reports XAUUSDm (its chart symbol); DEFAULT_SYMBOL=XAUUSD gave 'XAUUSD fiyatı yok'
+    in the panel. The plain name now maps to the one reported broker-suffixed spelling; the preview shows it."""
+    async def go():
+        e = Env(default_symbol="XAUUSD", symbol_aliases={"ALTIN": "XAUUSD"})
+        e.sim.quotes.clear()                                            # this account has no plain XAUUSD
+        e.sim.set_price("XAUUSDm", 2000.0, 2000.3)
+        e.trader.watch("XAUUSDm")
+        await e.sync()
+        assert e.trader.resolve_symbol("") == "XAUUSDm"
+        assert e.trader.resolve_symbol("altin") == "XAUUSDm"
+        assert e.trader.resolve_symbol("XAUUSD") == "XAUUSDm"
+        assert e.trader.resolve_symbol("xauusd") == "XAUUSDm"
+        p = await e.run(e.stack.call("mt5.price", {}))
+        assert p["result"]["symbol"] == "XAUUSDm"
+        r = await e.call("mt5.buy", {"volume": 0.01})
+        assert r["ok"] and e.sim.positions[0]["symbol"] == "XAUUSDm"
+        await e.aclose()
+    run(go())
+
+
+def test_suffix_mapping_needs_exactly_one_candidate_and_never_beats_an_exact_name():
+    async def go():
+        e = Env(default_symbol="XAUUSD")
+        e.sim.quotes.clear()
+        for sym in ("XAUUSDm", "XAUUSDc"):
+            e.sim.set_price(sym, 2000.0, 2000.3)
+            e.trader.watch(sym)
+        await e.sync()
+        assert e.trader.resolve_symbol("XAUUSD") == "XAUUSD"           # two candidates: ambiguous, unchanged
+        e.sim.set_price("XAUUSD", 2000.0, 2000.3)
+        e.trader.watch("XAUUSD")
+        await e.sync()
+        assert e.trader.broker_spelling("XAUUSD") == "XAUUSD"           # the exact reported name wins
+        assert e.trader.broker_spelling("XAU") == "XAU"                  # suffix longer than 5: never a match
+        await e.aclose()
+    run(go())
