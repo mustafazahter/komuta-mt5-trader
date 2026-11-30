@@ -1,0 +1,117 @@
+{
+  "about": "Broker list for the EA chart symbol (deploy/mt5/chart-tidy.py resolve). server_prefixes: start of the MT5 login server name, matched case-insensitively with non-alphanumerics ignored (longest prefix wins). gold: names to try for XAUUSD/GOLD, in order; fx_suffixes: suffixes to try for any other symbol. A name the MT5 journal shows it could not open is skipped, so each restart tries the next one; a name already seen in a saved chart wins. Only sourced values; confidence says how sure. Override everything with EA_CHART_SYMBOL. Researched 2026-11-30.",
+  "brokers": [
+    {
+      "name": "Exness",
+      "server_prefixes": ["Exness-MT5Real", "Exness-MT5Trial", "Exness"],
+      "gold": ["XAUUSDm", "XAUUSD", "XAUUSDc", "XAUUSDz"],
+      "fx_suffixes": ["m", "", "c", "z"],
+      "notes": "Standard m, Standard Cent c, Pro and Raw Spread no suffix; Zero is z or no suffix (sources disagree). The suffix applies to every instrument.",
+      "confidence": "high (Zero: low)",
+      "sources": [
+        "https://exnesshelpcenter1650503396.zendesk.com/hc/en-us/articles/10301358816028-What-are-trading-account-type-suffixes",
+        "https://help.exnessaffiliates.com/hc/en-us/articles/360010697820-Zero-and-Raw-Spread",
+        "https://www.mql5.com/en/forum/474429"
+      ]
+    },
+    {
+      "name": "HFM (HotForex)",
+      "server_prefixes": ["HFMarkets", "HotForex", "HFM"],
+      "gold": ["XAUUSD", "XAUUSDc", "XAUUSDr", "XAUUSDb", "XAUUSDx"],
+      "fx_suffixes": ["", "c", "r", "b", "x"],
+      "notes": "Premium no suffix, Cent c, Pro r, Zero b, InfinityX x. Server names not verified.",
+      "confidence": "medium (server: low)",
+      "sources": ["https://www.gohfm.com/int/bg/platforms/trading-platforms-comparison"]
+    },
+    {
+      "name": "Admirals (Admiral Markets)",
+      "server_prefixes": ["AdmiralsGroup", "Admirals", "AdmiralMarkets"],
+      "gold": ["GOLD", "XAUUSD-Z", "XAUUSD"],
+      "fx_suffixes": [""],
+      "notes": "Trade.MT5 GOLD; Zero.MT5 XAUUSD-Z. Server names not verified.",
+      "confidence": "low-medium",
+      "sources": ["https://admiralmarkets.com/about-us/news/important-notice-removing-the-last-decimal-point-of-gold-related-symbols"]
+    },
+    {
+      "name": "XM (XM Global)",
+      "server_prefixes": ["XMGlobal", "XM"],
+      "gold": ["GOLD", "GOLD#", "XAUUSD"],
+      "fx_suffixes": [""],
+      "notes": "Gold is GOLD (GOLD# on some accounts). Server like 'XMGlobal-MT5 2' or 'XMGlobal-MT5Live1'.",
+      "confidence": "low",
+      "sources": ["https://www.mql5.com/en/forum/390474", "https://brokerlistings.com/reviews/xm/how-to-connect-xm-to-mt5"]
+    },
+    {
+      "name": "IC Markets",
+      "server_prefixes": ["ICMarketsSC", "ICMarkets"],
+      "gold": ["XAUUSD"],
+      "fx_suffixes": [""],
+      "notes": "Server like ICMarketsSC-MT5-6; gold symbol name not verified.",
+      "confidence": "server medium, symbol low",
+      "sources": ["https://www.mql5.com/en/blogs/post/768993", "https://icmarkets.com.au/en/trade-gold"]
+    },
+    {
+      "name": "Pepperstone",
+      "server_prefixes": ["Pepperstone"],
+      "gold": ["XAUUSD"],
+      "fx_suffixes": [""],
+      "notes": "Servers like Pepperstone-Edge05, Pepperstone-Demo05, PepperstoneUK-Live.",
+      "confidence": "low-medium",
+      "sources": ["https://pepperstone.com/en-ae/support/how-do-i-login-to-mt4-5-on-a-pc-mac"]
+    },
+    {
+      "name": "Tickmill",
+      "server_prefixes": ["Tickmill"],
+      "gold": ["XAUUSD"],
+      "fx_suffixes": [""],
+      "notes": "Servers Tickmill-Live, TickmillEU-Live, TickmillUK-Live; XAUUSD.24-7 is a separate 24/7 symbol.",
+      "confidence": "server medium, symbol low",
+      "sources": ["https://www.mql5.com/en/signals/2374740", "https://www.tickmill.com/lp/trade-gold-24-7"]
+    },
+    {
+      "name": "RoboForex",
+      "server_prefixes": ["RoboForex"],
+      "gold": ["XAUUSD"],
+      "fx_suffixes": [""],
+      "notes": "Servers RoboForex-Pro, RoboForex-ECN (2020 notice); gold suffix not verified.",
+      "confidence": "server medium, symbol low",
+      "sources": ["https://roboforex.com/about/company/news/show/7910-mt5-server-changes-062020"]
+    },
+    {
+      "name": "Vantage",
+      "server_prefixes": ["VantageInternational", "Vantage"],
+      "gold": ["XAUUSD"],
+      "fx_suffixes": [""],
+      "notes": "XAUUSD247 is a separate 24/7 gold CFD.",
+      "confidence": "low",
+      "sources": ["https://takeprofitapp.com/en/learn/vantage-mt5-login-international-group-limited"]
+    },
+    {
+      "name": "Octa (OctaFX)",
+      "server_prefixes": ["OctaFX", "Octa"],
+      "gold": ["XAUUSD"],
+      "fx_suffixes": [""],
+      "notes": "Server OctaFX-Real.",
+      "confidence": "low",
+      "sources": ["https://mql5.com/en/signals/2262088"]
+    },
+    {
+      "name": "Fusion Markets",
+      "server_prefixes": ["FusionMarkets"],
+      "gold": ["XAUUSD"],
+      "fx_suffixes": [""],
+      "notes": "Server FusionMarkets-Live.",
+      "confidence": "low",
+      "sources": ["https://www.mql5.com/en/signals/2312655"]
+    },
+    {
+      "name": "Axi",
+      "server_prefixes": ["AxiCorp", "AxiTrader"],
+      "gold": ["XAUUSD"],
+      "fx_suffixes": [""],
+      "notes": "Spot gold XAUUSD on Axi's own pages; server names not verified (no plain 'Axi' prefix: it would match Axiory).",
+      "confidence": "symbol medium, server low",
+      "sources": ["https://www.axi.com/int/trade/cfds/commodities/precious-metals/xau-usd"]
+    }
+  ]
+}

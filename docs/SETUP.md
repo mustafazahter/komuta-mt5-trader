@@ -2,7 +2,7 @@ English · [Türkçe](tr/SETUP.md)
 
 # Setup
 
-> Deploy on Komuta by pasting `komuta.yaml` (fill the `<...>` placeholders, enter 3 secrets), then log in
+> Deploy on Komuta by pasting `komuta.yaml` (the console asks for the open values itself, enter 3 secrets), then log in
 > to your MT5 account once through the browser VNC screen. Local alternative: `scripts/setup.sh` +
 > `docker compose up --build`. The first start installs Wine + MT5 (several minutes).
 
@@ -17,16 +17,26 @@ Prerequisites: a Komuta account, a project **already created** in the panel, a G
 a bot token created with [@BotFather](https://t.me/BotFather) in Telegram, an MT5 **demo** account.
 
 1. Fork this repo.
-2. In `komuta.yaml` fill in the three placeholders:
-   - `target.project` → the project name in your panel
-   - `target.connections.git` → the name of your Git connection in Komuta
-   - `services[0].source.repository` → the address of your fork
+2. You do **not** need to fill the placeholders by hand. When you paste or upload `komuta.yaml` (step 4) and press **Create plan**, the
+   console first opens a window that asks for the values the YAML leaves open and writes your answers into the YAML. Nothing
+   runs until you approve the plan. It asks for:
+   - the **project** (`target.project`) → pick the project in your panel
+   - the **Git connection** (`target.connections.git`) → pick your Git connection in Komuta
+   - the **repository** (`services[0].source.repository`) → pick one repo from that connection's repo list (your fork)
+   - free-text values the file marks as open (empty = left as it is); in `examples/komuta-arayuz.yaml` this includes
+     `servis-host` (`UI_ALLOWED_HOSTS`): the service host is not known before the first deploy, so leave it empty and fill
+     `UI_ALLOWED_HOSTS` in the service settings after the first deploy (see [ADMIN-UI](ADMIN-UI.md))
    - (If you use Exness, set `DEFAULT_SYMBOL` and `SYMBOL_ALIASES` to `XAUUSDm`.)
+
+   Filling these by hand in `komuta.yaml` first is still possible and optional.
 3. Optionally validate locally (if the stack-spec repo is in the neighbouring folder):
    ```bash
    python ../stack-spec/tools/validate_stack.py komuta.yaml --allow-placeholders --strict
    ```
-4. `console.komuta.io/stacks/new` → **Source** → **komuta.yaml** → paste the contents of the file → **Review the plan**.
+4. `console.komuta.io/stacks/new` → **Source** → **komuta.yaml** → paste the contents of the file (or upload it) → **Create plan** → answer the console's questions → review the plan.
+   Once the repo is public you can also open it with one link:
+   `https://console.komuta.io/stacks/new?template=https://github.com/mustafazahter/komuta-mt5-trader/blob/main/komuta.yaml`
+   (the file must be public and at most 1 MiB; the repo is private for now, so this link does not work yet).
 5. Enter the Secrets it asks for:
    | Secret | What |
    |---|---|
@@ -57,7 +67,9 @@ Package: `dz-premium` (2 CPU / 4 GiB, ~36 USD per month) — needed for Wine + M
 2. In the MT5 window **File → Login to Trade Account**: the account number, password, server (e.g. `Exness-MT5Trial8`).
    Keep "Save password" ticked.
 3. The **Algo Trading** button at the top must be green (the startup setting turns it on; if it is off, click it).
-4. The EA attaches to a chart by itself (the `DEFAULT_SYMBOL` chart, H1). On the first install, because the EA is compiled **after**
+4. The EA attaches to a chart by itself (the `DEFAULT_SYMBOL` chart, H1; env `EA_CHART_SYMBOL` overrides it). If the account lists the
+   symbol with a broker suffix (Exness: `XAUUSDm`), the start script uses the name MT5 has already seen (saved charts, per-symbol history
+   folders) or, from the login server name, the broker list `deploy/mt5/broker-symbols.json` (Exness `XAUUSDm`, XM `GOLD`, HFM, Admirals and others, with sources; a name that fails is skipped at the next restart); a symbol the account does not have makes MT5 drop the EA with "symbol synchronization timeout" and the EA never connects. On the first install, because the EA is compiled **after**
    MT5 is installed, it may not be on the chart at the first start: the watchdog (`ea-once.sh`) restarts MT5 if the EA has not synced
    for 3 minutes while MT5 has been open for 5 minutes, and the EA connects. If you do not want to wait: drag **Navigator → Expert Advisors →
    Komuta → KomutaBridgeEA** onto the chart, with "Allow Algo Trading" and "Allow DLL imports" ticked.

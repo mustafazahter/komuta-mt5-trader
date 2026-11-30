@@ -78,9 +78,9 @@ COPY experts /app/experts
 COPY strategies /app/strategies
 COPY mt5/KomutaBridgeEA.mq5 /komuta/KomutaBridgeEA.mq5
 COPY deploy/mt5/entrypoint.sh deploy/mt5/start-mt5.sh deploy/mt5/ea-once.sh deploy/mt5/install-ea.sh deploy/mt5/install-bots.sh /komuta/
-COPY deploy/mt5/supervisord.conf deploy/mt5/mt5-settings.py deploy/mt5/chart-tidy.py /komuta/
+COPY deploy/mt5/supervisord.conf deploy/mt5/mt5-settings.py deploy/mt5/chart-tidy.py deploy/mt5/broker-symbols.json /komuta/
 RUN chmod 755 /komuta/*.sh \
-    && chmod 644 /komuta/KomutaBridgeEA.mq5 /komuta/supervisord.conf /komuta/mt5-settings.py /komuta/chart-tidy.py \
+    && chmod 644 /komuta/KomutaBridgeEA.mq5 /komuta/supervisord.conf /komuta/mt5-settings.py /komuta/chart-tidy.py /komuta/broker-symbols.json \
     && rm -f /usr/share/novnc/index.html \
     && printf '<!doctype html><meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=1&resize=scale&reconnect=1">\n' \
        > /usr/share/novnc/index.html \

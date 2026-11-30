@@ -2,7 +2,7 @@
 
 # Kurulum
 
-> EN: Deploy on Komuta by pasting `komuta.yaml` (fill the `<...>` placeholders, enter 3 secrets), then log in
+> EN: Deploy on Komuta by pasting `komuta.yaml` (the console asks for the open values itself, enter 3 secrets), then log in
 > to your MT5 account once through the browser VNC screen. Local alternative: `scripts/setup.sh` +
 > `docker compose up --build`. The first start installs Wine + MT5 (several minutes).
 
@@ -17,16 +17,26 @@
 Telegram'da [@BotFather](https://t.me/BotFather) ile oluşturulmuş bir bot token'ı, bir MT5 **demo** hesabı.
 
 1. Bu repoyu fork'la.
-2. `komuta.yaml` içinde üç yer tutucuyu doldur:
-   - `target.project` → panelindeki proje adı
-   - `target.connections.git` → Komuta'daki Git bağlantının adı
-   - `services[0].source.repository` → fork'unun adresi
+2. Yer tutucuları elle doldurman **gerekmez**. `komuta.yaml`'ı yapıştırıp ya da yükleyip (4. adım) **Plan oluştur**'a bastığında
+   konsol önce YAML'ın açık bıraktığı değerleri soran bir pencere açar ve cevaplarını YAML'a yazar. Plan onaylanana kadar
+   hiçbir şey çalışmaz. Sorulanlar:
+   - **proje** (`target.project`) → panelindeki projeyi seç
+   - **Git bağlantısı** (`target.connections.git`) → Komuta'daki Git bağlantını seç
+   - **repo** (`services[0].source.repository`) → o bağlantının repo listesinden birini seç (fork'un)
+   - dosyanın açık bıraktığı serbest metin değerler (boş bırakırsan olduğu gibi kalır); `examples/komuta-arayuz.yaml`'da
+     bunlar arasında `servis-host` (`UI_ALLOWED_HOSTS`) vardır: servisin host'u ilk dağıtımdan önce bilinmez, bu yüzden boş
+     bırak ve ilk dağıtımdan sonra servis ayarlarından `UI_ALLOWED_HOSTS`'u doldur (bkz. [ADMIN-UI](ADMIN-UI.md))
    - (Exness kullanıyorsan `DEFAULT_SYMBOL` ve `SYMBOL_ALIASES` değerini `XAUUSDm` yap.)
+
+   Bunları önce `komuta.yaml`'da elle doldurmak yine mümkündür ve isteğe bağlıdır.
 3. İstersen yerelde doğrula (stack-spec reposu yan klasördeyse):
    ```bash
    python ../stack-spec/tools/validate_stack.py komuta.yaml --allow-placeholders --strict
    ```
-4. `console.komuta.io/stacks/new` → **Kaynak** → **komuta.yaml** → dosyanın içeriğini yapıştır → **Planı incele**.
+4. `console.komuta.io/stacks/new` → **Kaynak** → **komuta.yaml** → dosyanın içeriğini yapıştır (ya da yükle) → **Plan oluştur** → konsolun sorularını cevapla → planı incele.
+   Repo public olunca tek bağlantıyla da açabilirsin:
+   `https://console.komuta.io/stacks/new?template=https://github.com/mustafazahter/komuta-mt5-trader/blob/main/komuta.yaml`
+   (dosya herkese açık ve en çok 1 MiB olmalı; repo şimdilik özel olduğu için bu bağlantı henüz çalışmaz).
 5. Sorulan Secret'ları gir:
    | Secret | Ne |
    |---|---|
@@ -57,7 +67,9 @@ Paket: `dz-premium` (2 CPU / 4 GiB, aylık ~36 USD) — Wine + MT5 için gerekli
 2. MT5 penceresinde **Dosya → Ticaret Hesabına Giriş**: hesap numarası, şifre, sunucu (ör. `Exness-MT5Trial8`).
    "Şifreyi kaydet" işaretli olsun.
 3. Üstteki **Algo Trading** düğmesi yeşil olmalı (başlangıç ayarı açar; kapalıysa tıkla).
-4. EA grafiğe kendiliğinden bağlanır (`DEFAULT_SYMBOL` grafiği, H1). İlk kurulumda EA, MT5 kurulduktan **sonra**
+4. EA grafiğe kendiliğinden bağlanır (`DEFAULT_SYMBOL` grafiği, H1; ortam değişkeni `EA_CHART_SYMBOL` bunu geçersiz kılar). Hesap
+   sembolü aracı kurum ekiyle veriyorsa (Exness: `XAUUSDm`) başlatma betiği MT5'in daha önce gördüğü adı kullanır (kayıtlı grafikler,
+   sembol başına geçmiş klasörleri) ya da giriş sunucusunun adına göre aracı kurum listesini `deploy/mt5/broker-symbols.json` kullanır (Exness `XAUUSDm`, XM `GOLD`, HFM, Admirals ve diğerleri, kaynaklarıyla; açılamayan ad bir sonraki yeniden başlatmada atlanır); hesapta olmayan bir sembolde MT5 EA'yı "symbol synchronization timeout" ile düşürür ve EA hiç bağlanmaz. İlk kurulumda EA, MT5 kurulduktan **sonra**
    derlendiği için ilk açılışta grafikte olmayabilir: bekçi (`ea-once.sh`) MT5 5 dakikadır açıkken EA 3 dakika
    senkron yapmazsa MT5'i yeniden başlatır ve EA bağlanır. Beklemek istemezsen: **Gezgin → Uzman Danışmanlar →
    Komuta → KomutaBridgeEA**'yı grafiğe sürükle, "Algo Trading'e izin ver" ve "DLL içe aktarımına izin ver" işaretli olsun.

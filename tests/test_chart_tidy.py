@@ -243,10 +243,62 @@ def test_fresh_exness_account_tries_the_m_suffix_after_a_failed_open(tmp_path):
     assert tidy.resolve_symbol("XAUUSD", [tmp_path], "KomutaBridgeEA", [], "OtherBroker-Demo") == "XAUUSD"
     fresh = tmp_path / "fresh"
     fresh.mkdir()
-    assert tidy.resolve_symbol("XAUUSD", [fresh], "KomutaBridgeEA", [], "Exness-MT5Trial16") == "XAUUSD"  # no failure yet
+    assert tidy.resolve_symbol("XAUUSD", [fresh], "KomutaBridgeEA", [], "Exness-MT5Trial16") == "XAUUSDm"  # list: first try
 
 
 def test_start_script_passes_only_the_server_line_as_a_hint():
     sh = (SCRIPT.parent / "start-mt5.sh").read_text(encoding="utf-8")
     assert "grep -a -m1 '^Server='" in sh and 'MT5_SERVER_HINT="$server_hint"' in sh
     assert "Password=" not in sh.split("server_hint=")[1].split("\n")[0]
+
+
+def test_broker_list_is_wellformed_and_sourced():
+    import json
+    data = json.loads((SCRIPT.parent / "broker-symbols.json").read_text(encoding="utf-8"))
+    brokers = tidy.load_brokers()
+    assert len(brokers) == len(data["brokers"]) >= 10
+    for b in brokers:
+        assert b["name"] and b["server_prefixes"] and b["gold"] and b["sources"], b.get("name")
+        assert all(src.startswith("https://") for src in b["sources"])
+        assert "XAUUSD" in b["gold"] or "GOLD" in b["gold"]
+
+
+def test_server_name_picks_the_broker_longest_prefix_first():
+    brokers = tidy.load_brokers()
+    assert tidy.match_broker("Exness-MT5Trial16", brokers)["name"] == "Exness"
+    assert tidy.match_broker("ICMarketsSC-MT5-6", brokers)["name"] == "IC Markets"
+    assert tidy.match_broker("XMGlobal-MT5 2", brokers)["name"].startswith("XM")
+    assert tidy.match_broker("Axiory-Live", brokers) is None                  # never Axi
+    assert tidy.match_broker("", brokers) is None and tidy.match_broker("SomeBroker-Demo", brokers) is None
+
+
+def test_broker_list_drives_a_fresh_install_and_failed_names_are_skipped_in_order(tmp_path):
+    srv = "Exness-MT5Trial16"
+    assert tidy.resolve_symbol("XAUUSD", [tmp_path], "KomutaBridgeEA", [], srv) == "XAUUSDm"      # first start
+    _failed_log(tmp_path, "XAUUSDm")
+    assert tidy.resolve_symbol("XAUUSD", [tmp_path], "KomutaBridgeEA", [], srv) == "XAUUSD"       # next restart
+    assert tidy.resolve_symbol("EURUSD", [tmp_path / "x"], "", [], srv) == "EURUSDm"              # forex suffix
+    assert tidy.resolve_symbol("XAUUSD", [tmp_path / "x"], "", [], "XMGlobal-MT5 2") == "GOLD"
+
+
+def test_a_saved_chart_beats_the_list_order(tmp_path):
+    put(tmp_path, "chart01.chr", chr_text(symbol="XAUUSDc"))                  # a cent account the user really uses
+    assert tidy.resolve_symbol("XAUUSD", [tmp_path], "", [], "Exness-MT5Real3") == "XAUUSDc"
+
+
+def test_unknown_broker_falls_back_to_the_evidence_rules(tmp_path):
+    put(tmp_path, "chart01.chr", chr_text(symbol="XAUUSD.r"))
+    assert tidy.resolve_symbol("XAUUSD", [tmp_path], "", [], "SomeBroker-Live") == "XAUUSD.r"
+    assert tidy.resolve_symbol("XAUUSD", [tmp_path], "", [], "SomeBroker-Live", brokers=[]) == "XAUUSD.r"
+
+
+def test_missing_or_broken_list_file_is_an_empty_list(tmp_path):
+    assert tidy.load_brokers(tmp_path / "none.json") == []
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json", encoding="utf-8")
+    assert tidy.load_brokers(bad) == []
+
+
+def test_dockerfiles_ship_the_broker_list():
+    for df in (SCRIPT.parent.parent.parent / "Dockerfile", SCRIPT.parent.parent / "combined" / "Dockerfile"):
+        assert "deploy/mt5/broker-symbols.json" in df.read_text(encoding="utf-8"), df

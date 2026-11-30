@@ -12,6 +12,7 @@ ona bağlar. Düzen kapanışta EA'sız kaydedilirse her açılış bir boş gra
 Bir dosya okunamaz ya da biçimi tanınmazsa dosya KORUNUR. Hiç dosya ya da bir hata olursa çıkış 1 (betik eski
 yönteme düşer). Hiçbir değer ya da şifre yazılmaz."""
 
+import json
 import os
 import re
 import sys
@@ -159,33 +160,90 @@ def symbol_candidates(base: str, roots: list[Path]) -> dict[str, list[tuple[floa
     return {k: sorted(((t, n) for n, t in v.items()), reverse=True) for k, v in found.items()}
 
 
+GOLD_NAMES = {"XAUUSD", "GOLD"}
+BROKERS_FILE = Path(__file__).with_name("broker-symbols.json")
+
+
+def load_brokers(path: Path | None = None) -> list[dict]:
+    """The broker list (``broker-symbols.json`` next to this file): server-name prefixes and the symbol names each
+    broker uses. A missing or broken file = an empty list (the evidence rules below still work)."""
+    try:
+        data = json.loads((path or BROKERS_FILE).read_text(encoding="utf-8"))
+        return [b for b in data.get("brokers", []) if isinstance(b, dict) and b.get("server_prefixes")]
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def match_broker(server: str, brokers: list[dict]) -> dict | None:
+    """The broker whose server-name prefix starts the login server (``Exness-MT5Trial16`` → Exness); longest prefix
+    wins so ``ICMarketsSC`` and ``ICMarkets`` never clash."""
+    srv = _norm(server)
+    if not srv:
+        return None
+    best: tuple[int, dict] | None = None
+    for b in brokers:
+        for prefix in b.get("server_prefixes", []):
+            p = _norm(str(prefix))
+            if p and srv.startswith(p) and (best is None or len(p) > best[0]):
+                best = (len(p), b)
+    return best[1] if best else None
+
+
+def broker_candidates(base: str, broker: dict) -> list[str]:
+    """The names this broker may give ``base``, in the order to try: its gold list for XAUUSD/GOLD, else the base
+    with each of its forex suffixes."""
+    if base.strip().upper() in GOLD_NAMES and broker.get("gold"):
+        names = [str(n) for n in broker["gold"]]
+    else:
+        names = [base + str(sfx) for sfx in (broker.get("fx_suffixes") or [""])]
+    out: list[str] = []
+    for n in names:
+        if n and n not in out:
+            out.append(n)
+    return out
+
+
 def resolve_symbol(base: str, roots: list[Path], ea_name: str = "", notes: list[str] | None = None,
-                   server: str = "") -> str:
+                   server: str = "", brokers: list[dict] | None = None) -> str:
     """The symbol the EA chart should open. A broker that lists gold as ``XAUUSDm`` has no ``XAUUSD``: MT5 then drops
-    the EA with "symbol synchronization timeout" and the EA never connects. Order: a name the journal shows MT5 could
-    not open is never chosen; the exact name, then a suffixed name from a saved chart (newest), then one from the
-    history folders; else ``base`` unchanged."""
+    the EA with "symbol synchronization timeout" and the EA never connects. A name the journal shows MT5 could not
+    open is never chosen. Order: (1) a name from the broker list (matched on the login server) that this MT5 has
+    already seen; (2) a name seen in a saved chart (exact first); (3) the broker list in its order (a failed name is
+    skipped, so every restart tries the next one); (4) a history folder; (5) ``base`` unchanged."""
     notes = notes if notes is not None else []
     failed = failed_symbols(roots, ea_name)
     cands = symbol_candidates(base, roots)
     charts = [n for _, n in cands["charts"] if n not in failed]
     history = [n for _, n in cands["history"] if n not in failed]
-    notes.append(f"aday: grafik={charts or '-'} gecmis={history or '-'} acilamayan={sorted(failed) or '-'}")
-    for pool in (charts, history):
-        if base in pool:
-            return base
-    for pool in (charts, history):
-        for name in pool:
-            if name.upper() == base.strip().upper():
-                return name
+    broker = match_broker(server, load_brokers() if brokers is None else brokers)
+    listed = [n for n in broker_candidates(base, broker) if n not in failed] if broker else []
+    seen_any = {n.upper(): n for n in charts + history}
+    notes.append(f"aday: kurum={broker['name'] if broker else '-'} liste={listed or '-'} grafik={charts or '-'} "
+                 f"gecmis={history or '-'} acilamayan={sorted(failed) or '-'}")
+    for name in listed:                                   # (1) listed and already seen by this MT5
+        if name in charts or name in history:
+            return name
+    for name in listed:
+        if name.upper() in seen_any and name.upper() != base.strip().upper():
+            return seen_any[name.upper()]
+    if base in charts:                                    # (2) saved charts
+        return base
+    for name in charts:
+        if name.upper() == base.strip().upper():
+            return name
     if charts:
         return charts[0]
-    if history:
-        return history[0]
-    if base in failed and "exness" in server.lower() and not base.lower().endswith("m"):
-        # Exness standart (ve deneme) hesapları sembolü "m" ekiyle verir (XAUUSDm); MT5 tam adı açamadıysa onu dene
-        notes.append(f"{base} acilamadi, sunucu Exness: {base}m deneniyor")
-        return base + "m"
+    if listed:                                            # (3) broker list, untried names first
+        return listed[0]
+    for pool in (history,):                               # (4) history folders
+        if base in pool:
+            return base
+        if pool:
+            return pool[0]
     return base
 
 
