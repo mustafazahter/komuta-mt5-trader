@@ -53,3 +53,28 @@ def test_no_endless_animation_on_the_overview_cards():
     """The live-EA halo (infinite kui-pulse) made the 'Bağlı' card flicker while hovering the quick-action buttons."""
     css = (UI_DIR / "app.css").read_text(encoding="utf-8")
     assert not re.search(r"animation:[^;}]*infinite", css) and "kui-pulse 2" not in css
+
+
+def _js_function(src: str, name: str) -> str:
+    start = src.index(f"function {name}(")
+    return src[start:src.index("\n  }\n", start)]
+
+
+def test_refresh_highlights_are_paint_only():
+    """Cards blinked for a frame in Chrome on every poll: the per-value refresh highlight (flash) and the new-row
+    highlight (enter) animated opacity/transform, which promotes the node to a GPU layer and drops it again. They must
+    stay paint-only (background colour), like the fix for the old endless EA-dot halo."""
+    js = (UI_DIR / "app.js").read_text(encoding="utf-8")
+    for name in ("flash", "enter"):
+        body = _js_function(js, name)
+        assert "backgroundColor" in body, name
+        assert "opacity" not in body and "transform" not in body, name
+
+
+def test_restart_report_is_patched_not_rebuilt():
+    """The restart report card was cleared and rebuilt on every changed poll (blink + open <details> closed)."""
+    js = (UI_DIR / "overview.js").read_text(encoding="utf-8")
+    body = _js_function(js, "renderRestart")
+    assert "MT5.patch(host, nodes)" in body and "KUI.clear(host)" not in body
+    assert "addEventListener" not in body  # the patched dismiss button is handled by the delegated click handler
+    assert 'a.name === "open" && o.nodeName === "DETAILS"' in (UI_DIR / "app.js").read_text(encoding="utf-8")

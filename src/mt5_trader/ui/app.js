@@ -5,7 +5,8 @@
    - MT5.patch(host, nodes)  keyed DOM patch: rows and cards survive a refresh (focus, hover, no flicker),
                        only values that really changed get a short highlight;
    - MT5.setText(node, text)  same for single values;
-   - motion is transform/opacity only, 120-300 ms, and off under prefers-reduced-motion;
+   - motion: refresh highlights are PAINT-ONLY (background tint, no GPU layer churn = no card blink in Chrome); only the
+     one-time first reveal and the rare mode swap use transform/opacity; all off under prefers-reduced-motion;
    - language: MT5.fmt / MT5.bi / MT5.k (TR source, EN dictionary in i18n-en.js), locale-aware numbers and dates;
    - shell: TR|EN switch, the header "VNC aç" button (POST /vnc/ticket), the light /connection poll. */
 (function () {
@@ -102,10 +103,17 @@
     if (!canAnimate(node)) return null;
     try { return node.animate(frames, opts); } catch (e) { return null; }
   }
-  /* a value changed: short rise/fall + fade back in (direction follows the number when there is one) */
-  function flash(node, dir) {
-    var y = dir > 0 ? 3 : dir < 0 ? -3 : 0;
-    play(node, [{ opacity: 0.4, transform: "translateY(" + y + "px)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: EASE });
+  /* A value changed: a short tint that fades back (background only).
+     PAINT-ONLY on purpose: an opacity/transform animation on a small node inside a card makes Chrome promote it to its
+     own GPU layer and drop it again when the animation ends; with several of these on every poll the whole card
+     blinks out for a frame (the same bug as the old endless EA-dot halo). Background colour never creates a layer.
+     One keyframe = the browser animates from the tint back to the element's own background. */
+  function tint() {
+    var c = getComputedStyle(document.documentElement).getPropertyValue("--accent-soft").trim();
+    return c || "rgba(31, 79, 216, 0.14)";
+  }
+  function flash(node) {
+    play(node, [{ backgroundColor: tint() }], { duration: 700, easing: "ease-out" });
   }
   /* first data replaces a skeleton: a calm fade/rise, staggered for siblings, once per page load */
   function reveal(nodes) {
@@ -115,9 +123,9 @@
         { duration: 280, delay: i * 40, easing: EASE, fill: "backwards" });
     });
   }
-  /* a row/card that appeared on a refresh (a new position, a new event) */
+  /* a row/card that appeared on a refresh (a new position, a new event): the same paint-only tint as flash() */
   function enter(node) {
-    play(node, [{ opacity: 0.35, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: EASE });
+    play(node, [{ backgroundColor: tint() }], { duration: 900, easing: "ease-out" });
   }
   /* mode pill / mode display switched to another mode */
   function swap(node) {
@@ -163,6 +171,7 @@
   }
   function syncAttrs(o, n, fx) {
     Array.prototype.slice.call(o.attributes).forEach(function (a) {
+      if (a.name === "open" && o.nodeName === "DETAILS") return;   // the user opened it: a refresh keeps it open
       if (a.name !== "style" && !n.hasAttribute(a.name)) o.removeAttribute(a.name);
     });
     Array.prototype.forEach.call(n.attributes, function (a) {

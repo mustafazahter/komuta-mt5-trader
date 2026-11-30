@@ -72,7 +72,7 @@
   }
 
   // ------------------------------------------------------------------ restart report (once per boot, until dismissed)
-  var RR_KEY = "mt5ui.restart-report.dismissed", lastPositions = [], rrKey = null;
+  var RR_KEY = "mt5ui.restart-report.dismissed", lastPositions = [], rrKey = null, rrAt = null;
   function rrDismissed(at) { try { return localStorage.getItem(RR_KEY) === String(at); } catch (e) { return false; } }
   function resultNode(v, cur) {
     var r = v > 0 ? ["pos", "▲", "kâr"] : v < 0 ? ["neg", "▼", "zarar"] : ["", "■", "başa baş"];
@@ -90,11 +90,8 @@
     rrKey = key;
     var shown = host.hidden;
     host.hidden = false;
-    var dismiss = el("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-label": "Raporu kapat" }, KUI.icon("x"), "Kapat");
-    dismiss.addEventListener("click", function () {
-      try { localStorage.setItem(RR_KEY, String(r.at)); } catch (e) { /* storage blocked: hidden for this page only */ }
-      host.hidden = true;
-    });
+    rrAt = r.at;  // the dismiss button is patched in place, so its click is handled by onRestartClick with the current report
+    var dismiss = el("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-label": "Raporu kapat", "data-rr-dismiss": "" }, KUI.icon("x"), "Kapat");
     var mode = r.mode || {};
     var nodes = [el("div", { class: "card-head" },
       el("div", null, el("span", { class: "eyebrow", text: MT5.fmt("Yeniden başlatma raporu · {0}", MT5.clock(r.at)) }),
@@ -152,13 +149,18 @@
       nodes.push(el("details", { class: "rr-more" }, el("summary", { text: "Bildirim metni" }),
         el("pre", { class: "act-preview", text: MT5A.previewText(r.text) })));
     }
-    KUI.clear(host);
-    nodes.forEach(function (n) { if (n) host.appendChild(n); });
+    // patch in place (no clear + rebuild): the card never blinks and open <details> stay open
+    MT5.patch(host, nodes);
     host.classList.toggle("is-high", !!r.high_priority);
     host.classList.toggle("is-quiet", !!r.quiet);
     if (shown) MT5.enter(host);
   }
   function onRestartClick(e) {
+    if (e.target.closest("[data-rr-dismiss]")) {
+      try { localStorage.setItem(RR_KEY, String(rrAt)); } catch (err) { /* storage blocked: hidden for this page only */ }
+      $("#restart-report").hidden = true;
+      return;
+    }
     var b = e.target.closest("[data-rr-close]");
     if (!b) return;
     if (b.getAttribute("aria-disabled") === "true") { KUI.toast(b.title || KUI.t("Bu işlem şu an yapılamaz."), { kind: "info" }); return; }
