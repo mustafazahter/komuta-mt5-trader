@@ -4,7 +4,7 @@
 
 # 📈 mt5-trader
 
-**Wine üzerinde MetaTrader 5, uzak ekranıyla. Tek tıkla Komuta'da.**
+**Wine üzerinde MetaTrader 5, uzak ekranıyla; tek bir `komuta.yaml` ile [Komuta](https://komuta.io/tr)'da.**
 Üstüne isteğe bağlı katmanlar: yönetim paneli, Telegram komut botu (Türkçe komutlar, düğmeli onay) ve köprü (MCP, webhook). Demo-öncelikli güvenlik. Kural tabanlı, kontrol sende.
 
 [![Komuta Stack](https://img.shields.io/badge/Komuta-Stack-0A7EA4)](https://komuta.io/tr/docs/stacks/stacks)
@@ -104,6 +104,8 @@ uygular, `ack` + `opened` olaylarını yollar → bot sonucu yazar, olay webhook
 4. Secret'ları gir: `bot-token` (BotFather), `vnc-password`, `allowed-chat-ids` (bilmiyorsan sonra `/id` ile öğren).
 5. **Yayınla.** İlk açılışta MT5 kurulur (birkaç dakika).
 6. Servis adresini aç (uzak ekran) → MT5'te **demo** hesabına gir → Telegram'da `/mod` yaz: `EA: bağlı`.
+
+Komuta tarafı: [hızlı başlangıç](https://komuta.io/tr/docs/getting-started/quick-start) · [Stack'ler](https://komuta.io/tr/docs/stacks/stacks) · [komuta.yaml referansı](https://komuta.io/tr/docs/stacks/stack-manifest-reference).
 
 **"Komuta'ya kur" bağlantısı (public repo için).** Konsol, herkese açık bir GitHub dosyasından şablon açabilir
 (en çok 1 MiB; bağlantı yalnız dosyayı önceden yükler, onayın olmadan hiçbir şey çalışmaz):
@@ -313,7 +315,7 @@ Rehber: [docs/tr/DEVELOPER.md](docs/tr/DEVELOPER.md). Birleşik servis için dı
 - **ai-bot:** ayrı stack (`valueFrom.service`, hedef public olmalı) ya da tek serviste `BRIDGE_MT5_URL=local`.
 - **n8n:** olaylar `WEBHOOKS_OUT_URL`'e imzalı; araç çağırmak için köprü açık olmalı.
 
-Ayrıntı: [docs/tr/BRIDGES.md](docs/tr/BRIDGES.md) · [docs/tr/COMBINED.md](docs/tr/COMBINED.md).
+Ayrıntı: [docs/tr/BRIDGES.md](docs/tr/BRIDGES.md) · [docs/tr/COMBINED.md](docs/tr/COMBINED.md) · Komuta: [MCP kurulumu](https://komuta.io/tr/docs/mcp/mcp-setup).
 
 ### MCP ile işlem açma ve kapatma
 

@@ -4,7 +4,7 @@
 
 # 📈 mt5-trader
 
-**MetaTrader 5 on Wine with a remote screen. One-click on Komuta.**
+**MetaTrader 5 on Wine with a remote screen, deployed on [Komuta](https://komuta.io) from one `komuta.yaml`.**
 Optional layers on top: an admin panel, a Telegram command bot (Turkish commands, button confirmations) and a bridge (MCP, webhooks). Demo-first safety. Rule-based, you stay in control.
 
 [![Komuta Stack](https://img.shields.io/badge/Komuta-Stack-0A7EA4)](https://komuta.io/docs/stacks/stacks)
@@ -104,6 +104,8 @@ executes it, sends the `ack` + `opened` events → the bot writes the result and
 4. Enter the secrets: `bot-token` (BotFather), `vnc-password`, `allowed-chat-ids` (if you do not know yours, send `/id` to the bot later).
 5. **Publish.** The first start installs MT5 (a few minutes).
 6. Open the service URL (remote screen) → log in to your **demo** account in MT5 → send `/mod` in Telegram: `EA: bağlı` (connected).
+
+On the Komuta side: [quick start](https://komuta.io/docs/getting-started/quick-start) · [Stacks](https://komuta.io/docs/stacks/stacks) · [komuta.yaml reference](https://komuta.io/docs/stacks/stack-manifest-reference).
 
 **"Install on Komuta" link (for a public repo).** The console can open a template from a public GitHub file
 (at most 1 MiB; the link only pre-loads the file, nothing runs without your approval):
@@ -313,7 +315,7 @@ Guide: [docs/DEVELOPER.md](docs/DEVELOPER.md). Public API for combined services:
 - **ai-bot:** a separate stack (`valueFrom.service`, the target must be public) or one service with `BRIDGE_MT5_URL=local`.
 - **n8n:** events go signed to `WEBHOOKS_OUT_URL`; calling tools needs the open bridge.
 
-Details: [docs/BRIDGES.md](docs/BRIDGES.md) · [docs/COMBINED.md](docs/COMBINED.md).
+Details: [docs/BRIDGES.md](docs/BRIDGES.md) · [docs/COMBINED.md](docs/COMBINED.md) · Komuta: [MCP setup](https://komuta.io/docs/mcp/mcp-setup).
 
 ### Opening and closing a trade over MCP
 
