@@ -224,3 +224,29 @@ def test_resolve_cli_prints_notes_then_the_symbol_last(tmp_path):
     r = subprocess.run([sys.executable, str(SCRIPT), "resolve", "XAUUSD", str(tmp_path)], capture_output=True, text=True)
     lines = r.stdout.strip().splitlines()
     assert lines[-1] == "XAUUSDm" and lines[0].startswith("aday:")
+
+
+def _failed_log(root, symbol="XAUUSD"):
+    logs = root / "logs"
+    logs.mkdir(exist_ok=True)
+    (logs / "20261130.log").write_bytes(
+        f"NR\t2\t12:35:19.237\tExperts\tinitializing of KomutaBridgeEA ({symbol},H1) failed with code 0 "
+        "(symbol synchronization timeout)\r\n".encode("utf-16"))
+
+
+def test_fresh_exness_account_tries_the_m_suffix_after_a_failed_open(tmp_path):
+    """No saved chart yet (fresh install): after XAUUSD failed once, an Exness server gets XAUUSDm (tradegram default)."""
+    _failed_log(tmp_path)
+    notes = []
+    assert tidy.resolve_symbol("XAUUSD", [tmp_path], "KomutaBridgeEA", notes, "Exness-MT5Trial16") == "XAUUSDm"
+    assert any("Exness" in n for n in notes)
+    assert tidy.resolve_symbol("XAUUSD", [tmp_path], "KomutaBridgeEA", [], "OtherBroker-Demo") == "XAUUSD"
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    assert tidy.resolve_symbol("XAUUSD", [fresh], "KomutaBridgeEA", [], "Exness-MT5Trial16") == "XAUUSD"  # no failure yet
+
+
+def test_start_script_passes_only_the_server_line_as_a_hint():
+    sh = (SCRIPT.parent / "start-mt5.sh").read_text(encoding="utf-8")
+    assert "grep -a -m1 '^Server='" in sh and 'MT5_SERVER_HINT="$server_hint"' in sh
+    assert "Password=" not in sh.split("server_hint=")[1].split("\n")[0]

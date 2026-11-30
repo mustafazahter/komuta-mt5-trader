@@ -159,7 +159,8 @@ def symbol_candidates(base: str, roots: list[Path]) -> dict[str, list[tuple[floa
     return {k: sorted(((t, n) for n, t in v.items()), reverse=True) for k, v in found.items()}
 
 
-def resolve_symbol(base: str, roots: list[Path], ea_name: str = "", notes: list[str] | None = None) -> str:
+def resolve_symbol(base: str, roots: list[Path], ea_name: str = "", notes: list[str] | None = None,
+                   server: str = "") -> str:
     """The symbol the EA chart should open. A broker that lists gold as ``XAUUSDm`` has no ``XAUUSD``: MT5 then drops
     the EA with "symbol synchronization timeout" and the EA never connects. Order: a name the journal shows MT5 could
     not open is never chosen; the exact name, then a suffixed name from a saved chart (newest), then one from the
@@ -181,6 +182,10 @@ def resolve_symbol(base: str, roots: list[Path], ea_name: str = "", notes: list[
         return charts[0]
     if history:
         return history[0]
+    if base in failed and "exness" in server.lower() and not base.lower().endswith("m"):
+        # Exness standart (ve deneme) hesapları sembolü "m" ekiyle verir (XAUUSDm); MT5 tam adı açamadıysa onu dene
+        notes.append(f"{base} acilamadi, sunucu Exness: {base}m deneniyor")
+        return base + "m"
     return base
 
 
@@ -191,7 +196,7 @@ def main(argv: list[str]) -> int:
             return 1
         notes: list[str] = []
         ea = os.environ.get("EA_NAME", "")
-        chosen = resolve_symbol(argv[1], [Path(a) for a in argv[2:]], ea, notes)
+        chosen = resolve_symbol(argv[1], [Path(a) for a in argv[2:]], ea, notes, os.environ.get("MT5_SERVER_HINT", ""))
         for n in notes:
             print(n)
         print(chosen)                      # the last line is the symbol (start-mt5.sh reads it)

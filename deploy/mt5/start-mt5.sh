@@ -211,7 +211,9 @@ if [ -e "$MT5_EXE" ]; then
     # timeout" ile düşürür ve EA hiç bağlanmaz. EA_CHART_SYMBOL açıkça verilmediyse MT5'in gördüğü gerçek ad kullanılır
     # (kayıtlı grafikler + Bases/<sunucu>/history/<sembol>).
     if [ -z "${EA_CHART_SYMBOL:-}" ] && [ -f /komuta/chart-tidy.py ]; then
-        resolve_out="$(EA_NAME="$EA_NAME" python3 /komuta/chart-tidy.py resolve "$CHART_SYMBOL" "$MT5_DIR" "$PREFIX/drive_c/users" 2>/dev/null)"
+        # giriş sunucusunun adı (yalnız Server= satırı; şifre okunmaz) aracı kuruma göre sembol eki için ipucudur
+        server_hint="$(grep -a -m1 '^Server=' "$INI_DIR/startup.ini" 2>/dev/null | cut -d= -f2- | tr -d '\r')"
+        resolve_out="$(EA_NAME="$EA_NAME" MT5_SERVER_HINT="$server_hint" python3 /komuta/chart-tidy.py resolve "$CHART_SYMBOL" "$MT5_DIR" "$PREFIX/drive_c/users" 2>/dev/null)"
         printf '%s\n' "$resolve_out" | sed '$d' | sed 's/^/[mt5] grafik sembolü: /'
         resolved="$(printf '%s\n' "$resolve_out" | tail -n 1)"
         if [ -n "$resolved" ] && [ "$resolved" != "$CHART_SYMBOL" ]; then
