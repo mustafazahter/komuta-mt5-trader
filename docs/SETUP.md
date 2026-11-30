@@ -215,16 +215,18 @@ On a clean MT5 install some brokers' servers are **missing** (Exness is the know
 is not recognised and no login is attempted. A broker's own MT5 installer comes with its servers, so this image can run it once,
 copy the resulting `servers.dat` into this terminal's settings folder and keep it as
 `/config/mt5-trader/broker-servers-<key>.dat` (at most 3 attempts per broker; if the list disappears it is restored from the kept
-copy). `BROKER_SERVERS` picks the broker:
+copy, also when another broker's list is in place; the list from before the first import is kept once as `servers.dat.orig`).
+`BROKER_SERVERS` picks the broker:
 
 | Value | What happens |
 |---|---|
-| `auto` (default) | the broker is found from the login server: the `Server=` of the account the image logs in with (`MT5_SERVER`, account profiles), else the last login attempt in the MT5 journal (a VNC login is picked up at the next start). No match: nothing is downloaded. |
+| `auto` (default) | the broker is found from the login server: the `Server=` of the account the image logs in with (`MT5_SERVER` or an account profile), else the latest login the MT5 journal names. Only that first server counts; if its broker is not listed, nothing is downloaded. MT5 may not log a login to a server it does not list yet, so with a VNC-only login set the broker key instead. |
 | a broker key, e.g. `exness` | that broker's list, even before the first login (use this when you log in only through VNC) |
 | `0` | off |
 
 Brokers and installers come from [`deploy/mt5/broker-symbols.json`](../deploy/mt5/broker-symbols.json). Installers that answered on
-the MetaQuotes CDN (HTTP 200, checked 2026-12-01): `exness`, `xm`, `hfm`, `pepperstone`, `octa`, `tickmill`, `roboforex`, `axi`.
+the MetaQuotes CDN (HTTP 200, checked 2026-12-01): `exness`, `xm`, `hfm`, `pepperstone`, `octa`, `tickmill`, `roboforex`, `axi`;
+only the Exness installer has been run in this image so far, so check the `[mt5]` log lines on the first start with another one.
 Listed without an installer (symbol names only): `admirals`, `icmarkets`, `vantage`, `fusion`. For those and any other broker, search
 the company in VNC on the **File → Open an Account** screen; most brokers are found there. The old `EXNESS_SERVERS=1` still means
 `exness` (`0` = off) while `BROKER_SERVERS` is empty, and an earlier Exness import counts as done.

@@ -651,6 +651,8 @@ window.AIB_I18N_EN = {
   "kapalı: kurumu MT5'te Dosya > Hesap Aç ile ara": "off: search for the broker in MT5 under File > Open an Account",
   "giriş sunucusundan kurum bulunursa listesi içe aktarılır": "if the broker is found from the login server, its list is imported",
   "bu kurumun sunucu listesi içe aktarılır": "this broker's server list is imported",
+  "tanınmadı: auto, 0 ya da listedeki bir kurum adı (exness, xm, …) yazın": "not recognised: use auto, 0 or a listed broker name (exness, xm, …)",
+  "yalnız VNC'den gireceksen kurum adını yaz (ör. exness)": "if you log in only through VNC, set the broker name (e.g. exness)",
   "Giriş sunucusu: {0}": "Login server: {0}",
   "hesaba girince görünür": "shows after you log in",
   "kuruma göre son ek alabilir (ör. XAUUSDm)": "may carry a broker suffix (e.g. XAUUSDm)",

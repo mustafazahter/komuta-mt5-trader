@@ -47,10 +47,14 @@
       [b.compiled ? b.fresh : null, ".ex5 güncel", null],
       [m.ea_online, "EA grafikte çalışıyor (senkron var)", null]
     ]);
-    var bs = String(m.broker_servers || "auto"), bsOff = /^(0|off|no|false|none)$/i.test(bs);
+    var bs = String(m.broker_servers || "auto"), bsOff = /^(0|off|no|false|none)$/i.test(bs),
+      bsAuto = bs.toLowerCase() === "auto", bsBad = m.broker_servers_known === false;
     done += step("step-broker", [
-      [bsOff ? null : true, "BROKER_SERVERS=" + bs,
-        bsOff ? "kapalı: kurumu MT5'te Dosya > Hesap Aç ile ara" : (bs.toLowerCase() === "auto" ? "giriş sunucusundan kurum bulunursa listesi içe aktarılır" : "bu kurumun sunucu listesi içe aktarılır")],
+      [bsBad ? false : (bsOff ? null : true), "BROKER_SERVERS=" + bs,
+        bsBad ? "tanınmadı: auto, 0 ya da listedeki bir kurum adı (exness, xm, …) yazın"
+          : bsOff ? "kapalı: kurumu MT5'te Dosya > Hesap Aç ile ara"
+          : bsAuto ? (m.server ? "giriş sunucusundan kurum bulunursa listesi içe aktarılır" : "yalnız VNC'den gireceksen kurum adını yaz (ör. exness)")
+          : "bu kurumun sunucu listesi içe aktarılır"],
       [m.server ? true : null, MT5.fmt("Giriş sunucusu: {0}", m.server || "henüz yok"), m.server ? null : "hesaba girince görünür"],
       [null, MT5.fmt("Varsayılan sembol: {0}", m.default_symbol), "kuruma göre son ek alabilir (ör. XAUUSDm)"]
     ]);

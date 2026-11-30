@@ -129,8 +129,8 @@ AUTH_RE = re.compile(r"authoriz(?:ed|ation) on (.+?)(?: through | failed|\s*\(|[
 
 def journal_servers(roots: list[Path]) -> list[str]:
     """Login servers the newest terminal journals name ("'123': authorization on Exness-MT5Trial16 failed ..." or
-    "... authorized on XMGlobal-MT5 2 through ..."), newest file first. A VNC login to a server this MT5 does not
-    list yet leaves only this trace, so the next start can still import the right broker's server list."""
+    "... authorized on XMGlobal-MT5 2 through ..."), newest file first. After a VNC login this is the only place the
+    server name appears, so the next start can still find the broker (MT5 may not log a server it does not list)."""
     out: list[str] = []
     for root in roots:
         for logs in (root / "logs", root / "Logs"):
@@ -219,17 +219,18 @@ INSTALLER_RE = re.compile(r"https://download\.mql5\.com/cdn/web/[a-z0-9.-]+/mt5/
 
 def broker_for_servers(setting: str, servers: list[str], brokers: list[dict]) -> tuple[str, dict | None]:
     """Which broker's server list to import (``BROKER_SERVERS``). ``0``/``off`` = never (``("off", None)``);
-    ``auto`` or empty = the broker of the first known login server, else none; anything else = a broker by its
+    ``auto`` or empty = the broker of the first known login server only (an unlisted first server means none: never
+    a broker named further down, whose list would replace the one this login needs); anything else = a broker by its
     ``key`` (``exness``), its name or one of its server names. Returns (reason, broker)."""
     value = setting.strip()
     if value.lower() in OFF_VALUES:
         return "off", None
     if value.lower() in ("", "auto"):
-        for srv in servers:
-            b = match_broker(srv, brokers)
-            if b:
-                return f"auto:{srv}", b
-        return "auto:none" if any(s.strip() for s in servers) else "auto:no-server", None
+        srv = next((s.strip() for s in servers if s.strip()), "")
+        if not srv:
+            return "auto:no-server", None
+        b = match_broker(srv, brokers)
+        return (f"auto:{srv}", b) if b else ("auto:none", None)
     want = _norm(value)
     for b in brokers:
         if want and (want == _norm(str(b.get("key", "")))
@@ -319,21 +320,26 @@ def main(argv: list[str]) -> int:
         print(chosen)                      # the last line is the symbol (start-mt5.sh reads it)
         return 0
     if argv[:1] == ["broker"]:
-        # chart-tidy.py broker <BROKER_SERVERS> [server...] -> one line "reason<TAB>key<TAB>name<TAB>installer"
-        # (key/name/installer empty when no broker; installer empty when none is known or it is not a MetaQuotes
-        # CDN https link). start-mt5.sh reads it to import that broker's server list.
+        # chart-tidy.py broker <BROKER_SERVERS> [server...] -> one line "reason<US>key<US>name<US>installer" (US =
+        # \x1f, not a tab: bash `read` merges runs of whitespace separators, so an empty field would shift the rest).
+        # key/name/installer are empty when no broker; installer is empty when none is known or it is not a MetaQuotes
+        # CDN https link. start-mt5.sh reads it to import that broker's server list.
         if len(argv) < 2:
             print("kullanım: chart-tidy.py broker <BROKER_SERVERS> [sunucu]...", file=sys.stderr)
             return 1
-        # servers: the arguments (startup.ini Server=, MT5_SERVER) first, then the journal of BROKER_LOG_ROOT (MT5 dir)
-        roots = [Path(r) for r in os.environ.get("BROKER_LOG_ROOT", "").split(os.pathsep) if r]
-        reason, b = broker_for_servers(argv[1], argv[2:] + journal_servers(roots), load_brokers())
+        # servers: the arguments (startup.ini Server=); only when none is given, the latest login in the journal of
+        # BROKER_LOG_ROOT (the MT5 dir)
+        servers = [s for s in argv[2:] if s.strip()]
+        if not servers:
+            roots = [Path(r) for r in os.environ.get("BROKER_LOG_ROOT", "").split(os.pathsep) if r]
+            servers = journal_servers(roots)[:1]
+        reason, b = broker_for_servers(argv[1], servers, load_brokers())
         installer = str((b or {}).get("installer") or "")
         if not INSTALLER_RE.fullmatch(installer):
             installer = ""
         key = str((b or {}).get("key") or "")
         name = str((b or {}).get("name") or "")
-        print("\t".join(x.replace("\t", " ") for x in (reason, key, name, installer)))
+        print("\x1f".join(x.replace("\x1f", " ") for x in (reason, key, name, installer)))
         return 0
     if len(argv) < 3:
         print("kullanım: chart-tidy.py <sembol> <ea-adı> <klasör>...", file=sys.stderr)

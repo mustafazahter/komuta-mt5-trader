@@ -27,6 +27,7 @@ secret (only ``…last4``).
 from __future__ import annotations
 
 import collections
+import json
 import logging
 import os
 import re
@@ -55,6 +56,34 @@ def broker_servers_setting() -> str:
     if legacy:
         return "exness" if legacy == "1" else "0"
     return "auto"
+
+
+BROKER_LIST_PATHS = (Path("/komuta/broker-symbols.json"),
+                     Path(__file__).resolve().parents[2] / "deploy" / "mt5" / "broker-symbols.json")
+
+
+def broker_servers_known(value: str, paths: tuple[Path, ...] = BROKER_LIST_PATHS) -> bool | None:
+    """Whether start-mt5.sh will recognise this BROKER_SERVERS value (same rules as chart-tidy.py
+    broker_for_servers): auto/off always; else a broker key, a name prefix (3+ characters) or a server-name prefix.
+    None when the broker list is not readable here (the core may run without the MT5 image files)."""
+    v = value.strip().lower()
+    if v in ("", "auto", "0", "off", "no", "false", "none"):
+        return True
+    norm = lambda s: re.sub(r"[^a-z0-9]", "", str(s).lower())
+    for path in paths:
+        try:
+            brokers = json.loads(path.read_text(encoding="utf-8")).get("brokers", [])
+        except (OSError, ValueError, AttributeError):
+            continue
+        want = norm(v)
+        for b in brokers if isinstance(brokers, list) else []:
+            if not isinstance(b, dict):
+                continue
+            if want and (want == norm(b.get("key", "")) or (len(want) >= 3 and norm(b.get("name", "")).startswith(want))
+                         or any(norm(p) and want.startswith(norm(p)) for p in b.get("server_prefixes") or [])):
+                return True
+        return False
+    return None
 
 log = logging.getLogger("mt5_trader.ui")
 
@@ -361,6 +390,7 @@ def build_router(stack, trader, algo, *, prefs, secrets, vnc=None, actions=None)
                         "terminal_trade_allowed": a.get("terminal_trade_allowed"),
                         "trade_allowed": a.get("trade_allowed"),
                         "broker_servers": broker_servers_setting(),
+                        "broker_servers_known": broker_servers_known(broker_servers_setting()),
                         "default_symbol": s.default_symbol},
                 "ea_build": ea_build_status(),
                 "mode": s.effective_mode}

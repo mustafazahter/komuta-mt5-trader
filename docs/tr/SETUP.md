@@ -211,17 +211,19 @@ Sonra `curl -s 127.0.0.1:8081/health`. Demo mod denemesi için `MODE=demo` ile b
 Temiz bir MT5 kurulumunda bazı kurumların sunucuları **yoktur** (bilinen örnek Exness, ilk tradegram'da çözüldü): sunucu adı
 tanınmaz ve giriş denenmez. Kurumun kendi MT5 kurulumu sunucularıyla gelir; bu imaj onu bir kez çalıştırır, oluşan
 `servers.dat`'ı bu terminalin ayar klasörüne kopyalar ve `/config/mt5-trader/broker-servers-<anahtar>.dat` olarak saklar (kurum
-başına en fazla 3 deneme; liste kaybolursa saklanan kopyadan geri konur). Kurumu `BROKER_SERVERS` seçer:
+başına en fazla 3 deneme; liste kaybolursa ya da yerinde başka bir kurumun listesi varsa saklanan kopyadan geri konur; ilk içe
+aktarmadan önceki liste bir kez `servers.dat.orig` olarak saklanır). Kurumu `BROKER_SERVERS` seçer:
 
 | Değer | Ne olur |
 |---|---|
-| `auto` (varsayılan) | kurum giriş sunucusundan bulunur: imajın girdiği hesabın `Server=` değeri (`MT5_SERVER`, hesap profilleri), yoksa MT5 günlüğündeki son giriş denemesi (VNC'den giriş bir sonraki açılışta yakalanır). Eşleşme yoksa hiçbir şey indirilmez. |
+| `auto` (varsayılan) | kurum giriş sunucusundan bulunur: imajın girdiği hesabın `Server=` değeri (`MT5_SERVER` ya da hesap profili), yoksa MT5 günlüğünün adını verdiği son giriş. Yalnız bu ilk sunucu sayılır; kurumu listede yoksa hiçbir şey indirilmez. MT5 listesinde olmayan bir sunucuya girişi günlüğe yazmayabilir; yalnız VNC'den giriyorsan kurum anahtarını yaz. |
 | kurum anahtarı, ör. `exness` | o kurumun listesi, ilk girişten önce bile (yalnız VNC'den giriyorsan bunu kullan) |
 | `0` | kapalı |
 
 Kurumlar ve kurulumlar [`deploy/mt5/broker-symbols.json`](../../deploy/mt5/broker-symbols.json) listesinden gelir. MetaQuotes
 CDN'de yanıt veren kurulumlar (HTTP 200, 2026-12-01'de kontrol edildi): `exness`, `xm`, `hfm`, `pepperstone`, `octa`, `tickmill`,
-`roboforex`, `axi`. Kurulumu olmadan listede olanlar (yalnız sembol adları): `admirals`, `icmarkets`, `vantage`, `fusion`. Bunlar ve
+`roboforex`, `axi`; bu imajda şimdiye kadar yalnız Exness kurulumu çalıştırıldı, başka biriyle ilk açılışta `[mt5]` log satırlarına
+bak. Kurulumu olmadan listede olanlar (yalnız sembol adları): `admirals`, `icmarkets`, `vantage`, `fusion`. Bunlar ve
 diğer kurumlar için VNC'de **Dosya → Hesap Aç** ekranında şirketi ara; çoğu kurum orada bulunur. Eski `EXNESS_SERVERS=1`,
 `BROKER_SERVERS` boşken hâlâ `exness` demektir (`0` = kapalı) ve daha önce yapılmış Exness içe aktarması tamamlanmış sayılır.
 

@@ -99,3 +99,12 @@ def test_broker_servers_setting_precedence(monkeypatch):
     assert broker_servers_setting() == "0"
     monkeypatch.setenv("BROKER_SERVERS", "xm")
     assert broker_servers_setting() == "xm"
+
+
+def test_broker_servers_value_is_checked_against_the_list(tmp_path):
+    from mt5_trader.ui_api import broker_servers_known
+    for ok in ("auto", "0", "exness", "XM", "Pepperstone", "ICMarketsSC-MT5-6"):
+        assert broker_servers_known(ok) is True, ok
+    for bad in ("1", "yes", "nosuchbroker"):
+        assert broker_servers_known(bad) is False, bad
+    assert broker_servers_known("exness", (tmp_path / "none.json",)) is None              # list not readable here
