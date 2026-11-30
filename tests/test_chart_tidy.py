@@ -165,3 +165,33 @@ def test_exit_0_only_when_the_ea_is_really_in_a_saved_chart(tmp_path):
     assert run(tmp_path) != 0
     put(tmp_path, "chart03.chr", chr_text(ea="KomutaBridgeEA"))
     assert run(tmp_path) == 0
+
+
+def test_resolve_uses_the_broker_suffixed_name_this_mt5_has_seen(tmp_path):
+    """Regression (live, Exness demo): gold is XAUUSDm there; the EA was put on XAUUSD, MT5 failed it with
+    'symbol synchronization timeout' and the EA never connected."""
+    put(tmp_path, "chart01.chr", chr_text(symbol="XAUUSDm"))
+    assert tidy.resolve_symbol("XAUUSD", [tmp_path]) == "XAUUSDm"
+    r = subprocess.run([sys.executable, str(SCRIPT), "resolve", "XAUUSD", str(tmp_path)], capture_output=True, text=True)
+    assert r.returncode == 0 and r.stdout.strip() == "XAUUSDm"
+
+
+def test_resolve_reads_history_folders_and_prefers_the_exact_name(tmp_path):
+    hist = tmp_path / "Bases" / "Exness-MT5Trial16" / "history"
+    (hist / "XAUUSDm").mkdir(parents=True)
+    (hist / "EURUSDm").mkdir()
+    assert tidy.resolve_symbol("XAUUSD", [tmp_path]) == "XAUUSDm"
+    (hist / "XAUUSD").mkdir()
+    assert tidy.resolve_symbol("XAUUSD", [tmp_path]) == "XAUUSD"           # the exact name wins when it exists
+
+
+def test_resolve_ignores_other_symbols_and_keeps_the_name_when_nothing_is_known(tmp_path):
+    put(tmp_path, "chart01.chr", chr_text(symbol="XAUEUR"))
+    put(tmp_path, "chart02.chr", chr_text(symbol="XAUUSD_LONGSUFFIX"))
+    assert tidy.resolve_symbol("XAUUSD", [tmp_path]) == "XAUUSD"
+    assert tidy.resolve_symbol("XAUUSD", [tmp_path / "missing"]) == "XAUUSD"
+
+
+def test_start_script_resolves_the_chart_symbol_unless_it_is_set():
+    sh = (SCRIPT.parent / "start-mt5.sh").read_text(encoding="utf-8")
+    assert 'chart-tidy.py resolve "$CHART_SYMBOL"' in sh and '[ -z "${EA_CHART_SYMBOL:-}" ]' in sh

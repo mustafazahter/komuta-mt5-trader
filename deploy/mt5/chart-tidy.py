@@ -1,6 +1,7 @@
 """MT5 grafik düzeni: EA kayıtlı mı bakar, yığılan boş varsayılan grafikleri temizler (terminal açılmadan önce).
 
 start-mt5.sh çağırır: python3 chart-tidy.py <sembol> <ea-adı> <klasör>...
+                      python3 chart-tidy.py resolve <sembol> <klasör>...   (EA grafiği için hesaptaki gerçek sembol adı)
 
 Neden: EA kayıtlı düzende bulunmayınca betik her açılışta [StartUp] ile yeni bir <sembol> H1 grafiği açar ve EA'yı
 ona bağlar. Düzen kapanışta EA'sız kaydedilirse her açılış bir boş grafik daha ekler. Bu yardımcı
@@ -97,7 +98,66 @@ def backup_root(chr_path: Path) -> Path:
     return chr_path.parent / "_tidy-backup"
 
 
+SUFFIX_RE = re.compile(r"^[A-Za-z0-9._#+-]{1,5}$")
+
+
+def symbol_candidates(base: str, roots: list[Path]) -> list[tuple[float, str]]:
+    """``(mtime, symbol)`` for every symbol this MT5 has seen whose name is ``base`` or ``base`` + a short broker
+    suffix (``XAUUSDm``, ``XAUUSD.r``, ``XAUUSD#``): saved charts and the per-symbol history folders MT5 creates
+    after a login (``Bases/<server>/history/<symbol>``)."""
+    want = base.strip().upper()
+    found: dict[str, float] = {}
+
+    def consider(name: str, mtime: float) -> None:
+        up = name.upper()
+        if up == want or (up.startswith(want) and SUFFIX_RE.match(name[len(want):])):
+            found[name] = max(found.get(name, 0.0), mtime)
+
+    for f in find_chr(roots):
+        text = read_chr(f)
+        if text:
+            sym = parse(text)["symbol"]
+            if sym:
+                try:
+                    consider(sym, f.stat().st_mtime)
+                except OSError:
+                    pass
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for dirpath, dirs, _files in os.walk(root):
+            low = dirpath.replace("\\", "/").lower()
+            if low.endswith("/history") and "/bases/" in low + "/":
+                for d in dirs:
+                    try:
+                        consider(d, (Path(dirpath) / d).stat().st_mtime)
+                    except OSError:
+                        pass
+                dirs[:] = []
+    return sorted(((t, n) for n, t in found.items()), reverse=True)
+
+
+def resolve_symbol(base: str, roots: list[Path]) -> str:
+    """The symbol the EA chart should open. A broker that lists gold as ``XAUUSDm`` has no ``XAUUSD``: MT5 then fails
+    the EA with "symbol synchronization timeout" and the EA never connects. Exact name if this MT5 has seen it,
+    else the most recently used suffixed name, else ``base`` unchanged."""
+    cands = symbol_candidates(base, roots)
+    names = [n for _, n in cands]
+    if base in names:
+        return base
+    for name in names:
+        if name.upper() == base.strip().upper():
+            return name
+    return names[0] if names else base
+
+
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["resolve"]:
+        if len(argv) < 3:
+            print("kullanım: chart-tidy.py resolve <sembol> <klasör>...", file=sys.stderr)
+            return 1
+        print(resolve_symbol(argv[1], [Path(a) for a in argv[2:]]))
+        return 0
     if len(argv) < 3:
         print("kullanım: chart-tidy.py <sembol> <ea-adı> <klasör>...", file=sys.stderr)
         return 1
