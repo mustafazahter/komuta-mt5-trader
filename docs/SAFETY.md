@@ -7,6 +7,12 @@ English · [Türkçe](tr/SAFETY.md)
 > (`src/mt5_trader/`, `mt5/KomutaBridgeEA.mq5`). When a rule changes, this page changes in the same commit.
 > This is not investment advice.
 
+> ⚠️ **Development environment, no warranty.** mt5-trader is a development environment shared as is, without any
+> warranty ([LICENSE](../LICENSE)). Test every part you use yourself on a demo account before trusting it with money.
+> The authors and contributors of this repository are not responsible for any loss, missed trade, wrong order, outage
+> or other damage from using it; every trade is your own decision and responsibility. The rules below reduce risk,
+> they do not remove it.
+
 ## 1. The idea in 10 lines
 
 1. The **core** is MetaTrader 5 (MT5) running in a container, with a remote screen (noVNC) to see and use it.

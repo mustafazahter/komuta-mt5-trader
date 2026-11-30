@@ -21,8 +21,12 @@
 
 ---
 
-> ⚠️ **Risk uyarısı.** Bu yazılım yatırım tavsiyesi değildir. Varsayılan kurulum yalnız **DEMO** hesapta işlem yapar;
-> canlıya geçmek bilinçli iki ayar ister ve sorumluluk tamamen sendedir.
+> ⚠️ **Risk uyarısı ve sorumluluk reddi.**
+> - **Bu bir geliştirme ortamıdır, bitmiş bir işlem ürünü değildir.** Olduğu gibi, hiçbir garanti olmadan paylaşılır ([LICENSE](LICENSE)).
+> - **Her şeyi kendin test et.** Önce demo hesapta, yeniden başlatmaları, uyarıları ve kullanacağın her emir türünü görecek kadar uzun çalıştır. Gerçek MT5/Wine davranışı uçtan uca doğrulanmadı.
+> - **Sorumluluk kabul edilmez.** Bu reponun yazarları ve katkıcıları, kullanımından doğan hiçbir kayıptan, kaçan işlemden, yanlış emirden, kesintiden veya başka bir zarardan sorumlu değildir. Açılan her işlem senin kararın ve senin sorumluluğundur.
+> - **Yatırım tavsiyesi değildir.** Örnek strateji dahil buradaki hiçbir şey öneri değildir. Otomatik işlem gerçek hesapta para kaybettirebilir.
+> - Varsayılan kurulum yalnız **DEMO** hesapta işlem yapar; canlıya geçmek bilinçli iki ayar ister. Önce [docs/tr/SAFETY.md](docs/tr/SAFETY.md) sayfasını oku.
 
 ## İçindekiler
 
@@ -92,11 +96,23 @@ uygular, `ack` + `opened` olaylarını yollar → bot sonucu yazar, olay webhook
 
 ### A) Komuta'da (önerilen)
 
-1. Repoyu **fork'la**; `komuta.yaml`'da `<proje-adi>`, `<git-baglantin>` ve repo adresini doldur.
-2. `console.komuta.io/stacks/new` → **Kaynak** → **komuta.yaml** → dosyayı yapıştır → **Planı incele**.
-3. Secret'ları gir: `bot-token` (BotFather), `vnc-password`, `allowed-chat-ids` (bilmiyorsan sonra `/id` ile öğren).
-4. **Yayınla.** İlk açılışta MT5 kurulur (birkaç dakika).
-5. Servis adresini aç (uzak ekran) → MT5'te **demo** hesabına gir → Telegram'da `/mod` yaz: `EA: bağlı`.
+1. Repoyu **fork'la** (`komuta.yaml`'daki repo adresi bir yer tutucudur; konsol repoyu Git bağlantının listesinden seçtirir).
+2. `console.komuta.io/stacks/new` → **Kaynak** → **komuta.yaml** → dosyayı yapıştır (ya da yükle) → **Plan oluştur**.
+3. Yer tutucuları elle doldurman **gerekmez**: plan oluşmadan önce konsol bir pencere açıp YAML'ın açık bıraktığı değerleri
+   sorar (**proje**, **Git bağlantısı** ve o bağlantının repo listesinden **repo**) ve cevaplarını YAML'a yazar. Plan
+   onaylanana kadar hiçbir şey çalışmaz. `komuta.yaml`'ı önceden elle doldurmak yine mümkündür ve isteğe bağlıdır.
+4. Secret'ları gir: `bot-token` (BotFather), `vnc-password`, `allowed-chat-ids` (bilmiyorsan sonra `/id` ile öğren).
+5. **Yayınla.** İlk açılışta MT5 kurulur (birkaç dakika).
+6. Servis adresini aç (uzak ekran) → MT5'te **demo** hesabına gir → Telegram'da `/mod` yaz: `EA: bağlı`.
+
+**"Komuta'ya kur" bağlantısı (repo public olunca çalışır).** Konsol, herkese açık bir GitHub dosyasından şablon açabilir
+(en çok 1 MiB; bağlantı yalnız dosyayı önceden yükler, onayın olmadan hiçbir şey çalışmaz):
+
+```
+https://console.komuta.io/stacks/new?template=https://github.com/mustafazahter/komuta-mt5-trader/blob/main/komuta.yaml
+```
+
+Repo şimdilik özel (private) olduğu için bağlantı henüz çalışmaz; public olana kadar yukarıdaki yapıştırma akışını kullan.
 
 > **Yeniden dağıtmadan önce:** platform servisi durdururken MT5'in grafik düzenini kaydetmesine izin vermiyor; yalnızca uzak
 > ekranda hazırladığın grafikler, göstergeler ve çizimler kaybolabilir. Önce **File → Profiles → Save As…** ve
@@ -246,6 +262,10 @@ Ekranlar, güvenlik modeli ve ödünleşimler: [docs/tr/ADMIN-UI.md](docs/tr/ADM
 > ve o tarayıcıda kalıcı gizleyen **Tekrar gösterme / Don't show again** düğmesi vardır (`localStorage` anahtarı
 > `mt5ui.hide.config-banner`). Gerçekten susturmak için `UI_ALLOWED_HOSTS`'a public host(ları) virgülle yaz (örneğin
 > platform adresi + özel alan adı). Sade bir çalışma anı ortam değişikliğidir (servisi yeniden başlat).
+>
+> **`examples/komuta-arayuz.yaml`'ı kurarken:** konsol `servis-host` diye sorar (`UI_ALLOWED_HOSTS` değeri). Servisin host'u
+> ilk dağıtımdan önce bilinmez; bu yüzden **boş bırak** (yer tutucu metin olduğu gibi kalır), ilk dağıtımdan sonra Komuta'da
+> servisin ayarlarından `UI_ALLOWED_HOSTS`'u gerçek host ile değiştir.
 
 ## Güvenlik kuralları
 

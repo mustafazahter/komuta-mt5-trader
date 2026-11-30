@@ -11,7 +11,9 @@
 #       (x-komuta-identity; manifestte ifade edilemez),
 #     - makine yolları girişten MUAF: /health, /bridge/, /mcp, /hook/ (kendi token/HMAC korumaları sürer).
 #     Kimlik iletme açılmazsa arayüz 403 + yönlendirme sayfası gösterir (güvenli varsayılan).
-#  4) UI_ALLOWED_HOSTS'u servisin public host'u ile doldur (<servis-host>).
+#  4) UI_ALLOWED_HOSTS'u servisin public host'u ile doldur. Bu host kurulumdan ÖNCE bilinmez: konsol
+#     'servis-host' diye sorarsa BOŞ BIRAK (değer olduğu gibi kalır), ilk dağıtımdan sonra Servis ayarlarından
+#     UI_ALLOWED_HOSTS'a servisin gerçek host'unu yaz.
 #
 #  ÖDÜNLEŞİM:
 #    - uzak ekranın kendi portu (noVNC 3000) YAYINLANMAZ (Komuta tek birincil port yayınlar); uzak ekran
@@ -54,10 +56,10 @@ secrets:
   - name: bridge-token            # köprü / MCP anahtarı (Komuta üretir)
     source: generate
     length: 48
-  - name: ea-token                # EA <-> çekirdek anahtarı (Komuta üretir, yalnız konteyner içinde)
+  - name: ea-token                # EA ile çekirdek arasındaki anahtar (Komuta üretir, yalnız konteyner içinde)
     source: generate
     length: 40
-  - name: hook-secret             # gelen webhook (/hook/<ad>) HMAC anahtarı (Komuta üretir)
+  - name: hook-secret             # gelen webhook'ların (/hook/ yolu) HMAC anahtarı (Komuta üretir)
     source: generate
     length: 48
 
@@ -119,7 +121,7 @@ services:
       - name: UI_FORCE_PROTECTION
         value: "1"                # önerilen: panel korumasının (giriş zorunluluğu) kapatılmasını yasaklar
       - name: UI_ALLOWED_HOSTS
-        value: <servis-host>      # servisin public host'u (ör. mt5-trader-xxxx.komuta.app); kimlik jetonu aud kontrolü
+        value: <servis-host>      # servis host'u kurulumdan ÖNCE bilinmez: sorulursa boş bırak, ilk dağıtımdan sonra Servis ayarlarından doldur (ör. mt5-trader-xxxx.komuta.app); kimlik jetonu aud kontrolü
       - name: VNC_PROXY_ENABLED
         value: "true"             # uzak ekran panelden: /ui/vnc/ (giriş + tek kullanımlık anahtar + VNC şifresi)
       - name: BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP

@@ -6,6 +6,12 @@
 > için neyi YAPAMAZ. Buradaki her değer kodla karşılaştırıldı (`src/mt5_trader/`, `mt5/KomutaBridgeEA.mq5`). Bir kural
 > değişirse bu sayfa aynı değişiklikte güncellenir. Bu bir yatırım tavsiyesi değildir.
 
+> ⚠️ **Geliştirme ortamı, garanti yok.** mt5-trader olduğu gibi, hiçbir garanti olmadan paylaşılan bir geliştirme
+> ortamıdır ([LICENSE](../../LICENSE)). Kullandığınız her parçayı paraya emanet etmeden önce demo hesapta kendiniz
+> test edin. Bu reponun yazarları ve katkıcıları, kullanımından doğan hiçbir kayıptan, kaçan işlemden, yanlış emirden,
+> kesintiden veya başka bir zarardan sorumlu değildir; her işlem sizin kararınız ve sorumluluğunuzdur. Aşağıdaki
+> kurallar riski azaltır, ortadan kaldırmaz.
+
 ## 1. 10 satırda fikir
 
 1. **Çekirdek**, bir konteynerde çalışan MetaTrader 5 (MT5) ve onu görüp kullanmak için uzak ekrandır (noVNC).

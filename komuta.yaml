@@ -4,7 +4,8 @@
 #  Bu dosyayı console.komuta.io/stacks/new ekranında Kaynak adımında
 #  'YAML yapıştır' ile yapıştır (ya da dosyayı yükle): komuta.yaml -> Planı incele -> Yayınla.
 #
-#  Doldur: target.project, target.connections.git, source.repository (<...>).
+#  Yer tutucuları elle doldurman GEREKMEZ: 'Plan oluştur'a basınca konsol önce proje, Git bağlantısı ve
+#  repo'yu sorar, cevapları buraya yazar; plan onaylanana kadar hiçbir şey çalışmaz. İstersen önceden elle doldur.
 #  Yayınlamadan önce sorulan Secret'lar: bot-token, vnc-password, allowed-chat-ids.
 #  bridge-token ve ea-token'ı Komuta üretir.
 #
@@ -43,7 +44,7 @@ secrets:
   - name: bridge-token            # köprü / MCP anahtarı (Komuta üretir)
     source: generate
     length: 48
-  - name: ea-token                # EA <-> çekirdek anahtarı (Komuta üretir, yalnız konteyner içinde)
+  - name: ea-token                # EA ile çekirdek arasındaki anahtar (Komuta üretir, yalnız konteyner içinde)
     source: generate
     length: 40
 

@@ -412,7 +412,9 @@ Bu, ilk kurulum (MT5'e VNC ile giriş) için doğru moddur.
    - **ziyaretçi kimliğini uygulamaya ilet** açık (`x-komuta-identity`, ES256 JWT);
    - makine yolları girişten **muaf**: `/health`, `/bridge/`, `/mcp`, `/hook/` (kendi token/HMAC korumaları sürer);
    - isterseniz yalnız belirli e-postalar: `UI_ALLOWED_EMAILS`.
-4. `UI_ALLOWED_HOSTS`'a servisin public host'unu yazın (ör. `mt5-trader-xxxx.komuta.app`).
+4. `UI_ALLOWED_HOSTS`'a servisin public host'unu yazın (ör. `mt5-trader-xxxx.komuta.app`). Host ilk dağıtımdan önce bilinmez:
+   manifesti kurarken konsol `servis-host` diye sorarsa boş bırakın, ilk dağıtımdan sonra servis ayarlarından
+   `UI_ALLOWED_HOSTS`'u doldurun.
 5. `https://<servis-host>/ui/` açın. Kimlik iletme kapalıysa "Erişim yok" sayfası görünür (403); bu, arayüzün
    kimlik olmadan açılmadığı güvenli varsayılandır.
 

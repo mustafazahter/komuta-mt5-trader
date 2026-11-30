@@ -21,8 +21,12 @@ English · [Türkçe](README.tr.md) · [Setup](docs/SETUP.md) · [Commands](docs
 
 ---
 
-> ⚠️ **Risk warning.** This software is not investment advice. The default install trades **DEMO accounts only**; going live takes two
-> deliberate settings and is entirely your responsibility.
+> ⚠️ **Risk warning and disclaimer.**
+> - **This is a development environment, not a finished trading product.** It is shared as is, without any warranty (see [LICENSE](LICENSE)).
+> - **Test everything yourself.** Run it on a demo account first, for long enough to see restarts, alerts and every order type you plan to use. Real MT5/Wine behaviour has not been verified end to end.
+> - **No responsibility.** The authors and contributors of this repository are not responsible for any loss, missed trade, wrong order, outage or other damage from using it. Every trade it places is your own decision and your own responsibility.
+> - **Not investment advice.** Nothing here, the example strategy included, is a recommendation. Automated trading can lose money on a real account.
+> - The default install trades **DEMO accounts only**; going live takes two deliberate settings. Before that, read [docs/SAFETY.md](docs/SAFETY.md).
 
 ## Contents
 
@@ -92,11 +96,23 @@ executes it, sends the `ack` + `opened` events → the bot writes the result and
 
 ### A) On Komuta (recommended)
 
-1. **Fork** this repo; fill `<proje-adi>` (project), `<git-baglantin>` (git connection) and the repository URL in `komuta.yaml`.
-2. `console.komuta.io/stacks/new` → **Source** → **komuta.yaml** → paste the file → **Review the plan**.
-3. Enter the secrets: `bot-token` (BotFather), `vnc-password`, `allowed-chat-ids` (if you do not know yours, send `/id` to the bot later).
-4. **Publish.** The first start installs MT5 (a few minutes).
-5. Open the service URL (remote screen) → log in to your **demo** account in MT5 → send `/mod` in Telegram: `EA: bağlı` (connected).
+1. **Fork** this repo (the repository address in `komuta.yaml` is a placeholder; the console lets you pick the repo from your Git connection).
+2. `console.komuta.io/stacks/new` → **Source** → **komuta.yaml** → paste the file (or upload it) → **Create plan**.
+3. You do **not** fill the placeholders by hand: before the plan is created the console opens a window and asks for the values
+   the YAML leaves open (the **project**, the **Git connection** and the **repository** from that connection's repo list) and writes
+   your answers into the YAML. Nothing runs until you approve the plan. Filling `komuta.yaml` by hand first is still possible and optional.
+4. Enter the secrets: `bot-token` (BotFather), `vnc-password`, `allowed-chat-ids` (if you do not know yours, send `/id` to the bot later).
+5. **Publish.** The first start installs MT5 (a few minutes).
+6. Open the service URL (remote screen) → log in to your **demo** account in MT5 → send `/mod` in Telegram: `EA: bağlı` (connected).
+
+**"Install on Komuta" link (works once the repo is public).** The console can open a template from a public GitHub file
+(at most 1 MiB; the link only pre-loads the file, nothing runs without your approval):
+
+```
+https://console.komuta.io/stacks/new?template=https://github.com/mustafazahter/komuta-mt5-trader/blob/main/komuta.yaml
+```
+
+This repo is private for now, so the link does not work yet; use the paste flow above until it is public.
 
 > **Before you redeploy:** the platform does not let MT5 save its chart layout when it stops the service, so charts,
 > indicators and drawings you set up only on the remote screen can be lost. Save them first with **File → Profiles → Save As…**
@@ -246,6 +262,10 @@ Screens, security model and trade-offs: [docs/ADMIN-UI.md](docs/ADMIN-UI.md).
 > and has a **Tekrar gösterme / Don't show again** button that hides it for good in that browser (`localStorage` key
 > `mt5ui.hide.config-banner`). To silence it for real, set `UI_ALLOWED_HOSTS` to the public host(s), comma-separated (for example
 > the platform address plus a custom domain). It is a plain runtime environment change (restart the service).
+>
+> **While installing `examples/komuta-arayuz.yaml`:** the console asks for `servis-host` (the value of `UI_ALLOWED_HOSTS`).
+> The service's host is not known before the first deploy, so **leave it empty** (the placeholder text stays as it is);
+> after the first deploy, set `UI_ALLOWED_HOSTS` to the real host under the service's settings in Komuta.
 
 ## Safety rules
 

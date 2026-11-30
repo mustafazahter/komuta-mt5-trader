@@ -415,7 +415,9 @@ This is the right mode for the first setup (logging in to MT5 over VNC).
    - turn **forward the visitor identity to the app** on (`x-komuta-identity`, an ES256 JWT);
    - the machine paths are **exempt** from sign-in: `/health`, `/bridge/`, `/mcp`, `/hook/` (their own token/HMAC protections continue);
    - if you wish, only certain emails: `UI_ALLOWED_EMAILS`.
-4. Put the service's public host in `UI_ALLOWED_HOSTS` (e.g. `mt5-trader-xxxx.komuta.app`).
+4. Put the service's public host in `UI_ALLOWED_HOSTS` (e.g. `mt5-trader-xxxx.komuta.app`). The host is not known before the
+   first deploy: if the console asks for `servis-host` while you install the manifest, leave it empty and fill
+   `UI_ALLOWED_HOSTS` in the service settings after the first deploy.
 5. Open `https://<service-host>/ui/`. If identity forwarding is off, an "Erişim yok" (no access) page appears (403); this is the safe
    default where the UI does not open without an identity.
 

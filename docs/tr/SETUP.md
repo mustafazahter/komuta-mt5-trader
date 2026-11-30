@@ -6,6 +6,9 @@
 > to your MT5 account once through the browser VNC screen. Local alternative: `scripts/setup.sh` +
 > `docker compose up --build`. The first start installs Wine + MT5 (several minutes).
 
+> ⚠️ Bu, olduğu gibi ve garantisiz paylaşılan bir geliştirme ortamıdır. Her şeyi önce demo hesapta kendiniz test
+> edin; reponun yazarları hiçbir kayıptan sorumlu değildir. Ayrıntı: [SAFETY](SAFETY.md).
+
 İçindekiler: [Komuta'da](#1-komutada-adım-adım) · [MT5 hesabına giriş (VNC)](#2-mt5-hesabına-giriş-vnc) ·
 [EA'nın bağlandığını doğrula](#3-eanın-bağlandığını-doğrula) · [Docker compose](#4-yerelde-docker-compose) ·
 [Yalnız çekirdek (MT5'siz)](#5-yalnız-çekirdek-mt5siz) · [Exness notları](#6-exness-ve-sunucu-listesi) ·
