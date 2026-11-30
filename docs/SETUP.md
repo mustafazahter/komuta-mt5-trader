@@ -156,8 +156,9 @@ Before every deploy or restart, back up what you care about:
 3. Keep your own copy of anything important (screenshots, the saved templates).
 
 These are MT5's own save functions and they write immediately, but we have not verified on this image that the files survive
-a deploy: check once after your first redeploy. `deploy/mt5/chart-tidy.py` only stops blank default charts from piling up;
-it never deletes a chart that has an indicator or a drawing.
+a deploy: check once after your first redeploy. `deploy/mt5/chart-tidy.py` only moves blank charts to `profiles/_tidy-backup/`: copies of the EA chart, charts of a symbol MT5
+could not open, and MT5's default bare-named charts (`EURUSD`) on an account whose symbols carry a suffix (`XAUUSDm`). It never
+touches a chart that has an indicator or a drawing, and never deletes.
 
 ## 3. Verify the EA is connected
 

@@ -247,6 +247,19 @@ def resolve_symbol(base: str, roots: list[Path], ea_name: str = "", notes: list[
     return base
 
 
+def move_to_backup(f: Path, what: str) -> bool:
+    """Move a chart file to ``profiles/_tidy-backup/<time>/`` (MT5 only reads profiles/charts); never delete."""
+    try:
+        dest_dir = backup_root(f) / time.strftime("%Y%m%d-%H%M%S")
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        f.replace(dest_dir / f"{f.parent.name}-{f.name}")
+        print(f"{f.name}: {what} silindi (yedek: profiles/_tidy-backup/{dest_dir.name})")
+        return True
+    except OSError as exc:
+        print(f"{f.name}: taşınamadı, korunur ({type(exc).__name__})")
+        return False
+
+
 def main(argv: list[str]) -> int:
     if argv[:1] == ["resolve"]:
         if len(argv) < 3:
@@ -284,8 +297,29 @@ def main(argv: list[str]) -> int:
         when = time.strftime("%m-%dT%H:%M", time.localtime(f.stat().st_mtime))
         print(f"{f.name}: {f.stat().st_size}B {when} sembol={p['symbol'] or '?'} periyot={'/'.join(p['period'])} "
               f"EA={'evet' if has_ea else 'hayır'} süslü={'hayır' if pristine else 'evet'}")
+    # Ölü grafikler: hesabın açamadığı semboldeki süslenmemiş grafikler (MT5 her açılışta varsayılan EURUSD/GBPUSD/
+    # USDCHF/USDJPY grafiklerini yeniden yazar; ekli ad kullanan hesapta, örn. XAUUSDm, bunlar hep boş kalır) ve
+    # günlükte EA için açılamadığı görülen sembol. Gösterge, çizim ya da EA taşıyan hiçbir grafiğe dokunulmaz.
+    base = os.environ.get("TIDY_BASE_SYMBOL", "").strip()
+    suffix = argv[0].strip()[len(base):] if base and symbol.startswith(base.lower()) and len(symbol) > len(base) else ""
+    failed = failed_symbols([Path(a) for a in argv[2:]], ea_name)
+    dead = 0
+    for f, p in list(info.items()):
+        if p is None or p["has_expert_block"] or p["objects"] or p["indicators"] or p["windows"] > 1:
+            continue
+        sym = p["symbol"]
+        why = ""
+        if sym and sym in failed:
+            why = "hesap bu sembolü açamadı (günlük)"
+        elif suffix and re.fullmatch(r"[A-Za-z]{6}", sym or "") and not sym.lower().endswith(suffix.lower()):
+            why = f"hesap sembolleri '{suffix}' ekiyle veriyor"
+        if why and move_to_backup(f, f"süslenmemiş {sym} grafiği ({why})"):
+            info.pop(f)
+            dead += 1
+    if dead:
+        print(f"{dead} ölü grafik yedek klasörüne taşındı")
     if ea_found:
-        print(f"{ea_name} kayıtlı düzende var: grafik eklenmez, hiçbir şey silinmez")
+        print(f"{ea_name} kayıtlı düzende var: grafik eklenmez, süslü hiçbir grafik silinmez")
         return 0
     if any(p is None for p in info.values()):
         # okunamayan bir dosya EA'yı taşıyor olabilir: hiçbir şey silinmez. Yine de EA grafiği eklenir (çıkış 10):
@@ -298,15 +332,8 @@ def main(argv: list[str]) -> int:
             continue
         pristine = (not p["has_expert_block"] and p["objects"] == 0 and p["indicators"] == 0 and p["windows"] <= 1)
         if pristine and p["symbol"].lower() == symbol and p["period"] == H1:
-            try:
-                # silmek yerine yedek klasörüne taşı (MT5 yalnız profiles/charts altına bakar)
-                dest_dir = backup_root(f) / time.strftime("%Y%m%d-%H%M%S")
-                dest_dir.mkdir(parents=True, exist_ok=True)
-                f.replace(dest_dir / f"{f.parent.name}-{f.name}")
+            if move_to_backup(f, f"süslenmemiş {p['symbol']} H1 kopyası"):
                 removed += 1
-                print(f"{f.name}: süslenmemiş {symbol.upper()} H1 kopyası silindi (yedek: profiles/_tidy-backup/{dest_dir.name})")
-            except OSError as exc:
-                print(f"{f.name}: taşınamadı, korunur ({type(exc).__name__})")
     print(f"{ea_name} kayıtlı düzende yok: {removed} boş kopya temizlendi, yeni grafik açılacak")
     return 10
 

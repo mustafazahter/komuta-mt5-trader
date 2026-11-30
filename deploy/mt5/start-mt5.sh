@@ -207,6 +207,7 @@ if [ -e "$MT5_EXE" ]; then
             done
     }
     CHART_SYMBOL="${EA_CHART_SYMBOL:-${DEFAULT_SYMBOL:-XAUUSD}}"
+    BASE_SYMBOL="$CHART_SYMBOL"
     # Bazı hesaplar sembolü ekle verir (Exness: XAUUSDm). Hesapta olmayan sembolde MT5 EA'yı "symbol synchronization
     # timeout" ile düşürür ve EA hiç bağlanmaz. EA_CHART_SYMBOL açıkça verilmediyse MT5'in gördüğü gerçek ad kullanılır
     # (kayıtlı grafikler + Bases/<sunucu>/history/<sembol>).
@@ -226,7 +227,7 @@ if [ -e "$MT5_EXE" ]; then
     has_ea=0
     chart_rc=1
     if [ -f /komuta/chart-tidy.py ]; then
-        python3 /komuta/chart-tidy.py "$CHART_SYMBOL" "$EA_NAME" "$MT5_DIR" "$PREFIX/drive_c/users" 2>&1 \
+        TIDY_BASE_SYMBOL="$BASE_SYMBOL" python3 /komuta/chart-tidy.py "$CHART_SYMBOL" "$EA_NAME" "$MT5_DIR" "$PREFIX/drive_c/users" 2>&1 \
             | sed 's/^/[mt5] grafik: /'
         chart_rc=${PIPESTATUS[0]}
     fi

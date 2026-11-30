@@ -153,8 +153,9 @@ Her dağıtımdan ya da yeniden başlatmadan önce önemli olanı yedekle:
 3. Önemli olanın kendi kopyasını sakla (ekran görüntüsü, kaydedilen şablonlar).
 
 Bunlar MT5'in kendi kaydetme işlevleri ve hemen yazıyorlar, ama dosyaların dağıtımdan sonra kaldığını bu imajda doğrulamadık:
-ilk yeniden dağıtımdan sonra bir kez kontrol et. `deploy/mt5/chart-tidy.py` yalnızca boş varsayılan grafiklerin birikmesini
-önler; gösterge ya da çizim eklenmiş grafiği hiç silmez.
+ilk yeniden dağıtımdan sonra bir kez kontrol et. `deploy/mt5/chart-tidy.py` yalnızca boş grafikleri `profiles/_tidy-backup/` altına
+taşır: EA grafiğinin kopyaları, MT5'in açamadığı semboldeki grafikler ve sembolleri ekli veren hesapta (`XAUUSDm`) MT5'in eksiz
+adlı varsayılan grafikleri (`EURUSD`). Gösterge ya da çizim eklenmiş grafiğe hiç dokunmaz, hiçbir şeyi silmez.
 
 ## 3. EA'nın bağlandığını doğrula
 

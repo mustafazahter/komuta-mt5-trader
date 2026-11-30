@@ -302,3 +302,43 @@ def test_missing_or_broken_list_file_is_an_empty_list(tmp_path):
 def test_dockerfiles_ship_the_broker_list():
     for df in (SCRIPT.parent.parent.parent / "Dockerfile", SCRIPT.parent.parent / "combined" / "Dockerfile"):
         assert "deploy/mt5/broker-symbols.json" in df.read_text(encoding="utf-8"), df
+
+
+def test_dead_blank_charts_are_moved_on_a_suffixed_account(tmp_path, monkeypatch):
+    """Live: MT5 rewrites its default EURUSD/GBPUSD/USDCHF/USDJPY charts at every start; on an XAUUSDm account they stay
+    blank, and the XAUUSD chart the EA could not open stayed too: 'a lot of screens again'."""
+    monkeypatch.setenv("TIDY_BASE_SYMBOL", "XAUUSD")
+    for i, sym in enumerate(("EURUSD", "GBPUSD", "USDCHF", "USDJPY"), 1):
+        put(tmp_path, f"chart0{i}.chr", chr_text(symbol=sym))
+    dead_gold = put(tmp_path, "chart05.chr", chr_text(symbol="XAUUSD"))
+    styled = put(tmp_path, "chart06.chr", chr_text(symbol="EURUSD", indicators=("Moving Average",)))
+    own = put(tmp_path, "chart07.chr", chr_text(symbol="EURUSDm"))
+    other_period = put(tmp_path, "chart08.chr", chr_text(symbol="XAUUSDm", period=("1", "4")))
+    rc = tidy.main(["XAUUSDm", "KomutaBridgeEA", str(tmp_path)])
+    left = sorted(p.name for p in (tmp_path / "Profiles" / "Charts" / "Default").glob("*.chr"))
+    assert rc == 10 and left == ["chart06.chr", "chart07.chr", "chart08.chr"]
+    assert not dead_gold.exists() and styled.exists() and own.exists() and other_period.exists()
+    assert len(list((tmp_path / "Profiles" / "_tidy-backup").rglob("*.chr"))) == 5
+
+
+def test_symbols_the_journal_failed_are_moved_even_without_a_suffix(tmp_path, monkeypatch):
+    monkeypatch.setenv("TIDY_BASE_SYMBOL", "XAUUSD")
+    put(tmp_path, "chart01.chr", chr_text(symbol="GOLD", period=("1", "4")))
+    keep = put(tmp_path, "chart02.chr", chr_text(symbol="EURUSD"))
+    _failed_log(tmp_path, "GOLD")
+    assert tidy.main(["XAUUSD", "KomutaBridgeEA", str(tmp_path)]) == 10      # plain account: no suffix rule
+    assert keep.exists() and not (tmp_path / "Profiles" / "Charts" / "Default" / "chart01.chr").exists()
+
+
+def test_no_dead_chart_rule_without_a_suffix_or_failure(tmp_path, monkeypatch):
+    monkeypatch.delenv("TIDY_BASE_SYMBOL", raising=False)
+    files = [put(tmp_path, f"chart0{i}.chr", chr_text(symbol=s)) for i, s in enumerate(("EURUSD", "GBPUSD"), 1)]
+    tidy.main(["XAUUSD", "KomutaBridgeEA", str(tmp_path)])
+    assert all(f.exists() for f in files)
+
+
+def test_dead_charts_are_cleaned_even_when_the_ea_is_saved(tmp_path, monkeypatch):
+    monkeypatch.setenv("TIDY_BASE_SYMBOL", "XAUUSD")
+    put(tmp_path, "chart01.chr", chr_text(symbol="XAUUSDm", ea="KomutaBridgeEA"))
+    dead = put(tmp_path, "chart02.chr", chr_text(symbol="USDJPY"))
+    assert tidy.main(["XAUUSDm", "KomutaBridgeEA", str(tmp_path)]) == 0 and not dead.exists()
