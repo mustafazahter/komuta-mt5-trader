@@ -135,8 +135,6 @@ It never does (the tests verify it, `tests/test_ui.py::test_write_surface_is_kno
 - running an action in one step, on `GET`, or with a `confirm_id` issued to another user, another action or other params;
 - showing a secret back: `TELEGRAM_BOT_TOKEN`, `BRIDGE_TOKEN`, `EA_TOKEN`, `HOOK_SECRET`, `PASSWORD` appear only as
   "defined/undefined" and `…last4`;
-- managing the bridge gate: with `mount_ui(bridge_panel=False)` there is **no** `/ui/api/bridge` (switching the surface on/off, minting a bridge token),
-  because a bridge token can open orders. The gate is managed only through the CLI ([BRIDGES.md](BRIDGES.md));
 - switching off sign-in protection: with `mount_ui(allow_protection_off=False)` this flow does not exist in mt5-trader (protection is always on even if
   `UI_FORCE_PROTECTION` is not given).
 
@@ -582,7 +580,7 @@ page lists. A secret is never in a response, a log line or an error message; the
 | Identity, `komuta` (default) | Only the `x-komuta-identity` JWT: ES256, a `kid` in the published key set, `iss=komuta-access`, `aud` = `UI_ALLOWED_HOSTS` (otherwise the request host), `exp`/`nbf`/`sid`/`sub`. The `x-komuta-user-id`/`-email` headers are ignored. With no identity, 403 + a redirect page. The `cryptography` package is required (it is in the dependencies). |
 | Identity, `auto` (code default) | A valid forwarded `x-komuta-identity` signs in as above; without one (or with an invalid one) the `password` rules below apply. |
 | Identity, `password` | The first-time setup code (in the log, single-use) + a scrypt password, or `UI_PASSWORD` (≥ 8); a signed HttpOnly + SameSite=Strict cookie (Secure on HTTPS), 5 failures per IP in 5 min → 429, sessions drop when the password changes. Protection cannot be switched off (`allow_protection_off=False`, tested). |
-| Bridge gate | The panel can neither see nor change the gate (`bridge_panel=False`, `/ui/api/bridge` 404, tested); the gate is open by default and managed with the CLI. |
+| Bridge gate | `bridge_panel=True` (owner's decision, 2026-12-01): **Account and connection → AI agent (MCP)** switches MCP on/off, creates / rotates / revokes the bridge + MCP token (shown once, digest stored) and offers the quick-connect prompt (`/ui/api/bridge`, sign-in + CSRF, tested). A panel token keeps every MCP money tool two-step and cannot switch the mode ([BRIDGES.md](BRIDGES.md)). The CLI (`stack_kit gate`) still works. |
 | Misconfiguration | An unknown `UI_AUTH`, a missing password, `off` without `UI_ALLOW_INSECURE` → the UI is closed (403). |
 | CSRF | All write endpoints (`POST/PUT/DELETE /ui/api/...`) require `X-CSRF-Token` = the `skui_csrf` cookie and a same-host `Origin`/`Referer` (tested). |
 | Core safeguards | Every action calls the registered tool itself through its preview → confirm path: the mode, demo account, LIVE_ACK, EA offline, limits, `BOT_*` ceilings, risk rules and kill-switch checks cannot be bypassed. Only the fixed registry is reachable (no generic tool call, unknown params refused); the panel confirm id is single use, 60 s, bound to user + action + params; live mode also needs the typed phrase (tested). |

@@ -316,14 +316,47 @@ Rehber: [docs/tr/DEVELOPER.md](docs/tr/DEVELOPER.md). Birleşik servis için dı
 
 Ayrıntı: [docs/tr/BRIDGES.md](docs/tr/BRIDGES.md) · [docs/tr/COMBINED.md](docs/tr/COMBINED.md).
 
+### MCP ile işlem açma ve kapatma
+
+Yapay zekâ ajanı burada işlem masanıza dönüşür: Claude'u (ya da herhangi bir MCP istemcisini) bağlayın, pozisyonları
+düz cümlelerle açın, düzenleyin ve kapatın; bir strateji fikrini önce EA yazmadan, dakikalar içinde demo hesapta
+deneyin ve düşündüğünüz hızda geliştirin. Güvenlik rayları hep açık kalır: her emir önce önizlenir, ikinci bir onaylı
+çağrı ister, zarar durdur taşır ve lot ile risk sınırlarınıza göre denetlenir.
+
+Herhangi bir MCP istemcisi (Claude Code, Claude Desktop, kendi betiğiniz) `POST /mcp` üzerinden
+`Authorization: Bearer $BRIDGE_TOKEN` ile işlem açıp kapatabilir. Token doğrudan panelden gelir: **Hesap ve bağlantı → Yapay
+zekâ ajanı (MCP)** → *Token üret* (bir kez gösterilir); aynı kart Claude Code için hazır hızlı bağlantı prompt'unu da kopyalar,
+ortam değişkeni düzenlemek gerekmez. Para hareket ettiren her araç iki çağrı ister: ilk
+çağrı yalnız önizleme ve tek kullanımlık `_confirm_id` (120 sn) döner; aynı argümanlar + bu kimlikle yapılan ikinci çağrı
+işlemi yürütür. Otomatik çağıranlar `sl` göndermek zorunda (`BRIDGE_REQUIRE_SL`); `MAX_RISK_PERCENT` / `MAX_LOT`
+önizlemede denetlenir.
+
+```bash
+U=https://<servis-adresi>
+H=(-H "Authorization: Bearer $BRIDGE_TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream')
+# 1) hesap ve mod (test ederken trade_mode demo olmalı)
+curl -s -X POST $U/mcp "${H[@]}" -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mt5_account","arguments":{}}}'
+# 2) aç: ilk çağrı yalnız önizleme -> "CONFIRMATION REQUIRED" + _confirm_id
+curl -s -X POST $U/mcp "${H[@]}" -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"mt5_buy","arguments":{"symbol":"XAUUSD","volume":0.01,"sl":3612}}}'
+#    yürüt: aynı argümanlar + önizlemedeki _confirm_id
+curl -s -X POST $U/mcp "${H[@]}" -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"mt5_buy","arguments":{"symbol":"XAUUSD","volume":0.01,"sl":3612,"_confirm_id":"cf_..."}}}'
+# 3) ticket ile kapat (ticket'ları mt5_positions listeler), yine önizleme + _confirm_id
+curl -s -X POST $U/mcp "${H[@]}" -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"mt5_close","arguments":{"ticket":123456789}}}'
+```
+
+Diğer işlem araçları da aynı biçimde çalışır: `mt5_sell`, `mt5_modify`, `mt5_cancel`, `mt5_breakeven`, `mt5_close_all`.
+2026-11-30'da Komuta'daki bir serviste MT5 demo hesabıyla doğrulandı (SL'li 0.01 lot XAUUSD açıldı, sonra kapatıldı).
+Uç noktayı Claude'a eklemek için: `.claude/skills/add-mcp-client`.
+
 ## Bilinen sınırlar
 
 - **EA derlenmedi:** `mt5/KomutaBridgeEA.mq5` bu makinede derlenemedi (MetaEditor yok). TradegramEA'nın derlenip
   çalışmış kodu esas alındı; ilk kurulumda konteyner logundaki `metaeditor: … Result: 0 errors` satırını kontrol et.
 - **Docker build denenmedi:** kök ve birleşik imaj bu repoda build edilmedi (taban, tradegram'ın çalışan imajı).
 - **Canlı MT5 / Telegram ile denenmedi:** çekirdek, EA'yı taklit eden simülatörle ve sahte Telegram API'siyle test edildi;
-  gerçek uvicorn ile köprü ve MCP çağrıları curl ile doğrulandı.
-- **Komuta'da apply edilmedi;** manifestler yerel doğrulayıcıdan geçti.
+  gerçek uvicorn ile köprü ve MCP çağrıları curl ile doğrulandı. MCP ile piyasa emri açma ve kapatma 2026-11-30'da
+  Komuta'daki bir serviste MT5 demo hesabıyla doğrulandı (EA bağlı, `trade_mode: demo`).
+- **Komuta'da çalışıyor:** bu repodan kurulan bir servis orada MT5 demo hesabıyla çalışıyor; manifestler yerel doğrulayıcıdan da geçti.
 - Algo katmanı: bot şablonu ve `ChartApplyTemplate` canlı MT5'te denenmedi (yukarıdaki not).
 - **Servis durunca MT5 grafik düzeni kaydedilmez:** Komuta'da platform, konteynerdeki bütün süreçlere aynı anda `SIGTERM`
   gönderiyor (loglarda Xvfb, x11vnc ve Wine süreçleri milisaniyeler içinde kapanıyor), bu yüzden MT5 kapanıp grafiklerini

@@ -58,6 +58,7 @@ Nobody can change an "Env" value from the panel, Telegram, the bridge or MCP. "F
 | Watchdog: EA silent, running bots are marked stopped | EA silent after 10 s | `EA_OFFLINE_S` | Env | [BOTS](BOTS.md) |
 | Stop loss required for Python strategies (may move it, may not remove it) | `true` | `BOT_REQUIRE_SL` | Env | [SECURITY → Stop loss rule](SECURITY.md) |
 | Stop loss required for bridge / MCP / plugin / AI callers of `mt5.buy` / `mt5.sell` | `true` | `BRIDGE_REQUIRE_SL` | Env | [BRIDGES](BRIDGES.md) |
+| Bridge + MCP token from the panel (create, rotate, revoke; shown once, only its digest stored; never skips the two-step confirmation, the SL rule, the limits or the mode guard) | on | — (code, `bridge_panel=True`) | Signed-in panel user (protected panel, CSRF) on Account and connection → AI agent (MCP); also the CLI `stack_kit gate` | [BRIDGES](BRIDGES.md) |
 | Automation SL must be within this distance of the entry / current price, else `sl_invalid` (humans exempt; applies while the SL rule is on) | `20` % | `SL_MAX_DISTANCE_PERCENT` | Env | [SECURITY → Stop loss rule](SECURITY.md) |
 | Non-finite numbers (nan / inf) as price, SL, TP or lot are refused for every caller | always on | Fixed | Nobody | [SECURITY → Stop loss rule](SECURITY.md) |
 | Stopped unit over a limit: high-priority alert, then a reminder every N minutes, never auto-closed | `60` (0 = no reminder) | `LIMIT_BREACH_REMINDER_MIN` | Env | [SECURITY → Stop loss rule](SECURITY.md) |

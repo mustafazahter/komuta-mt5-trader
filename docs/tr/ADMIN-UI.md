@@ -137,8 +137,6 @@ Asla yapmaz (testler doğrular: `tests/test_ui.py::test_write_surface_is_known_a
   `confirm_id` ile çalıştırma;
 - sırrı geri gösterme: `TELEGRAM_BOT_TOKEN`, `BRIDGE_TOKEN`, `EA_TOKEN`, `HOOK_SECRET`, `PASSWORD` yalnız
   "tanımlı/tanımsız" ve `…son4` olarak görünür;
-- köprü kapısını yönetme: `mount_ui(bridge_panel=False)` ile `/ui/api/bridge` (yüzey aç/kapat, köprü token'ı üretme)
-  **yoktur**, çünkü bir köprü token'ı emir açabilir. Kapı yalnız CLI ile yönetilir (`docs/tr/BRIDGES.md`);
 - giriş korumasını kapatma: `mount_ui(allow_protection_off=False)` ile bu akış mt5-trader'da yoktur (`UI_FORCE_PROTECTION`
   verilmese de koruma hep açık).
 
@@ -578,7 +576,7 @@ aktarmada ve `tests/test_setup_api.py`'de denetlenir).
 | Kimlik, `komuta` (varsayılan) | Yalnız `x-komuta-identity` JWT'si: ES256, yayımlanan anahtar kümesindeki `kid`, `iss=komuta-access`, `aud` = `UI_ALLOWED_HOSTS` (yoksa istek host'u), `exp`/`nbf`/`sid`/`sub`. `x-komuta-user-id`/`-email` başlıkları yok sayılır. Kimlik yoksa 403 + yönlendirme sayfası. `cryptography` paketi gerekir (bağımlılıklarda). |
 | Kimlik, `auto` (kod varsayılanı) | Geçerli bir iletilen `x-komuta-identity` yukarıdaki gibi giriş yaptırır; yoksa (ya da geçersizse) aşağıdaki `password` kuralları geçerlidir. |
 | Kimlik, `password` | İlk kurulum kodu (günlükte, tek kullanımlık) + scrypt parola ya da `UI_PASSWORD` (≥ 8); imzalı HttpOnly + SameSite=Strict çerez (HTTPS'te Secure), IP başına 5 dk'da 5 hata → 429, parola değişince oturumlar düşer. Koruma kapatılamaz (`allow_protection_off=False`, testli). |
-| Köprü kapısı | Panel kapıyı göremez/değiştiremez (`bridge_panel=False`, `/ui/api/bridge` 404, testli); kapı varsayılan açık, CLI ile yönetilir. |
+| Köprü kapısı | `bridge_panel=True` (sahibin kararı, 2026-12-01): **Hesap ve bağlantı → Yapay zekâ ajanı (MCP)** MCP'yi açıp kapatır, köprü + MCP token'ını üretir / yeniler / iptal eder (bir kez gösterilir, özeti saklanır) ve hızlı bağlantı prompt'unu verir (`/ui/api/bridge`, giriş + CSRF, testli). Panel token'ıyla MCP'deki her para aracı iki adımlı kalır ve mod değiştirilemez ([BRIDGES.md](BRIDGES.md)). CLI (`stack_kit gate`) de çalışmaya devam eder. |
 | Yanlış yapılandırma | Bilinmeyen `UI_AUTH`, eksik parola, `off` ama `UI_ALLOW_INSECURE` yok → arayüz kapalı (403). |
 | CSRF | Tüm yazma uçları (`POST/PUT/DELETE /ui/api/...`) `X-CSRF-Token` = `skui_csrf` çerezi ve aynı-host `Origin`/`Referer` ister (testli). |
 | Çekirdek korumaları | Her eylem kayıtlı aracın kendisini önizleme → onay yoluyla çağırır: mod, demo hesap, LIVE_ACK, EA çevrimdışı, sınırlar, `BOT_*` üst sınırları, risk kuralları ve kill-switch kontrolleri atlanamaz. Yalnız sabit kayda ulaşılır (genel araç çağrısı yok, bilinmeyen parametre reddedilir); panel onay kimliği tek kullanımlık, 60 sn, kullanıcı + eylem + parametreye bağlı; canlı modda ayrıca yazılı ifade gerekir (testli). |

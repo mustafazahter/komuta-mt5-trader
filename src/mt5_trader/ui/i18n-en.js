@@ -6,6 +6,31 @@
    - window.MT5_I18N_KEYS_EN  stable API keys ({key, text} from /wizard, /connection, /actions) -> English
    - window.MT5_PREVIEW_RULES rules applied to the core's "Türkçe / English" preview lines before the generic split */
 window.AIB_I18N_EN = {
+  // ---------------------------------------------------------------- AI agent (MCP) card, agent.js
+  "Yapay zekâ ajanı (MCP)": "AI agent (MCP)",
+  "Claude gibi bir yapay zekâ ajanını bağlayın: düz cümlelerle işlem açıp kapatsın, stratejileri demo hesapta dakikalar içinde denesin. Her emir yine önizleme + onay, zarar durdur ve risk sınırlarından geçer.": "Connect an AI agent such as Claude: it opens and closes trades from plain sentences and tries strategies on the demo account in minutes. Every order still goes through preview + confirmation, a stop loss and the risk limits.",
+  "Yeni MCP / köprü token'ı": "New MCP / bridge token",
+  "Token": "Token",
+  "Bunu yapay zekâ ajanınıza (MCP istemcisi) verin; eski panel token'ı artık geçersiz. Bu değer bir daha gösterilmez.": "Give this to your AI agent (MCP client); the old panel token no longer works. This value is never shown again.",
+  "MCP açıldı.": "MCP is on.",
+  "MCP kapatıldı; /mcp artık 404 döner.": "MCP is off; /mcp now answers 404.",
+  "Token'ı yenile": "Rotate token",
+  "Token üret": "Create token",
+  "Token yenilensin mi?": "Rotate the token?",
+  "Eski panel token'ını kullanan her ajan ve istemci bağlantısını kaybeder.": "Every agent and client using the old panel token loses its connection.",
+  "Token'ı iptal et": "Revoke token",
+  "Panel token'ı iptal edilsin mi?": "Revoke the panel token?",
+  "Bu token'la gelen MCP ve köprü istekleri 401 alır.": "MCP and bridge requests with this token get 401.",
+  "MCP açık": "MCP on",
+  "MCP kapalı": "MCP off",
+  "Panel token'ı var": "Panel token set",
+  "Panel token'ı yok": "No panel token",
+  "Ortam: BRIDGE_TOKEN": "Env: BRIDGE_TOKEN",
+  "MCP uç noktası": "MCP endpoint",
+  "Kapalıyken /mcp 404 döner; ajan araçları göremez.": "When off, /mcp answers 404; the agent cannot see the tools.",
+  "Servis açılışta geçici bir token üretip log'a yazdı; panelden token üretince o geçersiz olur.": "The service created a temporary token at start-up and logged it; creating a token here makes that one invalid.",
+  "Bu panelde MCP yönetimi kapalı.": "MCP management is off on this panel.",
+  "Yüklenemedi": "Could not load",
   // ---------------------------------------------------------------- shell, navigation
   "İçeriğe geç": "Skip to content",
   "Yan menü": "Side menu",

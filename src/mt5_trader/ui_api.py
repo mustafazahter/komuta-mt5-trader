@@ -647,13 +647,17 @@ def mount_admin_ui(app, stack, *, config=None, data_path: str | Path | None = No
     app.state.ui_runtime_config = rcfg = RuntimeConfig(base)
     setup_router = build_setup_router(stack, trader, config=rcfg, prefs=prefs,
                                       http_transport=http_transport, telegram_api_base=telegram_api_base)
-    # bridge_panel=False: the panel never mints bridge tokens or opens /bridge, /mcp, /hook (a bridge token can
-    # place orders). allow_protection_off=False: sign-in can never be switched off (money is at stake).
+    # bridge_panel=True (owner's decision, 2026-12-01): a signed-in panel user can mint / rotate / revoke the
+    # bridge + MCP token (shown once, only its digest is stored) and copy a ready MCP quick-connect prompt, so an AI
+    # agent can be connected without editing env. A panel token gives exactly what an env BRIDGE_TOKEN gives: MCP
+    # money tools are always two-step, the bridge one-step shortcut stays off (BRIDGE_ALLOW_ONESTEP_CONFIRM, default
+    # off; BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP closes it for good), automation needs an SL (BRIDGE_REQUIRE_SL) and the
+    # lot / risk ceilings apply; the mode can never be switched from it. The panel itself is always protected. allow_protection_off=False: sign-in can never be switched off (money is at stake).
     # default_auth="auto" (like km-ai): a forwarded Komuta identity signs in; without one the panel password is
     # required (first start: one-time setup code in the log; "forgot my password" -> /ui/reset code in the log).
     # UI_AUTH still wins (komuta = identity only, password = password only).
     runtime = mount_ui(app, stack, title="mt5-trader", static_dir=UI_DIR, api_router=[router, setup_router],
-                       config=config, default_auth="auto", bridge_panel=False, allow_protection_off=False,
+                       config=config, default_auth="auto", bridge_panel=True, allow_protection_off=False,
                        setup_hint="Kurulum: docs/ADMIN-UI.md (Komuta girişi veya panel parolası / setup code)")
     # "panel protection ON" is a system property for the mode switch (Telegram /mod live too): unprotected or
     # UI_AUTH=off -> live is refused on every channel (mode_control.ModeControl.protection_provider)

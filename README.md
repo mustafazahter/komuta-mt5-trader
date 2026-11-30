@@ -316,14 +316,45 @@ Guide: [docs/DEVELOPER.md](docs/DEVELOPER.md). Public API for combined services:
 
 Details: [docs/BRIDGES.md](docs/BRIDGES.md) · [docs/COMBINED.md](docs/COMBINED.md).
 
+### Opening and closing a trade over MCP
+
+This is where an AI agent becomes your trading desk: connect Claude (or any MCP client) and open, adjust and close
+positions in plain language, try a strategy idea on the demo account in minutes instead of writing an EA first, and
+iterate as fast as you can think. The safety rails stay on the whole time: every order is previewed, needs a second
+confirmed call, carries a stop loss and is checked against your lot and risk limits.
+
+Any MCP client (Claude Code, Claude Desktop, your own script) can open and close trades through `POST /mcp` with
+`Authorization: Bearer $BRIDGE_TOKEN`. The token comes straight from the panel: **Account and connection → AI agent (MCP)**
+→ *Create token* (shown once), and the same card copies a ready quick-connect prompt for Claude Code; no env editing. Every money-moving tool takes two calls: the first returns only a preview and a
+single-use `_confirm_id` (120 s); the second call with the same arguments plus that id executes. Automated callers must
+send `sl` (`BRIDGE_REQUIRE_SL`), and `MAX_RISK_PERCENT` / `MAX_LOT` are checked already at the preview.
+
+```bash
+U=https://<service-address>
+H=(-H "Authorization: Bearer $BRIDGE_TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream')
+# 1) account and mode (trade_mode must say demo while you test)
+curl -s -X POST $U/mcp "${H[@]}" -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mt5_account","arguments":{}}}'
+# 2) open: the first call is only a preview -> "CONFIRMATION REQUIRED" + _confirm_id
+curl -s -X POST $U/mcp "${H[@]}" -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"mt5_buy","arguments":{"symbol":"XAUUSD","volume":0.01,"sl":3612}}}'
+#    execute: the same arguments + the _confirm_id from the preview
+curl -s -X POST $U/mcp "${H[@]}" -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"mt5_buy","arguments":{"symbol":"XAUUSD","volume":0.01,"sl":3612,"_confirm_id":"cf_..."}}}'
+# 3) close by ticket (mt5_positions lists the tickets), again preview + _confirm_id
+curl -s -X POST $U/mcp "${H[@]}" -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"mt5_close","arguments":{"ticket":123456789}}}'
+```
+
+Other trade tools work the same way: `mt5_sell`, `mt5_modify`, `mt5_cancel`, `mt5_breakeven`, `mt5_close_all`.
+Verified on 2026-11-30 against a service on Komuta with an MT5 demo account (open 0.01 lot XAUUSD with SL, then close).
+To register the endpoint in Claude: `.claude/skills/add-mcp-client`.
+
 ## Known limits
 
 - **The EA was not compiled:** `mt5/KomutaBridgeEA.mq5` could not be compiled on this machine (no MetaEditor). It is built from TradegramEA's compiled
   and deployed code; check the container log for `metaeditor: … Result: 0 errors` on first install.
 - **The Docker build was not tried:** the root and combined images were not built in this repo (the base is tradegram's working image).
 - **Not tested against live MT5 / Telegram:** the core was tested with a simulator that imitates the EA and a fake Telegram API;
-  bridge and MCP calls were verified with curl against a real uvicorn server.
-- **Not applied on Komuta;** the manifests pass the local validator.
+  bridge and MCP calls were verified with curl against a real uvicorn server. Opening and closing a market order over MCP
+  was verified on 2026-11-30 against a service on Komuta with an MT5 demo account (EA online, `trade_mode: demo`).
+- **Running on Komuta:** a service built from this repo runs there with an MT5 demo account; the manifests also pass the local validator.
 - Algo layer: the bot template and `ChartApplyTemplate` were not tried on a live MT5 (note above).
 - **MT5 chart layout is not saved when the service stops:** on Komuta the platform sends `SIGTERM` to every process of the
   container at once (observed in the logs: Xvfb, x11vnc and the Wine processes end within milliseconds), so MT5 cannot close

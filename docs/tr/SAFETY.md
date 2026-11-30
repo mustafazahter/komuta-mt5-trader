@@ -59,6 +59,7 @@ gerektirdiği anlamına gelir. Bir "Ortam" değerini kimse panelden, Telegram'da
 | Watchdog: EA sessiz, çalışan botlar durmuş sayılır | 10 sn sessizlikten sonra | `EA_OFFLINE_S` | Ortam | [BOTS](BOTS.md) |
 | Python stratejileri için stop loss zorunlu (taşıyabilir, kaldıramaz) | `true` | `BOT_REQUIRE_SL` | Ortam | [SECURITY → Stop-loss kuralı](SECURITY.md) |
 | `mt5.buy` / `mt5.sell` çağıran köprü / MCP / eklenti / yapay zekâ için stop loss zorunlu | `true` | `BRIDGE_REQUIRE_SL` | Ortam | [BRIDGES](BRIDGES.md) |
+| Panelden köprü + MCP token'ı (üret, yenile, iptal et; bir kez gösterilir, yalnız özeti saklanır; iki adımlı onayı, SL kuralını, sınırları ya da mod korumasını asla atlamaz) | açık | — (kod, `bridge_panel=True`) | Giriş yapmış panel kullanıcısı (korumalı panel, CSRF), Hesap ve bağlantı → Yapay zekâ ajanı (MCP); ayrıca CLI `stack_kit gate` | [BRIDGES](BRIDGES.md) |
 | Otomasyon SL'si giriş / güncel fiyata bu uzaklıktan yakın olmalı, yoksa `sl_invalid` (insanlar muaf; SL kuralı açıkken) | `%20` | `SL_MAX_DISTANCE_PERCENT` | Ortam | [SECURITY → Stop-loss kuralı](SECURITY.md) |
 | Sonlu olmayan sayılar (nan / inf) fiyat, SL, TP ya da lot olarak herkes için reddedilir | her zaman açık | Sabit | Kimse | [SECURITY → Stop-loss kuralı](SECURITY.md) |
 | Sınırı aşan durmuş birim: yüksek öncelikli uyarı, sonra her N dakikada hatırlatma, asla otomatik kapatılmaz | `60` (0 = hatırlatma yok) | `LIMIT_BREACH_REMINDER_MIN` | Ortam | [SECURITY → Stop-loss kuralı](SECURITY.md) |

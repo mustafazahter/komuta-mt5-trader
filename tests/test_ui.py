@@ -1,3 +1,4 @@
+import json
 """Admin UI (/ui): auth, CSRF, no secret leaks, data schema, risk-reducing actions through the core guards,
 and the ABSENCE of order-opening / mode-changing / lock-removing endpoints."""
 
@@ -477,16 +478,66 @@ def test_package_ships_ui_files():
         assert (UI_DIR / page).is_file()
 
 
-def test_panel_cannot_touch_the_bridge_gate(tmp_path):
+MCP_HEADERS = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+
+
+async def mcp_call(client, token, name, args):
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}
+    return await client.post("/mcp", json=body, headers={**MCP_HEADERS, "Authorization": f"Bearer {token}"})
+
+
+def test_panel_mints_mcp_token_that_stays_two_step(tmp_path, monkeypatch):
+    """Owner's decision (2026-12-01): the panel manages the bridge/MCP token (bridge_panel=True). A panel token is
+    shown once, works on /mcp, keeps money tools two-step and stops working when revoked."""
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))  # the gate state file lives here, not in the repo
+
     async def go():
         ui = await UI(tmp_path).login()
-        assert ui.env.bridge_app.state.gate is not None  # the core gate stays in place
+        await ui.env.sync()
         r = await ui.client.get("/ui/api/bridge")
-        assert r.status_code == 404
+        assert r.status_code == 200, r.text
+        assert r.json()["panel_token"]["set"] is False and r.json()["env_token"] is True
+
         r = await ui.post("/ui/api/bridge", {"action": "rotate_token"})
-        assert r.status_code in (404, 405)
-        r = await ui.env.bridge.get("/bridge/manifest")
-        assert r.status_code == 200  # gate default: all surfaces open (backward compatible)
+        assert r.status_code == 200, r.text
+        token = r.json()["token"]
+        assert len(token) >= 20
+        status = (await ui.client.get("/ui/api/bridge")).json()
+        assert status["panel_token"]["set"] is True and token not in json.dumps(status)  # never shown again
+
+        raw = httpx.AsyncClient(transport=httpx.ASGITransport(app=ui.env.bridge_app), base_url="http://bridge")
+        r = await mcp_call(raw, token, "mt5_account", {})
+        assert r.status_code == 200 and not r.json()["result"].get("isError"), r.text
+        # money tools stay two-step for a panel token too: the first call is only a preview
+        r = await mcp_call(raw, token, "mt5_buy", {"symbol": "XAUUSD", "volume": 0.01, "sl": 1900})
+        text = r.json()["result"]["content"][0]["text"]
+        assert "CONFIRMATION REQUIRED" in text and "_confirm_id" in text
+        assert ui.env.trader.positions == [] or len(ui.env.trader.positions) == 0
+
+        r = await ui.client.get("/ui/api/bridge/quickstart?client=claude-code")
+        assert r.status_code == 200 and "/mcp" in r.json()["prompt"] and token not in r.json()["prompt"]
+
+        r = await ui.post("/ui/api/bridge", {"action": "revoke_token"})
+        assert r.status_code == 200, r.text
+        r = await mcp_call(raw, token, "mt5_account", {})
+        assert r.status_code == 401
+        await raw.aclose()
+        await ui.aclose()
+    run(go())
+
+
+def test_bridge_panel_needs_sign_in_and_csrf(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+
+    async def go():
+        ui = UI(tmp_path)
+        r = await ui.client.get("/ui/api/bridge")
+        assert r.status_code == 401
+        r = await ui.client.post("/ui/api/bridge", json={"action": "rotate_token"})
+        assert r.status_code in (401, 403)
+        await ui.login()
+        r = await ui.client.post("/ui/api/bridge", json={"action": "rotate_token"})  # signed in, no CSRF header
+        assert r.status_code == 403
         await ui.aclose()
     run(go())
 

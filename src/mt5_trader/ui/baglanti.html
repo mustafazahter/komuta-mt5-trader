@@ -17,6 +17,8 @@
   <script src="actions.js" defer></script>
   <script src="wizard.js" defer></script>
   <script src="connection.js" defer></script>
+  <script src="/ui/_kit/quick-connect.js" defer></script>
+  <script src="agent.js" defer></script>
 </head>
 <body data-page="baglanti.html">
   <a class="skip-link" href="#main">İçeriğe geç</a>
@@ -112,6 +114,12 @@
         <section class="card enter enter-3" id="profiles-card" aria-labelledby="prof-h">
           <div class="card-head"><div><h2 id="prof-h">Hesap profilleri</h2><p class="card-sub">Demo ve canlı hesap; mod değişince MT5 o hesapla açılır.</p></div><svg class="icon icon-lg muted" aria-hidden="true"><use href="/ui/_kit/icons.svg#user"/></svg></div>
           <div id="profiles" class="stack" aria-busy="true"><div class="conn-profiles" aria-hidden="true"><div class="conn-profile"><span class="skeleton sk sk-m"></span><span class="skeleton sk sk-l sk-thin"></span><span class="skeleton sk sk-s sk-thin"></span></div><div class="conn-profile"><span class="skeleton sk sk-m"></span><span class="skeleton sk sk-l sk-thin"></span><span class="skeleton sk sk-s sk-thin"></span></div></div></div>
+        </section>
+
+        <section class="card enter enter-4" id="agent-card" aria-labelledby="agent-h">
+          <div class="card-head"><div><h2 id="agent-h">Yapay zekâ ajanı (MCP)</h2><p class="card-sub">Claude gibi bir yapay zekâ ajanını bağlayın: düz cümlelerle işlem açıp kapatsın, stratejileri demo hesapta dakikalar içinde denesin. Her emir yine önizleme + onay, zarar durdur ve risk sınırlarından geçer.</p></div><svg class="icon icon-lg muted" aria-hidden="true"><use href="/ui/_kit/icons.svg#plug"/></svg></div>
+          <div id="agent-body" aria-busy="true"><span class="skeleton sk sk-l"></span></div>
+          <div id="agent-qc"></div>
         </section>
 
         <section class="card enter enter-4" aria-labelledby="steps-h">
