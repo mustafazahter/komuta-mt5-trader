@@ -180,10 +180,10 @@ değiştirebilir, kapatabilir, iptal edebilir, başa baş yapabilir ve bot/strat
   birimlerin kill-switch'idir ve yeniden deneme durumu (`close_attempts`, `close_retry_at`) veritabanında saklanır,
   yeniden başlatmadan sonra sürer.
 
-## Bilinen sınırlar
+## Bilmekte fayda var
 
 - Onay kimlikleri ve olay tamponu bellekte: **tek replika** çalıştır (manifestte `replicas` yok = 1).
-- EA bu repoda derlenmedi; ilk kurulumda derleme logunu kontrol et.
+- EA ilk kurulumda konteyner içinde MetaEditor ile derlenir; derleme logunda `metaeditor: … Result: 0 errors` satırını kontrol et.
 - Panelin arkasında uzak ekran (`/ui/vnc/`, yalnız `VNC_PROXY_ENABLED=true` ile; `examples/komuta-arayuz.yaml` açar): panel
   portunda yeni bir yüzey. Koruma: kenarda Komuta girişi + sayfa için panel girişi + WebSocket için 30 sn geçerli, tek
   kullanımlık, HMAC imzalı anahtar (kullanıcıya ve panel host'una bağlı, CSRF korumalı bir POST'tan) ve aynı host'tan `Origin`

@@ -4,7 +4,7 @@ English · [Türkçe](tr/ADD-EA.md)
 
 > Put your Expert Advisor in `experts/<name>/` with a `bot.yaml`, rebuild (or copy to the persistent disk),
 > then `/botbaslat <name>`. The core generates a chart template and the bridge EA opens a chart and applies it.
-> Template format / ChartApplyTemplate behaviour are NOT verified on a live terminal — check the first start.
+> Check the template format and ChartApplyTemplate behaviour on the first start (they are yet to be tried on a live terminal).
 
 ## 1. File layout
 
@@ -26,7 +26,7 @@ Two ways:
   The folder name may contain only `A-Z a-z 0-9 _ -` (the script and the core apply the same rule).
   The core reads the bot definitions at start: restart the service for a new bot.
 
-> Do **not** put licensed/purchased `.ex5` files in a **public** repo; use the persistent disk path.
+> Keep licensed/purchased `.ex5` files on the persistent disk path, out of a **public** repo.
 
 ## 2. `bot.yaml`
 
@@ -48,7 +48,7 @@ description: Short description
 # enabled: false              # hides it from the list
 ```
 
-A broken `bot.yaml` does not crash the service; it appears with ⚠️ under `/botlar` (`mt5.bots` → `errors`).
+The service keeps running with a broken `bot.yaml`; the bot appears with ⚠️ under `/botlar` (`mt5.bots` → `errors`).
 
 ## 3. Choosing a magic
 
@@ -60,7 +60,7 @@ A broken `bot.yaml` does not crash the service; it appears with ⚠️ under `/b
 ## 4. Compiling
 
 If you provide `.mq5` the container compiles it with MetaEditor; log: `[komuta-bots] my-bot/MyEA.mq5 derlendi` (compiled) or
-`DERLENEMEDİ` (could not compile) + the MetaEditor output. If you provide `.ex5` there is no compile (it must be compiled for the MT5 version).
+`DERLENEMEDİ` (could not compile) + the MetaEditor output. If you provide `.ex5` it is used as is (compile it for your MT5 version).
 
 ## 5. Start / stop
 
@@ -82,7 +82,7 @@ it closes the chart and the state becomes `failed` (reported to Telegram). If th
 
 ## First-install check
 
-The template format and `ChartApplyTemplate` behaviour were **not verified in this repo**. On the first bot:
+The template format and `ChartApplyTemplate` behaviour are **yet to be tried on a live terminal**; check them on the first bot:
 
 1. `/botbaslat <name>` → `✅ Tamam` (done). In the service log the line `[mt5-experts] … bot <name> attached on chart …`.
 2. On the remote screen the new chart should show the EA's name and a smiley/hat icon at the top right. If not, look at the EA's init line
@@ -90,8 +90,8 @@ The template format and `ChartApplyTemplate` behaviour were **not verified in th
 3. `/botdurum <name>` → `chart_open` / is the chart in the list.
 4. Are the EA inputs right: right-click the EA on the chart → Properties → Inputs.
 5. If there is a problem: add the EA to a chart by hand in MT5, set the inputs, save a `.tpl` with **Charts → Template → Save Template**
-   and compare it with the output of `src/mt5_trader/algo.py` → `build_template()` (open an issue). A workaround: add the bot by hand
-   to a chart; the core continues to track by magic and the kill-switch (`/botbaslat` is not needed, but `/botdurdur` does not know that chart).
+   and compare it with the output of `src/mt5_trader/algo.py` → `build_template()` (open an issue). Meanwhile, add the bot by hand
+   to a chart; the core keeps tracking it by magic and the kill-switch (no `/botbaslat` needed; close that chart by hand in MT5, since `/botdurdur` handles the charts it opened).
 
 ## 6. Test (without MT5)
 

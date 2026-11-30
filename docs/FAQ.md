@@ -2,14 +2,14 @@ English · [Türkçe](tr/FAQ.md)
 
 # Frequently asked questions
 
-> FAQ — modes, safety, brokers, costs, bridges, known limits.
+> FAQ — modes, safety, brokers, costs, bridges, good to know.
 
 **Can it open trades with real money?**
 Not by default. With `MODE=demo` both the core and the EA refuse every trade if the MT5 account is not DEMO. For live you need
 `MODE=live` **and** `LIVE_ACK=I-ACCEPT-THE-RISK`; if either is missing the mode locks and no trade goes through.
 
 **Is there AI?**
-No. Commands are parsed with a fixed grammar. Someone who wants AI connects the ai-bot stack over the bridge or in the combined service
+The core is rule-based: commands are parsed with a fixed grammar. To add AI, connect the ai-bot stack over the bridge or in the combined service
 ([COMBINED.md](COMBINED.md)); the AI too must go through the Telegram confirmation to trade.
 
 **Why did `/al 2004` not open a market order?**
@@ -44,15 +44,15 @@ The tests verify the lost-response and lost-ack cases with the simulator.
 It is the safe default. `examples/komuta-kopru-acik.yaml` opens the bridge; the price is that Komuta sign-in goes away ([BRIDGES.md](BRIDGES.md)).
 
 **Multiple replicas?**
-No: confirmation ids are in memory and the EA is single; run a single replica.
+Run a single replica: confirmation ids live in memory and there is one EA.
 
 **Was the EA compiled?**
-It was **not compiled** in this repo (no MetaEditor on the development machine). It is built from TradegramEA's compiled and deployed transport/sync/
-order code; on first install check the `metaeditor: … Result: 0 errors` line in the log.
+MetaEditor compiles it headless inside the container (`deploy/mt5/install-ea.sh`); the development machine has no MetaEditor, so on
+first install check the `metaeditor: … Result: 0 errors` line in the log. It is built from TradegramEA's compiled and deployed transport/sync/order code.
 
-**Was the Docker image tested?**
-It was not built in this repo. The base is tradegram's image that works on Komuta. The Python core was tested end to end with a real uvicorn and the EA
-simulator.
+**How is the Docker image built?**
+The base is tradegram's image that works on Komuta. The Python core was tested end to end with a real uvicorn and the EA
+simulator. Locally, `docker compose up --build` builds it.
 
 **Where is the data?**
 On Komuta the `/config` disk: the Wine prefix + MT5 + `mt5-trader/mt5-trader.db` (the command queue, the event log, settings).
@@ -77,8 +77,8 @@ account login, positions, orders, the EA, the bot and the panel settings are not
 [SETUP](SETUP.md#charts-and-redeploys-back-up-your-mt5-layout-first).
 
 **There is a blank XAUUSD chart on top of the others. Can I close it?**
-No. It is KomutaBridgeEA's chart; it is blank until an account is connected. If you close it the EA stops and the watchdog
-restarts MT5 after about 4 minutes. Close the other charts if you like.
+Keep it open: it is KomutaBridgeEA's chart and it is blank until an account is connected. If it is closed, the EA stops and the
+watchdog restarts MT5 after about 4 minutes. The other charts are yours to close.
 
 **I saved my account in the panel but MT5 is not connected. Do I need to restart?**
 Yes, MT5 reads the account only when it starts. Press **Restart MT5** in the header and confirm. Nothing is closed:

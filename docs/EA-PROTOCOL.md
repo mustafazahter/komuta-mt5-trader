@@ -10,8 +10,8 @@ English · [Türkçe](tr/EA-PROTOCOL.md)
 Implemented by: the core `src/mt5_trader/core.py` + `ea_app.py`, the EA `mt5/KomutaBridgeEA.mq5`,
 the simulator `tests/ea_sim.py` (the tests verify this contract end to end).
 
-> ⚠️ **The EA was not compiled on this machine** (no MetaEditor). The rules on the EA side are mirrored one to one in the
-> simulator and tested (`tests/test_ea_review2.py` checks that every rule is also present in the MQL source); on first install
+> ⚠️ **Compile check on first install:** the EA is compiled by MetaEditor in the container (the development machine has no
+> MetaEditor). The rules on the EA side are mirrored one to one in the simulator and tested (`tests/test_ea_review2.py` checks that every rule is also present in the MQL source); on first install
 > check the build log for the line `Result: 0 errors`.
 
 ## Transport
@@ -175,7 +175,7 @@ in `positions`/`orders`, sends their closes as `closed` (field `magic`) and acce
 
 | Command | Fields | EA | Event |
 |---|---|---|---|
-| `ATTACH_EA` (trading: the mode guard applies) | `bot`, `symbol`, `timeframe`, `magic` (in bot_magics), `expert` (**required**, the expected EA name), `template` (.tpl text) | The template is validated before writing: it must have a `name=<expert>` line and every input whose name contains "magic" under `<inputs>` must equal the declared `magic` (the core applies the same rule before starting). At most **8** bot charts. Then it writes the template to `MQL5\Files\kb_bot_<bot>.tpl` (UTF-16), `ChartOpen`, `ChartApplyTemplate(id, "\Files\kb_bot_<bot>.tpl")`; it keeps the bot→chart mapping in `komuta_<magic>_charts.txt`. **The template format and behaviour are not verified** | `ea_attached {cmd_id, bot, chart_id, symbol, timeframe, magic}` |
+| `ATTACH_EA` (trading: the mode guard applies) | `bot`, `symbol`, `timeframe`, `magic` (in bot_magics), `expert` (**required**, the expected EA name), `template` (.tpl text) | The template is validated before writing: it must have a `name=<expert>` line and every input whose name contains "magic" under `<inputs>` must equal the declared `magic` (the core applies the same rule before starting). At most **8** bot charts. Then it writes the template to `MQL5\Files\kb_bot_<bot>.tpl` (UTF-16), `ChartOpen`, `ChartApplyTemplate(id, "\Files\kb_bot_<bot>.tpl")`; it keeps the bot→chart mapping in `komuta_<magic>_charts.txt`. **Verify the template format and behaviour on first install** | `ea_attached {cmd_id, bot, chart_id, symbol, timeframe, magic}` |
 | `DETACH_EA` (control) | `bot`, `chart_id` ("" = find from the mapping) | `chart_id` can only be a chart **opened by this EA** (in the mapping); otherwise refused (user charts and other EAs cannot be closed). The pending verification is deleted (no spurious `ea_attach_failed`). `ChartClose` on the given chart **and** the bot's chart in the mapping (if different); the mapping is removed only if the chart really closed; the bridge EA does not close its own chart | `ea_detached {cmd_id, bot, chart_id, closed}` |
 | `LIST_CHARTS` (control) | — | open charts | `charts {cmd_id, charts}` |
 | `GET_BARS` (control) | `symbol`, `timeframe`, `count` (1–500) | `CopyRates`, oldest to newest | `bars {cmd_id, symbol, timeframe, bars: [[t, o, h, l, c, tick_volume], …]}` (t: Unix UTC) |

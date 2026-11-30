@@ -250,7 +250,7 @@ verilmedikçe reddedilir ([ADMIN-UI §4](ADMIN-UI.md)).
 
 ## 6. Ayrıntılı belgeler
 
-- [SECURITY](SECURITY.md): tam güvenlik modeli, varsayılanlar ve bilinen sınırlar.
+- [SECURITY](SECURITY.md): tam güvenlik modeli, varsayılanlar ve bilmekte fayda olan notlar.
 - [ADMIN-UI](ADMIN-UI.md): panel eylemleri, mod değiştirme, hesap profilleri, giriş, uzak ekran.
 - [SETUP](SETUP.md): adım adım kurulum.
 - [BOTS](BOTS.md): EA botları, Python stratejileri, sınırlar ve kill-switch.

@@ -8,7 +8,7 @@ English · [Türkçe](tr/WRITE-A-STRATEGY.md)
 
 > ⚠️ **STRATEGY CODE MUST BE TRUSTED CODE.** A strategy runs **in the same process** as the core: it can reach the environment variables
 > and the secrets (the bot token, the bridge token, the MT5 password if given) and can reach the network. `ctx` carries no reference
-> to the core, but this is **not a sandbox**. **Do not run a strategy you got from someone else without reading it.**
+> to the core, but this is **not a sandbox**. **Read a strategy you got from someone else before you run it.**
 
 ## The smallest strategy
 
@@ -32,7 +32,7 @@ Full example: [`strategies/ornek_ma_cross.py`](../strategies/ornek_ma_cross.py) 
 | `name` | a-z 0-9 _ - (at most 32); the name in Telegram |
 | `symbols` | a list of symbols (aliases and case are resolved with `SYMBOL_ALIASES`) |
 | `timeframe` | `M1 M5 M15 M30 H1 H4 D1 W1 MN1` |
-| `bars` | the number of bars requested on each call (2–500); the last (forming) bar is **not given** |
+| `bars` | the number of bars requested on each call (2–500); only **closed** bars are given (the forming bar is left out) |
 | `magic` | optional; derived from the name if absent (800000–899999). Positions are opened with this magic. The same magic as `EA_MAGIC` (bridge/manual trades) or another bot/strategy is **rejected** (the strategy is disabled, an error in `/botlar`) |
 | `limits` | `max_lot`, `max_positions`, `daily_loss_percent` — can only be lower than the `BOT_*` ceilings |
 
@@ -46,7 +46,7 @@ Full example: [`strategies/ornek_ma_cross.py`](../strategies/ornek_ma_cross.py) 
 
 Every `STRATEGY_POLL_S` (10 s) the core asks for bars; **if a new bar has closed** `on_bar(ctx, bars)` is called once.
 The time limit is `STRATEGY_TIMEOUT_S` (60 s): a strategy that exceeds it is stopped and reported (a synchronous thread cannot be
-forcibly killed in Python; it continues until it finishes in the background). The last processed bar is kept in SQLite: on restart the same bar is not processed again.
+forcibly killed in Python; it continues until it finishes in the background). The last processed bar is kept in SQLite: after a restart processing continues with the next new bar.
 
 ## `bars`
 
@@ -89,7 +89,7 @@ That rule is only an example (the same one `strategies/ornek_ma_cross.py` uses);
 
 ## Error isolation
 
-An exception in `on_bar` does not affect the core: a `strategy.error` event + a Telegram ⚠️; after **3 consecutive errors** the strategy stops
+An exception in `on_bar` stays inside the strategy and the core keeps running: a `strategy.error` event + a Telegram ⚠️; after **3 consecutive errors** the strategy stops
 (`/strateji durum` shows the reason). A successful call resets the counter.
 
 ## On / off
@@ -135,7 +135,7 @@ call `mt5.strategy_start` in two steps with `curl`; the simulator produces fixed
 
 ## Rules
 
-- The strategy file is loaded at start; a broken file does not crash the service (`/botlar` → error).
+- The strategy file is loaded at start; the service keeps running with a broken file (`/botlar` → error).
 - Do not write code that switches off the limits/kill-switch; do not bypass the core's `trader.submit` and put commands to the EA directly in the queue.
 - Pass an SL with every order (`sl=`); do not try to open without one or remove it later.
-- There is no backtesting for your own strategy in this repo; try it on a demo account first.
+- Try your strategy forward on a demo account first.

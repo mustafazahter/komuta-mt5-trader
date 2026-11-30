@@ -15,12 +15,12 @@ strateji başlatma/durdurma) sabit bir eylem kaydı ve iki adımlı onayla yapab
 2. [Panel neyi yapar, neyi asla yapmaz](#2-panel-neyi-yapar-neyi-asla-yapmaz)
    - [2a. Eylem kaydı (Telegram eşdeğerliği)](#2a-eylem-kaydı-telegram-eşdeğerliği)
 3. [Kurulum](#3-kurulum)
-   - [e) İlk açılış kurulum sihirbazı](#e-ilk-açılış-kurulum-sihirbazı)
+   - [e) İlk açılış kurulum sihirbazı](#e-ilk-acilis-kurulum-sihirbazi)
 4. [Güvenlik modeli](#4-güvenlik-modeli)
 5. [Ödünleşimler](#5-ödünleşimler)
 6. [Ortam değişkenleri](#6-ortam-değişkenleri)
 7. [Geliştirici notları](#7-geliştirici-notları)
-8. [Doğrulananlar ve doğrulanmayanlar](#8-doğrulananlar-ve-doğrulanmayanlar)
+8. [Doğrulama durumu](#8-doğrulama-durumu)
 
 ## 1. Ekranlar
 
@@ -386,7 +386,7 @@ okunur denetimi). **Hiç tam profil yoksa** aşağıdakilerin hiçbiri uygulanma
 - `GET /ui/api/units`: her birim `breach` (sınır nedeni ya da `null`, salt okunur hesaplanır) ve `stopped_over_limit`
   (açık pozisyonları sınırı aşan durmuş / başarısız / hiç başlatılmamış birim) taşır. Bu pozisyonlar asla otomatik
   kapatılmaz: kapatın (panel/Telegram) ya da birimi yeniden başlatın. Çalışan birimlerde kill-switch aynen sürer.
-- Rapor için genel bakış kartı henüz yok. Kartın ihtiyacı: `restart_report.high_priority`, `.at`, `.quiet`,
+- Rapor için genel bakış kartı (§1) şu alanları okur: `restart_report.high_priority`, `.at`, `.quiet`,
   `.mode.value` / `.mode.restored`, `.units[]` (name, state, positions, floating, result, breach, high_priority,
   stopped_over_limit, kill_cleanup_pending), `.closed_while_down.total` / `.per_unit` / `.items[]` ve
   `.commands_not_executed[]` (type, unit, age_s, status).
@@ -395,8 +395,8 @@ okunur denetimi). **Hiç tam profil yoksa** aşağıdakilerin hiçbiri uygulanma
 
 ### a) Komuta, varsayılan manifest (`komuta.yaml`)
 
-Köprü portu dışarı açık değildir (`HTTP_HOST=127.0.0.1`), yalnız uzak ekran (noVNC, 3000) yayınlanır. Arayüz
-çalışır ama **dışarıdan görünmez**; `UI_AUTH=komuta` köprü portuna dışarıdan ulaşılamadığı için zaten kapalıdır.
+Köprü portu konteyner içinde kalır (`HTTP_HOST=127.0.0.1`), yayınlanan port uzak ekrandır (noVNC, 3000). Arayüz
+**içeride** çalışır: köprü portuna yalnız içeriden ulaşıldığı için arayüz dışarıya kapalı kalır.
 Bu, ilk kurulum (MT5'e VNC ile giriş) için doğru moddur.
 
 ### b) Komuta, arayüz açık (`examples/komuta-arayuz.yaml`)
@@ -406,15 +406,15 @@ Bu, ilk kurulum (MT5'e VNC ile giriş) için doğru moddur.
    birincil, `HTTP_HOST=0.0.0.0`, `access.signIn: true`, `UI_AUTH=auto`, `UI_ALLOWED_HOSTS=<servis-host>`,
    `BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true`, `VNC_PROXY_ENABLED=true`; noVNC'nin kendi portu yayınlanmaz, uzak ekrana
    panel üzerinden `/ui/vnc/` ile ulaşılır (bkz. [Panel üzerinden uzak ekran](#panel-üzerinden-uzak-ekran-uivnc)).
-3. Komuta konsolu veya Komuta MCP'den (manifestte ifade edilemez):
+3. Bunları Komuta konsolundan veya Komuta MCP'den ayarlayın (manifest dışında, konsol ayarıdır):
    - **ziyaretçi kimliğini uygulamaya ilet** açık (`x-komuta-identity`, ES256 JWT);
    - makine yolları girişten **muaf**: `/health`, `/bridge/`, `/mcp`, `/hook/` (kendi token/HMAC korumaları sürer);
    - isterseniz yalnız belirli e-postalar: `UI_ALLOWED_EMAILS`.
-4. `UI_ALLOWED_HOSTS`'a servisin public host'unu yazın (ör. `mt5-trader-xxxx.komuta.app`). Host ilk dağıtımdan önce bilinmez:
+4. `UI_ALLOWED_HOSTS`'a servisin public host'unu yazın (ör. `mt5-trader-xxxx.komuta.app`). Host ilk dağıtımda atanır:
    manifesti kurarken konsol `servis-host` diye sorarsa boş bırakın, ilk dağıtımdan sonra servis ayarlarından
    `UI_ALLOWED_HOSTS`'u doldurun.
-5. `https://<servis-host>/ui/` açın. Kimlik iletme kapalıysa "Erişim yok" sayfası görünür (403); bu, arayüzün
-   kimlik olmadan açılmadığı güvenli varsayılandır.
+5. `https://<servis-host>/ui/` açın. Kimlik iletme kapalıysa "Erişim yok" sayfası görünür (403): güvenli varsayılan,
+   arayüz yalnız kimlikle açılır.
 
 Doğrulama: `python ../stack-spec/tools/validate_stack.py examples/komuta-arayuz.yaml --allow-placeholders --strict`.
 
@@ -478,6 +478,8 @@ MODE=dry UI_AUTH=password EA_TOKEN=<8+ karakter> DATA_DIR=/tmp/mt5-ui .venv/bin/
 .venv/bin/python tests/ea_sim.py --url http://127.0.0.1:8080/ea/sync --token <aynı EA_TOKEN>
 # tarayıcı: http://127.0.0.1:8081/ui/
 ```
+
+<a id="e-ilk-acilis-kurulum-sihirbazi"></a>
 
 ### e) İlk açılış kurulum sihirbazı
 
@@ -593,14 +595,14 @@ aktarmada ve `tests/test_setup_api.py`'de denetlenir).
 - **Dışarı açmak = köprüyü açmak.** Arayüz köprü portundadır; arayüzü yayınlamak `/bridge`, `/mcp`, `/hook`'u da
   yayınlar. Bunlar token/HMAC ile korunur ve `BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true` ile MCP/HTTP'de onay kısayolu
   kapanır; yine de saldırı yüzeyi büyür.
-- **Uzak ekran panelin arkasına geçer.** Komuta tek birincil port yayınlar; arayüz manifesti noVNC'nin portunu yayınlamaz ama
-  onu `/ui/vnc/` altında aktarır (`VNC_PROXY_ENABLED=true`). Uzak ekran konteynerin tam masaüstüdür: Komuta girişini, paneli ve
+- **Uzak ekran panelin arkasına geçer.** Komuta tek birincil port yayınlar; arayüz manifesti noVNC'yi kendi portu yerine
+  `/ui/vnc/` altında aktarır (`VNC_PROXY_ENABLED=true`). Uzak ekran konteynerin tam masaüstüdür: Komuta girişini, paneli ve
   VNC şifresini geçen herkes MT5'i doğrudan kullanabilir; `UI_ALLOWED_EMAILS`'i dar tutun.
-- **Komuta girişi makineleri de engeller.** `access.signIn` servis geneline uygulanır; `/health`, `/bridge/`,
-  `/mcp`, `/hook/` muafiyeti konsoldan/MCP'den verilmezse ai-bot, n8n ve MCP istemcileri köprüye ulaşamaz.
+- **Komuta girişi makineleri de kapsar.** `access.signIn` servis geneline uygulanır; `/health`, `/bridge/`,
+  `/mcp`, `/hook/` muafiyetini konsoldan/MCP'den verin, böylece ai-bot, n8n ve MCP istemcileri köprüye ulaşır.
 - **`UI_ALLOWED_HOSTS` boşsa** `aud` istek host'una göre kontrol edilir; host başlığı istemci tarafından
   değiştirilebildiği için başka bir Komuta servisine verilmiş kimliğin taşınmasına karşı doldurun.
-  Uyarı bandı bilgilendiricidir, hata değildir. Gerçekten susturmak için `UI_ALLOWED_HOSTS`'a public host(ları) virgülle
+  Uyarı bandı bilgilendiricidir. Kalıcı olarak kaldırmak için `UI_ALLOWED_HOSTS`'a public host(ları) virgülle
   yazın (sade bir çalışma anı env değişikliği); **Tekrar gösterme** bandı yalnız o tarayıcıda gizler
   (`localStorage` anahtarı `mt5ui.hide.config-banner`).
 - **Panel para hareket ettirebilir.** Sahibin "botun yapabildiği her şey panelden de yapılabilmeli" kararından beri, girişli bir
@@ -650,7 +652,7 @@ aktarmada ve `tests/test_setup_api.py`'de denetlenir).
   sihirbaz alanı `FIELDS` + `TEXT`'e girer ve asla bir para/güvenlik kilidi olamaz.
 - Testler: `.venv/bin/python -m pytest -q tests/test_ui.py tests/test_setup_api.py tests/test_actions_api.py`.
 
-## 8. Doğrulananlar ve doğrulanmayanlar
+## 8. Doğrulama durumu
 
 Doğrulandı (bu makinede): pytest (`tests/test_ui.py`: kimliksiz 401/403, CSRF reddi, sır taraması, veri şeması,
 çekirdek korumaları, yasak uçların yokluğu, kilitler); gerçek sunucu `MODE=dry` ve `MODE=demo` + `UI_AUTH=password`
@@ -660,7 +662,7 @@ temada gezildi; kapatma, iptal, bot durdurma ve ayar kaydetme akışları taray�
 
 Uzak ekran (`/ui/vnc/`, `tests/test_vnc_proxy.py`): yalnız yerel sahte bir hedefe karşı (websockify yerine küçük bir
 dosya ağacı + WebSocket yankı sunucusu) ve bir kez 127.0.0.1'de gerçek uvicorn altında doğrulandı (statik dosya,
-anahtar, yankı, anahtarın ikinci kullanımı reddi, günlükte `ticket=***`). Doğrulanmadı: gerçek noVNC sayfasının
+anahtar, yankı, anahtarın ikinci kullanımı reddi, günlükte `ticket=***`). Canlı kurulumda doğrulanacaklar: gerçek noVNC sayfasının
 kapsamlı CSP ile `/ui/vnc/` altında çalışması, gerçek x11vnc/websockify oturumu, girişi açık Komuta kenarından WebSocket geçişi.
 
 Eylem kaydı (`tests/test_actions_api.py`): EA simülatörüne karşı `demo` ve `dry`'da her eylem (önizleme çalıştırmaz, onay
@@ -670,7 +672,7 @@ Tarayıcı (Chromium, EA simülatörüne karşı `mode.set` ile `MODE=dry` → `
 simülatör pozisyonu açtı), SL değişikliği, kapatma, strateji başlat/durdur, canlı ifade (`XAUUSD BUY 0.01`, `BASLAT`,
 `LIVE I-ACCEPT-THE-RISK`), geri sayımın dolması, `phrase_mismatch` ve 504 `outcome_unknown` (son ikisi taklit yanıtlarla),
 ortamdan token verilmiş sihirbaz, 320/375/768/1440 px'te TR/EN.
-Doğrulanmadı: gerçek MT5/EA, gerçek bir botla `bot.start` (denemede bot yüklü değildi), Firefox/Safari.
+Canlı kurulumda doğrulanacaklar: gerçek MT5/EA, gerçek bir botla `bot.start` (deneme yüklü bot olmadan yapıldı), Firefox/Safari.
 
-Doğrulanmadı: gerçek bir Komuta kimlik jetonuyla giriş (Komuta'da yayınlanmadı), Komuta yol kuralları ve kimlik
+Komuta'da doğrulanacaklar: gerçek bir Komuta kimlik jetonuyla giriş (bunun için panelin Komuta'da yayınlanması gerekir), Komuta yol kuralları ve kimlik
 iletme ayarı, gerçek MT5/EA ile eylemler, imaj içindeki EA derleme durumu satırları (`ea_build_status`).

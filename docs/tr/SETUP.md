@@ -27,7 +27,7 @@ Telegram'da [@BotFather](https://t.me/BotFather) ile oluşturulmuş bir bot toke
    - **Git bağlantısı** (`target.connections.git`) → Komuta'daki Git bağlantını seç
    - **repo** (`services[0].source.repository`) → o bağlantının repo listesinden birini seç (fork'un)
    - dosyanın açık bıraktığı serbest metin değerler (boş bırakırsan olduğu gibi kalır); `examples/komuta-arayuz.yaml`'da
-     bunlar arasında `servis-host` (`UI_ALLOWED_HOSTS`) vardır: servisin host'u ilk dağıtımdan önce bilinmez, bu yüzden boş
+     bunlar arasında `servis-host` (`UI_ALLOWED_HOSTS`) vardır: servisin host'u ilk dağıtımda atanır, bu yüzden boş
      bırak ve ilk dağıtımdan sonra servis ayarlarından `UI_ALLOWED_HOSTS`'u doldur (bkz. [ADMIN-UI](ADMIN-UI.md))
    - (Exness kullanıyorsan `DEFAULT_SYMBOL` ve `SYMBOL_ALIASES` değerini `XAUUSDm` yap.)
 
@@ -37,9 +37,9 @@ Telegram'da [@BotFather](https://t.me/BotFather) ile oluşturulmuş bir bot toke
    python ../stack-spec/tools/validate_stack.py komuta.yaml --allow-placeholders --strict
    ```
 4. `console.komuta.io/stacks/new` → **Kaynak** → **komuta.yaml** → dosyanın içeriğini yapıştır (ya da yükle) → **Plan oluştur** → konsolun sorularını cevapla → planı incele.
-   Repo public olunca tek bağlantıyla da açabilirsin:
+   Public bir repoda konsol onu tek bağlantıyla da açar:
    `https://console.komuta.io/stacks/new?template=https://github.com/mustafazahter/komuta-mt5-trader/blob/main/komuta.yaml`
-   (dosya herkese açık ve en çok 1 MiB olmalı; repo şimdilik özel olduğu için bu bağlantı henüz çalışmaz).
+   (dosya herkese açık ve en çok 1 MiB olmalı; bu repo özel (private) olduğu sürece dosyayı yukarıdaki gibi yapıştır).
 5. Sorulan Secret'ları gir:
    | Secret | Ne |
    |---|---|
@@ -56,7 +56,7 @@ kurulum sihirbazını açar: giriş yap (iletilen Komuta kimliği ya da günlük
 parolası; **Parolamı unuttum** günlüğe yeni kod yazar), dili seç, sonra Telegram bot token'ını (*Test* `getMe` ile denetler),
 izinli sohbet kimliklerini ve istersen MT5 otomatik girişini gir. Ortam değişkeni / Secret olarak verilmiş değerler dolu
 görünür (gizliler maskeli) ve panelden ezilebilir; token ve sohbet kimlikleri tek başına serviste hemen, MT5 otomatik girişi
-yeniden başlatmadan sonra uygulanır. Ayrıntı: [ADMIN-UI](ADMIN-UI.md#e-ilk-açılış-kurulum-sihirbazı). Sihirbazdaki her şey
+yeniden başlatmadan sonra uygulanır. Ayrıntı: [ADMIN-UI](ADMIN-UI.md#e-ilk-acilis-kurulum-sihirbazi). Sihirbazdaki her şey
 isteğe bağlıdır: MT5 ve uzak ekran onsuz da çalışır.
 
 Paket: `dz-premium` (2 CPU / 4 GiB, aylık ~36 USD) — Wine + MT5 için gerekli. Disk: `Small` (10 GB, katalog kodu `storage-small`) `/config`.
@@ -74,7 +74,7 @@ Paket: `dz-premium` (2 CPU / 4 GiB, aylık ~36 USD) — Wine + MT5 için gerekli
    sembolü aracı kurum ekiyle veriyorsa (Exness: `XAUUSDm`) başlatma betiği MT5'in daha önce gördüğü adı kullanır (kayıtlı grafikler,
    sembol başına geçmiş klasörleri) ya da giriş sunucusunun adına göre aracı kurum listesini `deploy/mt5/broker-symbols.json` kullanır (Exness `XAUUSDm`, XM `GOLD`, HFM, Admirals ve diğerleri, kaynaklarıyla; açılamayan ad bir sonraki yeniden başlatmada atlanır); hesapta olmayan bir sembolde MT5 EA'yı "symbol synchronization timeout" ile düşürür ve EA hiç bağlanmaz. İlk kurulumda EA, MT5 kurulduktan **sonra**
    derlendiği için ilk açılışta grafikte olmayabilir: bekçi (`ea-once.sh`) MT5 5 dakikadır açıkken EA 3 dakika
-   senkron yapmazsa MT5'i yeniden başlatır ve EA bağlanır. Beklemek istemezsen: **Gezgin → Uzman Danışmanlar →
+   senkron yapmazsa MT5'i yeniden başlatır ve EA bağlanır. Daha hızlı bağlamak için: **Gezgin → Uzman Danışmanlar →
    Komuta → KomutaBridgeEA**'yı grafiğe sürükle, "Algo Trading'e izin ver" ve "DLL içe aktarımına izin ver" işaretli olsun.
 
 > Not (tradegram deneyimi): MT5 kayıtlı hesap şifresini makineye bağlı saklar; servis başka bir sunucuya taşınırsa
@@ -136,17 +136,16 @@ ve kaydedilmemiş grafikler kaybolabilir, açık pozisyon ve bekleyen emirler MT
 Yalnızca korumalı panel yapabilir, 2 dakikada bir, hesap değişimi sürerken yapılamaz. Bot, köprü ya da MCP'den yeniden
 başlatılamaz.
 
-### EA grafiğini kapatmayın
+### EA grafiğini açık tutun
 
 Diğerlerinin üstüne açılan XAUUSD H1 grafiği KomutaBridgeEA'nın grafiğidir. Hesap bağlanana kadar boş görünür (henüz fiyat yok)
-ama EA orada çalışır. Kapatırsanız EA durur; bekçi (`deploy/mt5/ea-once.sh`) yaklaşık 3 dakika sonra fark edip MT5'i yeniden
-başlatır ve grafik yeniden açılır. O zamana kadar bot ve panel emir gönderemez. Diğer grafikleri istediğiniz gibi kapatabilirsiniz.
+ama EA orada çalışır. Kapatılırsa EA durur; bekçi (`deploy/mt5/ea-once.sh`) yaklaşık 3 dakika sonra fark edip MT5'i yeniden
+başlatır ve grafik yeniden açılır. EA geri gelince bot ve panelin emirleri yeniden gider. Diğer grafikleri istediğiniz gibi kapatabilirsiniz.
 
 ### Grafikler ve yeniden dağıtım: önce MT5 düzenini yedekle
 
-Komuta'da platform servisi durdururken bütün süreçlere aynı anda sinyal gönderiyor; bu yüzden MetaTrader 5 normal kapanamıyor
-ve grafik düzenini kaydetmiyor. **Yalnızca uzak ekranda hazırladığın şeyler (grafikler, göstergeler, çizimler, profiller)
-bir sonraki yeniden başlatmada ya da dağıtımda kaybolabilir.** Etkilenmeyenler: hesap girişi, pozisyonlar ve emirler
+MetaTrader 5, profil ya da şablon olarak kaydettiğin düzeni geri getirir. **Uzak ekranda hazırladığın şeyleri (grafikler,
+göstergeler, çizimler, profiller) bir sonraki yeniden başlatmadan ya da dağıtımdan önce kaydet.** Kendiliğinden korunanlar: hesap girişi, pozisyonlar ve emirler
 (aracı kurumda durur), KomutaBridgeEA (her açılışta yeniden bağlanır), bot, panel ayarları ve veritabanı.
 
 Her dağıtımdan ya da yeniden başlatmadan önce önemli olanı yedekle:
@@ -155,8 +154,8 @@ Her dağıtımdan ya da yeniden başlatmadan önce önemli olanı yedekle:
 2. Özelleştirdiğin her grafik için **grafiğe sağ tık → Template → Save Template…** (gösterge, çizim).
 3. Önemli olanın kendi kopyasını sakla (ekran görüntüsü, kaydedilen şablonlar).
 
-Bunlar MT5'in kendi kaydetme işlevleri ve hemen yazıyorlar, ama dosyaların dağıtımdan sonra kaldığını bu imajda doğrulamadık:
-ilk yeniden dağıtımdan sonra bir kez kontrol et. `deploy/mt5/chart-tidy.py` yalnızca boş grafikleri `profiles/_tidy-backup/` altına
+Bunlar MT5'in kendi kaydetme işlevleri ve hemen yazıyorlar; ilk yeniden dağıtımdan sonra kaydedilen dosyaların bu imajda
+yerinde olduğunu bir kez kontrol et. `deploy/mt5/chart-tidy.py` yalnızca boş grafikleri `profiles/_tidy-backup/` altına
 taşır: EA grafiğinin kopyaları, MT5'in açamadığı semboldeki grafikler ve sembolleri ekli veren hesapta (`XAUUSDm`) MT5'in eksiz
 adlı varsayılan grafikleri (`EURUSD`). Gösterge ya da çizim eklenmiş grafiğe hiç dokunmaz, hiçbir şeyi silmez.
 
@@ -165,8 +164,8 @@ adlı varsayılan grafikleri (`EURUSD`). Gösterge ya da çizim eklenmiş grafi�
 - Telegram'da `/mod` → `EA: bağlı`, `Hesap türü: demo`.
 - Servis logu: `[mt5-experts] … KomutaBridgeEA 1.00 started …` ve `core mode: demo`.
 - EA derleme logu: `[komuta-ea] … metaeditor: … Result: 0 errors …` ve `compile OK`.
-  **KomutaBridgeEA bu repoda derlenmeden yayınlandı**; ilk kurulumda bu satırları kontrol et. Hata varsa
-  logdaki `metaeditor:` satırlarını issue olarak aç; geçici çözüm: VNC → MetaEditor (F4) → `Experts/Komuta/KomutaBridgeEA.mq5` → Derle (F7).
+  **Konteyner KomutaBridgeEA'yı ilk kurulumda derler**; o zaman bu satırları kontrol et. Hata varsa logdaki
+  `metaeditor:` satırlarıyla bir issue aç ve bu arada elle derle: VNC → MetaEditor (F4) → `Experts/Komuta/KomutaBridgeEA.mq5` → Derle (F7).
 - `/fiyat` → alış/satış fiyatı geliyorsa senkron çalışıyor.
 
 ## 4. Yerelde: docker compose
@@ -185,8 +184,8 @@ saat sonra açılış moduna döner; 0 = dönmez), `VNC_PROXY_ENABLED=false` (`/
 Telegram emirleri hiç istemez); `LIMIT_BREACH_REMINDER_MIN=60`: pozisyonları sınırı aşan durmuş bot/strateji için
 hatırlatma aralığı (`0` = hatırlatma yok). Bkz. [SECURITY](SECURITY.md#stop-loss-kuralı-ve-çökme-sonrası-kurtarma).
 
-> Docker build bu repoda **denenmedi** (geliştirme makinesi amd64 Docker'ı çalıştırmadı). İmaj, tradegram'ın
-> Komuta'da çalışan imajının aynısı üzerine kuruludur; farklar: paket adları, çekirdek, EA ve betiklerdeki adlar.
+> İmaj, tradegram'ın Komuta'da çalışan imajının aynısı üzerine kuruludur; farklar: paket adları, çekirdek, EA ve
+> betiklerdeki adlar. Yerelde amd64 bir makinede `docker compose up --build` ile build edilir.
 
 ## 5. Yalnız çekirdek (MT5'siz)
 

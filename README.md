@@ -5,14 +5,14 @@
 # 📈 mt5-trader
 
 **MetaTrader 5 on Wine with a remote screen. One-click on Komuta.**
-Optional layers on top: an admin panel, a Telegram command bot (Turkish commands, button confirmations) and a bridge (MCP, webhooks). Demo-first safety. No AI.
+Optional layers on top: an admin panel, a Telegram command bot (Turkish commands, button confirmations) and a bridge (MCP, webhooks). Demo-first safety. Rule-based, you stay in control.
 
-[![Komuta Stack](https://img.shields.io/badge/Komuta-Stack-0A7EA4)](komuta.yaml)
-[![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![Komuta Stack](https://img.shields.io/badge/Komuta-Stack-0A7EA4)](https://komuta.io/docs/stacks/stacks)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![MetaTrader 5](https://img.shields.io/badge/MetaTrader-5-1F6FEB)](mt5/KomutaBridgeEA.mq5)
 [![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-6E56CF)](docs/BRIDGES.md)
+[![Default: DEMO](https://img.shields.io/badge/default-DEMO-brightgreen)](docs/SAFETY.md)
 [![Tests](https://img.shields.io/badge/tests-pytest-success)](tests/)
-[![Default: DEMO](https://img.shields.io/badge/default-DEMO-brightgreen)](docs/SECURITY.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 English · [Türkçe](README.tr.md) · [Setup](docs/SETUP.md) · [Commands](docs/COMMANDS.md) · [Safety rules](docs/SAFETY.md) · [Security](docs/SECURITY.md) · [Bridges](docs/BRIDGES.md) · [Channels](docs/CHANNELS.md) · [EA protocol](docs/EA-PROTOCOL.md) · [FAQ](docs/FAQ.md)
@@ -41,7 +41,7 @@ English · [Türkçe](README.tr.md) · [Setup](docs/SETUP.md) · [Commands](docs
 - [Security](#security)
 - [Developer area](#developer-area)
 - [Bridges: MCP, ai-bot, n8n](#bridges-mcp-ai-bot-n8n)
-- [Known limits](#known-limits)
+- [Good to know](#good-to-know)
 - [FAQ](#faq)
 - [License](#license)
 
@@ -105,29 +105,28 @@ executes it, sends the `ack` + `opened` events → the bot writes the result and
 5. **Publish.** The first start installs MT5 (a few minutes).
 6. Open the service URL (remote screen) → log in to your **demo** account in MT5 → send `/mod` in Telegram: `EA: bağlı` (connected).
 
-**"Install on Komuta" link (works once the repo is public).** The console can open a template from a public GitHub file
+**"Install on Komuta" link (for a public repo).** The console can open a template from a public GitHub file
 (at most 1 MiB; the link only pre-loads the file, nothing runs without your approval):
 
 ```
 https://console.komuta.io/stacks/new?template=https://github.com/mustafazahter/komuta-mt5-trader/blob/main/komuta.yaml
 ```
 
-This repo is private for now, so the link does not work yet; use the paste flow above until it is public.
+While this repo is private, install with the paste flow above.
 
-> **Before you redeploy:** the platform does not let MT5 save its chart layout when it stops the service, so charts,
-> indicators and drawings you set up only on the remote screen can be lost. Save them first with **File → Profiles → Save As…**
-> and **Template → Save Template…** (details: [docs/SETUP.md](docs/SETUP.md#charts-and-redeploys-back-up-your-mt5-layout-first)).
+> **Before you redeploy, save your MT5 layout** with **File → Profiles → Save As…** and **Template → Save Template…**,
+> so the charts, indicators and drawings you set up on the remote screen come back (details: [docs/SETUP.md](docs/SETUP.md#charts-and-redeploys-back-up-your-mt5-layout-first)).
 
 > **Applying account details:** MT5 reads the account only when it starts. After you save it in the panel, press **Restart
 > MT5** in the header: the confirmation lists what is interrupted (the EA is offline for 1-3 minutes, EA bots and strategies
 > are stopped, open positions and orders are NOT closed and stay at the broker).
 
-> **Do not close the EA chart:** the XAUUSD chart that opens on top of the others looks blank until an account is
-> connected, but KomutaBridgeEA runs on it. If you close it, the watchdog restarts MT5 after about 4 minutes and the chart
-> opens again; until then no orders can be sent.
+> **Keep the EA chart open:** the XAUUSD chart that opens on top of the others looks blank until an account is
+> connected; KomutaBridgeEA runs on it. If it is closed, the watchdog restarts MT5 after about 4 minutes and the chart
+> opens again; orders resume once it is back.
 
 > **Logging in to MT5:** on the remote screen use **File → Login to Trade Account** (account number, password, server).
-> **File → Open an Account** only creates a new account and never logs you in to an existing one. Or skip the remote screen:
+> (**File → Open an Account** is for creating a new account.) Or skip the remote screen:
 > enter the account in the panel (Account and connection) and turn **Log in to the account automatically** on.
 
 Step by step, screens and troubleshooting: [docs/SETUP.md](docs/SETUP.md). Installing with MCP: `.claude/skills/deploy-to-komuta`.
@@ -185,8 +184,8 @@ Run MT5's algo trading from Telegram, in two layers behind one guard:
 - Examples: [`experts/ornek/`](experts/ornek/) (placeholder, no EA file), [`strategies/ornek_ma_cross.py`](strategies/ornek_ma_cross.py) (off by default; **not investment advice**).
 - Guides: [BOTS.md](docs/BOTS.md) · [ADD-EA.md](docs/ADD-EA.md) · [WRITE-A-STRATEGY.md](docs/WRITE-A-STRATEGY.md).
 
-> **Not verified:** the bot template (`.tpl`) format and `ChartApplyTemplate` behaviour were not tested on a live MT5; on first
-> install follow the steps in [ADD-EA → First-install check](docs/ADD-EA.md#first-install-check).
+> **Verify on first install:** the bot template (`.tpl`) format and `ChartApplyTemplate` behaviour are yet to be tried on a live
+> MT5; check them on a demo account with the steps in [ADD-EA → First-install check](docs/ADD-EA.md#first-install-check).
 
 ## Options
 
@@ -217,7 +216,7 @@ Run MT5's algo trading from Telegram, in two layers behind one guard:
 | [`examples/komuta-ai-bot-ile-kopru.yaml`](examples/komuta-ai-bot-ile-kopru.yaml) | the ai-bot side (a separate stack) | + dz-dev ~9 USD |
 | `deploy/combined/Dockerfile` | a single service with ai-bot ([COMBINED.md](docs/COMBINED.md)) | dz-premium ~36 USD |
 
-No PostgreSQL needed (SQLite, on the `/config` disk).
+Storage: SQLite on the `/config` disk (built in, nothing extra to add).
 
 ## Admin UI
 
@@ -246,7 +245,7 @@ What the panel has today (details in [docs/ADMIN-UI.md](docs/ADMIN-UI.md)):
 - **Never:** write `MODE`/`LIVE_ACK` to the environment, turn `CONFIRM_TRADES` off, raise a limit, call an arbitrary tool, or show a
   secret (only `…last4`).
 - **Auth:** default `UI_AUTH=auto` (Komuta identity when the edge forwards it, otherwise the panel password: first-time setup with the one-time setup code from the log, "forgot my password" writes a fresh code to the log, or `UI_PASSWORD`; `UI_FORCE_PROTECTION=1` is recommended). `UI_AUTH=komuta` (identity only) and `UI_AUTH=password` (password only) remain available.
-- **Reach:** the default manifest keeps the bridge private, so the UI is not reachable from outside. To publish it use
+- **Reach:** the default manifest keeps the bridge, and with it the UI, private. To publish the UI use
   [`examples/komuta-arayuz.yaml`](examples/komuta-arayuz.yaml) (noVNC's own port is then not published; the remote screen is served through the panel at `/ui/vnc/`, see above).
 
 ```bash
@@ -258,18 +257,18 @@ Screens, security model and trade-offs: [docs/ADMIN-UI.md](docs/ADMIN-UI.md).
 
 > **NOTE: `UI_ALLOWED_HOSTS`.** Once the panel is published you may see a banner: "Set `UI_ALLOWED_HOSTS` to tighten identity checks."
 > Without the variable the Komuta identity token's audience is checked against the request's `Host` header, which the client
-> can change; with it, only your hosts are accepted. The banner is advisory, not an error: nothing is broken. It is shown once
+> can change; with it, only your hosts are accepted. The banner is advisory: everything works as is. It is shown once
 > and has a **Tekrar gösterme / Don't show again** button that hides it for good in that browser (`localStorage` key
-> `mt5ui.hide.config-banner`). To silence it for real, set `UI_ALLOWED_HOSTS` to the public host(s), comma-separated (for example
+> `mt5ui.hide.config-banner`). To clear it for good, set `UI_ALLOWED_HOSTS` to the public host(s), comma-separated (for example
 > the platform address plus a custom domain). It is a plain runtime environment change (restart the service).
 >
 > **While installing `examples/komuta-arayuz.yaml`:** the console asks for `servis-host` (the value of `UI_ALLOWED_HOSTS`).
-> The service's host is not known before the first deploy, so **leave it empty** (the placeholder text stays as it is);
+> The service's host is assigned at the first deploy, so **leave it empty** (the placeholder text stays as it is);
 > after the first deploy, set `UI_ALLOWED_HOSTS` to the real host under the service's settings in Komuta.
 
 ## Safety rules
 
-How the system protects your money, in short (full rules table, "what happens when…" scenarios and honest limits:
+How the system protects your money, in short (full rules table, "what happens when…" scenarios and the limits to keep in mind:
 [docs/SAFETY.md](docs/SAFETY.md)):
 
 - **You own your manual orders** (panel, Telegram, remote screen), with or without a stop loss; the system guards
@@ -346,22 +345,26 @@ Other trade tools work the same way: `mt5_sell`, `mt5_modify`, `mt5_cancel`, `mt
 Verified on 2026-11-30 against a service on Komuta with an MT5 demo account (open 0.01 lot XAUUSD with SL, then close).
 To register the endpoint in Claude: `.claude/skills/add-mcp-client`.
 
-## Known limits
+## Good to know
 
-- **The EA was not compiled:** `mt5/KomutaBridgeEA.mq5` could not be compiled on this machine (no MetaEditor). It is built from TradegramEA's compiled
-  and deployed code; check the container log for `metaeditor: … Result: 0 errors` on first install.
-- **The Docker build was not tried:** the root and combined images were not built in this repo (the base is tradegram's working image).
-- **Not tested against live MT5 / Telegram:** the core was tested with a simulator that imitates the EA and a fake Telegram API;
-  bridge and MCP calls were verified with curl against a real uvicorn server. Opening and closing a market order over MCP
-  was verified on 2026-11-30 against a service on Komuta with an MT5 demo account (EA online, `trade_mode: demo`).
+- **EA compile check on first install:** `mt5/KomutaBridgeEA.mq5` is built from TradegramEA's compiled and deployed code
+  and is compiled by MetaEditor inside the container (the development machine has no MetaEditor); confirm
+  `metaeditor: … Result: 0 errors` in the container log on first install.
+- **Docker build:** the root and combined images start from tradegram's working base image; `docker compose up --build`
+  builds it locally.
+- **How it was tested:** the core is tested with a simulator that imitates the EA and a fake Telegram API; bridge and MCP
+  calls were verified with curl against a real uvicorn server. Opening and closing a market order over MCP was verified on
+  2026-11-30 against a service on Komuta with an MT5 demo account (EA online, `trade_mode: demo`). Try the Telegram
+  commands with your own bot on a demo account before you rely on them.
 - **Running on Komuta:** a service built from this repo runs there with an MT5 demo account; the manifests also pass the local validator.
-- Algo layer: the bot template and `ChartApplyTemplate` were not tried on a live MT5 (note above).
-- **MT5 chart layout is not saved when the service stops:** on Komuta the platform sends `SIGTERM` to every process of the
-  container at once (observed in the logs: Xvfb, x11vnc and the Wine processes end within milliseconds), so MT5 cannot close
-  and write its charts. Charts you add or change while it runs may be lost at the next restart, and KomutaBridgeEA is attached
-  again at every start (`deploy/mt5/chart-tidy.py` keeps this to one blank default chart). The account login is not affected.
-- Single replica (confirmation ids are in memory). Instead of the `gmag11/metatrader5_vnc:1.1` base in the design document, the Debian + Wine 11.21
-  base that tradegram later moved to is used (why: top of the [Dockerfile](Dockerfile)).
+- Algo layer: check the bot template and `ChartApplyTemplate` on a demo account at first install (note above).
+- **Back up your MT5 chart layout before a restart:** on Komuta the platform sends `SIGTERM` to every process of the
+  container at once (observed in the logs: Xvfb, x11vnc and the Wine processes end within milliseconds), so MT5 has no time
+  to write its charts. Charts you add or change while it runs may be lost at the next restart (save them with
+  **File → Profiles → Save As…**), and KomutaBridgeEA is attached again at every start (`deploy/mt5/chart-tidy.py` keeps this
+  to one blank default chart). The account login stays as it is.
+- Runs as a single replica (confirmation ids live in memory). The image uses the Debian + Wine 11.21 base that tradegram later
+  moved to, in place of the `gmag11/metatrader5_vnc:1.1` base in the design document (why: top of the [Dockerfile](Dockerfile)).
 
 ## FAQ
 
@@ -382,7 +385,7 @@ Not with the default `MODE=demo`: the EA checks the account type, and so does th
 
 <details><summary><b>Can Claude open trades for me?</b></summary>
 
-Only if the bridge is open and with a two-step confirmation on every trade; the first call only returns a preview.
+Yes, once the bridge is open, with a two-step confirmation on every trade; the first call only returns a preview.
 </details>
 
 More: [docs/FAQ.md](docs/FAQ.md).

@@ -8,7 +8,7 @@
 
 > ⚠️ **STRATEJİ KODU GÜVENİLİR KOD OLMALIDIR.** Strateji, çekirdekle **aynı süreçte** çalışır: ortam değişkenlerine
 > ve sırlara (bot token'ı, köprü token'ı, MT5 şifresi verildiyse) erişebilir, ağa çıkabilir. `ctx` çekirdeğe referans
-> taşımaz, ama bu bir **kum havuzu değildir**. Başkasından aldığın stratejiyi **okumadan çalıştırma.**
+> taşımaz, ama bu bir **kum havuzu değildir**. Başkasından aldığın stratejiyi **çalıştırmadan önce oku.**
 
 ## En küçük strateji
 
@@ -32,7 +32,7 @@ Tam örnek: [`strategies/ornek_ma_cross.py`](../../strategies/ornek_ma_cross.py)
 | `name` | a-z 0-9 _ - (en çok 32); Telegram'daki ad |
 | `symbols` | sembol listesi (takma adlar ve büyük/küçük harf `SYMBOL_ALIASES` ile çözülür) |
 | `timeframe` | `M1 M5 M15 M30 H1 H4 D1 W1 MN1` |
-| `bars` | her çağrıda istenen mum sayısı (2–500); son (oluşan) mum **verilmez** |
+| `bars` | her çağrıda istenen mum sayısı (2–500); yalnız **kapanmış** mumlar verilir (oluşan mum dahil edilmez) |
 | `magic` | isteğe bağlı; yoksa addan türetilir (800000–899999). Pozisyonlar bu magic ile açılır. `EA_MAGIC` (köprü/elle işlemler) veya başka bot/stratejiyle aynı magic **reddedilir** (strateji devre dışı kalır, `/botlar`'da hata) |
 | `limits` | `max_lot`, `max_positions`, `daily_loss_percent` — yalnız `BOT_*` üst sınırlarından düşük olabilir |
 
@@ -46,7 +46,7 @@ Tam örnek: [`strategies/ornek_ma_cross.py`](../../strategies/ornek_ma_cross.py)
 
 Çekirdek her `STRATEGY_POLL_S` (10 sn) saniyede bir mumları ister; **yeni bir mum kapandıysa** `on_bar(ctx, bars)` bir kez
 çağrılır. Süre sınırı `STRATEGY_TIMEOUT_S` (60 sn): aşan strateji durdurulur ve bildirilir (senkron iş parçacığı Python'da
-zorla öldürülemez; arka planda bitene kadar sürer). Son işlenen mum SQLite'ta saklanır: yeniden başlatmada aynı mum tekrar işlenmez.
+zorla öldürülemez; arka planda bitene kadar sürer). Son işlenen mum SQLite'ta saklanır: yeniden başlatmadan sonra işlem bir sonraki yeni mumla sürer.
 
 ## `bars`
 
@@ -89,7 +89,7 @@ Bu kural yalnız örnektir (`strategies/ornek_ma_cross.py` de bunu kullanır); k
 
 ## Hata yalıtımı
 
-`on_bar`'daki istisna çekirdeği etkilemez: `strategy.error` olayı + Telegram ⚠️; **3 ardışık hatada** strateji durur
+`on_bar`'daki istisna stratejinin içinde kalır, çekirdek çalışmaya devam eder: `strategy.error` olayı + Telegram ⚠️; **3 ardışık hatada** strateji durur
 (`/strateji durum` nedeni gösterir). Başarılı bir çağrı sayacı sıfırlar.
 
 ## Aç / kapat
@@ -135,7 +135,7 @@ Gerçek akışı yerelde görmek için: çekirdeği ve EA simülatörünü başl
 
 ## Kurallar
 
-- Strateji dosyası açılışta yüklenir; bozuk dosya servisi çökertmez (`/botlar` → hata).
+- Strateji dosyası açılışta yüklenir; bozuk bir dosya varken servis çalışmaya devam eder (`/botlar` → hata).
 - Sınırları/kill-switch'i kapatan kod yazma; çekirdeğin `trader.submit`'ini atlayıp EA'ya doğrudan komut kuyruğa koyma.
 - Her emirde SL ver (`sl=`); SL'siz açmaya ya da sonradan kaldırmaya çalışma.
-- Kendi stratejin için geriye dönük test bu repoda yok; önce demo hesapta dene.
+- Stratejini önce demo hesapta ileriye dönük dene.

@@ -4,7 +4,7 @@
 
 > EN: Put your Expert Advisor in `experts/<name>/` with a `bot.yaml`, rebuild (or copy to the persistent disk),
 > then `/botbaslat <name>`. The core generates a chart template and the bridge EA opens a chart and applies it.
-> Template format / ChartApplyTemplate behaviour are NOT verified on a live terminal — check the first start.
+> Check the template format and ChartApplyTemplate behaviour on the first start (they are yet to be tried on a live terminal).
 
 ## 1. Dosya yerleşimi
 
@@ -26,7 +26,7 @@ experts/
   Klasör adı yalnız `A-Z a-z 0-9 _ -` olabilir (betik ve çekirdek aynı kuralı uygular).
   Çekirdek bot tanımlarını açılışta okur: yeni bot için servisi yeniden başlat.
 
-> Lisanslı/satın alınmış `.ex5` dosyalarını **public** repoya koyma; kalıcı disk yolunu kullan.
+> Lisanslı/satın alınmış `.ex5` dosyalarını **public** repo yerine kalıcı disk yolunda tut.
 
 ## 2. `bot.yaml`
 
@@ -48,7 +48,7 @@ description: Kısa açıklama
 # enabled: false              # listeden gizler
 ```
 
-Hatalı `bot.yaml` servisi çökertmez; `/botlar` altında ⚠️ ile görünür (`mt5.bots` → `errors`).
+Hatalı bir `bot.yaml` varken servis çalışmaya devam eder; bot `/botlar` altında ⚠️ ile görünür (`mt5.bots` → `errors`).
 
 ## 3. Magic seçimi
 
@@ -60,7 +60,7 @@ Hatalı `bot.yaml` servisi çökertmez; `/botlar` altında ⚠️ ile görünür
 ## 4. Derleme
 
 `.mq5` verirsen konteyner MetaEditor ile derler; log: `[komuta-bots] benim-botum/BenimEA.mq5 derlendi` ya da
-`DERLENEMEDİ` + MetaEditor çıktısı. `.ex5` verirsen derleme yok (MT5 sürümüne uygun derlenmiş olmalı).
+`DERLENEMEDİ` + MetaEditor çıktısı. `.ex5` verirsen olduğu gibi kullanılır (MT5 sürümüne uygun derle).
 
 ## 5. Başlat / durdur
 
@@ -80,9 +80,11 @@ Durumlar: `starting` (şablon uygulandı, doğrulama bekleniyor — **sınırlar
 köprü EA 20 sn içinde grafikte gerçekten EA'nın çalıştığını (`CHART_EXPERT_NAME`) doğrular: olursa `running`, olmazsa
 grafiği kapatır ve durum `failed` olur (Telegram'a bildirilir). Çekirdek 60 sn içinde doğrulama göremezse grafiği kapatır.
 
+<a id="ilk-kurulum-kontrolu"></a>
+
 ## İlk kurulum kontrolü
 
-Şablon biçimi ve `ChartApplyTemplate` davranışı **bu repoda doğrulanmadı**. İlk botta:
+Şablon biçimi ve `ChartApplyTemplate` davranışı **henüz canlı bir terminalde denenmedi**; ilk botta kontrol et:
 
 1. `/botbaslat <ad>` → `✅ Tamam`. Servis logunda `[mt5-experts] … bot <ad> attached on chart …` satırı.
 2. Uzak ekranda yeni grafikte EA'nın adı ve sağ üstte gülen yüz/şapka simgesi görünmeli. Görünmüyorsa **Uzmanlar** sekmesinde
@@ -90,8 +92,8 @@ grafiği kapatır ve durum `failed` olur (Telegram'a bildirilir). Çekirdek 60 s
 3. `/botdurum <ad>` → `chart_open` / grafik listede mi.
 4. EA girdileri doğru mu: grafikte EA'ya sağ tık → Özellikler → Girdiler.
 5. Sorun varsa: MT5'te EA'yı elle bir grafiğe ekle, girdileri ayarla, **Grafikler → Şablon → Şablonu kaydet** ile `.tpl`
-   kaydet ve `src/mt5_trader/algo.py` → `build_template()` çıktısıyla karşılaştır (issue aç). Geçici çözüm: botu elle
-   grafiğe ekle; çekirdek magic'e göre izlemeye ve kill-switch'e devam eder (`/botbaslat` gerekmez, ama `/botdurdur` o grafiği bilmez).
+   kaydet ve `src/mt5_trader/algo.py` → `build_template()` çıktısıyla karşılaştır (issue aç). Bu arada botu elle
+   grafiğe ekle; çekirdek onu magic'e göre izlemeye ve kill-switch'e devam eder (`/botbaslat` gerekmez; `/botdurdur` kendi açtığı grafikleri yönettiği için o grafiği MT5'te elle kapat).
 
 ## 6. Test (MT5'siz)
 

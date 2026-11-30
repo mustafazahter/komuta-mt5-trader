@@ -2,7 +2,7 @@ English · [Türkçe](tr/COMMANDS.md)
 
 # Telegram commands and tools
 
-> Turkish Telegram commands (no AI) and the bridge/MCP tools they call. Money-moving commands always
+> Turkish Telegram commands (rule-based) and the bridge/MCP tools they call. Money-moving commands always
 > show a preview with Confirm/Cancel buttons (unless `CONFIRM_TRADES=false`); MODE guards always apply.
 
 Telegram is the default channel; to use another one see [CHANNELS.md](CHANNELS.md).

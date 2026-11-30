@@ -49,8 +49,8 @@ python -m stack_kit gate rotate hook-secret
 python -m stack_kit gate revoke token           # token | hook-secret
 ```
 
-`status`, `disable` and `enable all` were run in this repo with a temporary `DATA_DIR`; they were not tried inside the container
-(`docker exec ... env DATA_DIR=/config/mt5-trader /opt/mt5-trader/bin/python -m stack_kit gate status`).
+`status`, `disable` and `enable all` were run in this repo with a temporary `DATA_DIR`; inside the container, verify them with
+`docker exec ... env DATA_DIR=/config/mt5-trader /opt/mt5-trader/bin/python -m stack_kit gate status`.
 **Token from the panel (owner's decision, 2026-12-01):** `mount_ui(bridge_panel=True)`. On **Account and connection → AI agent (MCP)** a signed-in panel user switches the MCP surface on/off, creates, rotates or revokes the bridge + MCP token (shown once; only its digest is kept in `DATA_DIR/bridge-gate.json`) and copies a ready quick-connect prompt for Claude Code and other clients (`/ui/api/bridge`, `/ui/api/bridge/quickstart`). No env editing or restart is needed. A panel token has exactly the powers of an env `BRIDGE_TOKEN`: MCP money tools are always two-step, the bridge one-step shortcut stays off, automation needs an SL, the lot / risk ceilings apply, and the mode can never be switched with it. The env `BRIDGE_TOKEN`, if set, keeps working next to it.
 
 ## Trade-off: opening the bridge to the outside

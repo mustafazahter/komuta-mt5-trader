@@ -2,7 +2,7 @@
 
 # Telegram dışında bir kanal kullanmak
 
-> mt5-trader yalnız Telegram kanalıyla gelir. Bu rehber, başka bir kanalın (WhatsApp, Slack, Teams, e-posta,
+> mt5-trader Telegram kanalıyla gelir. Bu rehber, başka bir kanalın (WhatsApp, Slack, Teams, e-posta,
 > web sohbeti, Signal, SMS ...) neyi sağlaması gerektiğini, kanal eklemenin üç yolunu ve her kanalda
 > bozulmaması gereken güvenlik kurallarını anlatır. Yalnız kodda doğrulanan bilgiler yazıldı (sondaki
 > "Ne doğrulandı" bölümüne bakın).
@@ -36,12 +36,12 @@ doğru kişiye göstermek ve onun açık yanıtını geri taşımaktır**.
 | Gizli bilgiler | Sağlayıcı tokenları ortam değişkeninden / Secret'tan gelir (`stack_kit.secret(...)` değeri log maskelemesine kaydeder), depodaki bir dosyadan değil; yanıtta, logda veya hata metninde token, sohbet kimliği, telefon veya hesap numarası görünmez. |
 | Kanalın kapsamadığı | Loopback EA dinleyicisi (`/ea/sync`), MODE koruması ve risk kuralları çekirdektedir. Bir kanal bunları değiştiremez ve değiştirmemelidir. |
 
-Henüz kanaldan bağımsız olmayanlar (bilin):
+Kanal eklerken bilmekte fayda var:
 
 - **Botun kendi başlattığı uyarılar** (kill-switch, bot/strateji hataları, stratejinin `notify`'ı) çekirdek tarafından
   yalnız Telegram botuna gönderilir: `setup()` her sohbet için `stack.telegram_bot.send(...)` çağırır
-  (`allowed_chat_ids` içindekiler, `src/mt5_trader/__init__.py`). Telegram botu yoksa kimse almaz. Başka sistemler
-  aynı olayları `GET /bridge/events` veya `WEBHOOKS_OUT_URL` ile okuyabilir ([BRIDGES.md](BRIDGES.md)); kuyruktaki
+  (`allowed_chat_ids` içindekiler, `src/mt5_trader/__init__.py`). Telegram botu olmadan aynı olayları (başka sistemler de)
+  `GET /bridge/events` veya `WEBHOOKS_OUT_URL` ile okuyun ([BRIDGES.md](BRIDGES.md)); kuyruktaki
   emrin sonucu (`⏳ Komut kuyrukta`) sohbet mesajı olarak değil, olay olarak gelir.
 - Yönetim arayüzü (`/ui`) ayrı bir yüzeydir, kanal değildir ([ADMIN-UI.md](ADMIN-UI.md)).
 
@@ -69,16 +69,17 @@ ai-bot'un kanalları nasıl çalışır (`../ai-bot` okundu, kendi `docs/CHANNEL
 - E-postada onaylayan yoktur (`From` sahtelenebilir): ai-bot orada salt okunur olmayan her komutu reddeder. mt5
   komutları `readonly=True` olmadan kayıtlıdır, bu yüzden e-postada hiçbiri çalışmaz.
 
-Bu yolun bu depodaki durumu, dürüstçe:
+Bu yolun bu depodaki durumu:
 
-- Birleşik imaj henüz **derlenmedi** ([COMBINED.md](COMBINED.md)).
-- **Webhook kanallarının (WhatsApp, Teams, Slack) birleşik imajda bugün gelen adresi yoktur.** ai-bot bunları kendi
+- Birleşik imajı önce build edip kontrol edin ([COMBINED.md](COMBINED.md)).
+- **Birleşik imajda a yolu Telegram üzerinden çalışır.** ai-bot webhook kanallarını (WhatsApp, Teams, Slack) kendi
   `ai_bot.main.build_app` fonksiyonunda `ai.channels.mount(app)` ile sunar. Birleşik serviste uygulamayı
-  `mt5_trader.main.build_app` kurar ve bunu çağırmaz (`stack.app_ai_bot.channels`, `ai_bot.setup` tarafından
-  oluşturulur ama hiç bağlanmaz). Ulaşılabilir kılmak için `src/mt5_trader/main.py` içinde küçük bir değişiklik
-  gerekir (`stack.app_ai_bot` varsa router'ı bağlamak ve `/channels/*` yolunu Komuta girişinden muaf tutmak). Bu
-  değişiklik burada yapılmadı; dolayısıyla o zamana dek a yolu **yalnız Telegram**'dır. Bu, koddan okundu, çalıştırılmadı.
-- ai-bot'un kanal kurulum sayfası kendi panelindedir ve birleşik imaj onu da bağlamaz; ortam değişkenlerini kullanın.
+  `mt5_trader.main.build_app` kurar ve bu router'ı bağlamadan bırakır (`stack.app_ai_bot.channels`, `ai_bot.setup`
+  tarafından oluşturulur). Onlara gelen adres vermek için `src/mt5_trader/main.py` içinde küçük bir değişiklik yapın
+  (`stack.app_ai_bot` varsa router'ı bağlamak ve `/channels/*` yolunu Komuta girişinden muaf tutmak). Bu, koddan
+  okundu; güvenmeden önce uçtan uca çalıştırın.
+- Birleşik imajda ai-bot'un kanallarını ortam değişkenleriyle ayarlayın (kanal kurulum sayfası ai-bot'un kendi
+  panelindedir).
 - Uyarılar (kill-switch ...) yine yalnız Telegram'a gider (yukarıya bakın).
 
 ### b yolu: kanal eklentisi (`add-channel` becerisi)
@@ -95,8 +96,8 @@ Bu yolun bu depodaki durumu, dürüstçe:
 
 Gelen taşıma: yoklama (polling) veya dışa doğru bağlantı eklentiden olduğu gibi çalışır. Eklenti `@hook("<ad>")`
 (`/hook/<ad>`) ekleyebilir, ama kit bunu yalnız `HOOK_SECRET` (`X-Signature` HMAC) veya köprü tokenıyla doğrular;
-kendi şemasıyla imzalayan bir sağlayıcı (Slack, WhatsApp ...) onu doğrudan çağıramaz (n8n gibi bir aktarıcı çağırabilir);
-uygulamada sağlayıcı imzalı bir yol `src/mt5_trader/main.py` içinde değişiklik ister, burada yapılmadı.
+kendi şemasıyla imzalayan bir sağlayıcı (Slack, WhatsApp ...) ona n8n gibi bir aktarıcı üzerinden ulaşır;
+uygulamada doğrudan sağlayıcı imzalı bir yol `src/mt5_trader/main.py` içinde bir değişiklikle eklenir.
 
 `tests/test_channel_guidance.py` bu iskeleti bellek içi bir `MemoryChannel` olarak içerir ve gerçek komutlara ve EA
 simülatörüne karşı çalıştırır; beceri onu kopyalar. Gerçek bir kanal `send`'i ve `handle` çağrısını değiştirir,
@@ -203,5 +204,5 @@ Yalnız bu depoda var olan komutlar.
   zaman aşımı, tek çalıştırma, tüketilmiş `confirm_id`'nin tekrarı, dry modda MODE koruması.
 - **Elle çalıştırmayla** (çekirdek `MODE=dry`, EA simülatörüyle): köprünün iki adımlı akışı, `confirm_id`'nin ikinci
   kullanımı ve `{"confirmed": true}`'nun reddi.
-- **Yalnız kodu okuyarak:** ai-bot'un kanalları ve onay kodu (`../ai-bot`), birleşik imajın bağlantısı ve webhook
-  kanallarının orada bağlanmadığı boşluk, yalnız Telegram'a giden uyarı yolu. Bunların hiçbiri uçtan uca çalıştırılmadı.
+- **Kodu okuyarak:** ai-bot'un kanalları ve onay kodu (`../ai-bot`), birleşik imajın bağlantısı (webhook kanalları
+  orada bağlı değil), yalnız Telegram'a giden uyarı yolu. Güvenmeden önce bunları kendi kurulumunuzda uçtan uca çalıştırın.

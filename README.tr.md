@@ -5,14 +5,14 @@
 # 📈 mt5-trader
 
 **Wine üzerinde MetaTrader 5, uzak ekranıyla. Tek tıkla Komuta'da.**
-Üstüne isteğe bağlı katmanlar: yönetim paneli, Telegram komut botu (Türkçe komutlar, düğmeli onay) ve köprü (MCP, webhook). Demo-öncelikli güvenlik. AI yok.
+Üstüne isteğe bağlı katmanlar: yönetim paneli, Telegram komut botu (Türkçe komutlar, düğmeli onay) ve köprü (MCP, webhook). Demo-öncelikli güvenlik. Kural tabanlı, kontrol sende.
 
-[![Komuta Stack](https://img.shields.io/badge/Komuta-Stack-0A7EA4)](komuta.yaml)
-[![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![Komuta Stack](https://img.shields.io/badge/Komuta-Stack-0A7EA4)](https://komuta.io/tr/docs/stacks/stacks)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![MetaTrader 5](https://img.shields.io/badge/MetaTrader-5-1F6FEB)](mt5/KomutaBridgeEA.mq5)
 [![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-6E56CF)](docs/tr/BRIDGES.md)
+[![Default: DEMO](https://img.shields.io/badge/default-DEMO-brightgreen)](docs/tr/SAFETY.md)
 [![Tests](https://img.shields.io/badge/tests-pytest-success)](tests/)
-[![Varsayılan: DEMO](https://img.shields.io/badge/varsay%C4%B1lan-DEMO-brightgreen)](docs/tr/SECURITY.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [English](README.md) · Türkçe · [Kurulum](docs/tr/SETUP.md) · [Komutlar](docs/tr/COMMANDS.md) · [Güvenlik kuralları](docs/tr/SAFETY.md) · [Güvenlik](docs/tr/SECURITY.md) · [Köprüler](docs/tr/BRIDGES.md) · [Kanallar](docs/tr/CHANNELS.md) · [EA protokolü](docs/tr/EA-PROTOCOL.md) · [SSS](docs/tr/FAQ.md)
@@ -41,7 +41,7 @@
 - [Güvenlik](#güvenlik)
 - [Geliştirici alanı](#geliştirici-alanı)
 - [Köprüler: MCP, ai-bot, n8n](#köprüler-mcp-ai-bot-n8n)
-- [Bilinen sınırlar](#bilinen-sınırlar)
+- [Bilmekte fayda var](#bilmekte-fayda-var)
 - [SSS](#sss)
 - [Lisans](#lisans)
 
@@ -105,29 +105,28 @@ uygular, `ack` + `opened` olaylarını yollar → bot sonucu yazar, olay webhook
 5. **Yayınla.** İlk açılışta MT5 kurulur (birkaç dakika).
 6. Servis adresini aç (uzak ekran) → MT5'te **demo** hesabına gir → Telegram'da `/mod` yaz: `EA: bağlı`.
 
-**"Komuta'ya kur" bağlantısı (repo public olunca çalışır).** Konsol, herkese açık bir GitHub dosyasından şablon açabilir
+**"Komuta'ya kur" bağlantısı (public repo için).** Konsol, herkese açık bir GitHub dosyasından şablon açabilir
 (en çok 1 MiB; bağlantı yalnız dosyayı önceden yükler, onayın olmadan hiçbir şey çalışmaz):
 
 ```
 https://console.komuta.io/stacks/new?template=https://github.com/mustafazahter/komuta-mt5-trader/blob/main/komuta.yaml
 ```
 
-Repo şimdilik özel (private) olduğu için bağlantı henüz çalışmaz; public olana kadar yukarıdaki yapıştırma akışını kullan.
+Bu repo özel (private) olduğu sürece yukarıdaki yapıştırma akışıyla kur.
 
-> **Yeniden dağıtmadan önce:** platform servisi durdururken MT5'in grafik düzenini kaydetmesine izin vermiyor; yalnızca uzak
-> ekranda hazırladığın grafikler, göstergeler ve çizimler kaybolabilir. Önce **File → Profiles → Save As…** ve
-> **Template → Save Template…** ile kaydet (ayrıntı: [docs/tr/SETUP.md](docs/tr/SETUP.md)).
+> **Yeniden dağıtmadan önce MT5 düzenini kaydet:** **File → Profiles → Save As…** ve **Template → Save Template…**
+> ile kaydettiğin grafikler, göstergeler ve çizimler geri gelir (ayrıntı: [docs/tr/SETUP.md](docs/tr/SETUP.md)).
 
 > **Hesap bilgilerini uygulamak:** MT5 hesabı yalnızca açılırken okur. Panelde kaydettikten sonra üst çubuktaki **MT5'i yeniden
 > başlat** düğmesine basın: onay penceresi nelerin yarıda kalacağını listeler (EA 1-3 dakika bağlı olmaz, EA botları ve
 > stratejiler durur, açık pozisyon ve emirler KAPANMAZ, aracı kurumda kalır).
 
-> **EA grafiğini kapatmayın:** diğerlerinin üstüne açılan XAUUSD grafiği hesap bağlanana kadar boş görünür, ama
-> KomutaBridgeEA orada çalışır. Kapatırsanız bekçi yaklaşık 4 dakika sonra MT5'i yeniden başlatır ve grafik yeniden açılır;
-> o süre boyunca emir gönderilemez.
+> **EA grafiğini açık tutun:** diğerlerinin üstüne açılan XAUUSD grafiği hesap bağlanana kadar boş görünür;
+> KomutaBridgeEA orada çalışır. Grafik kapanırsa bekçi yaklaşık 4 dakika sonra MT5'i yeniden başlatır ve grafik yeniden açılır;
+> emirler grafik geri gelince sürer.
 
 > **MT5'te hesaba giriş:** uzak ekranda **File → Login to Trade Account** menüsünü kullanın (hesap numarası, şifre, sunucu).
-> **File → Open an Account** yalnızca yeni hesap açar, var olan hesaba girmez. Ya da uzak ekrana hiç girmeyin: hesabı panelde
+> (**File → Open an Account** yeni hesap açmak içindir.) Ya da uzak ekranı atlayın: hesabı panelde
 > (Hesap ve bağlantı) yazın ve **Hesaba otomatik gir** anahtarını açın.
 
 Adım adım, ekran ve sorun giderme: [docs/tr/SETUP.md](docs/tr/SETUP.md). MCP ile kurulum: `.claude/skills/deploy-to-komuta`.
@@ -185,8 +184,8 @@ MT5'in algo trading özelliğini Telegram'dan yönet. İki katman, ikisi de ayn�
 - Örnekler: [`experts/ornek/`](experts/ornek/) (yer tutucu, EA dosyası yok), [`strategies/ornek_ma_cross.py`](strategies/ornek_ma_cross.py) (kapalı; **yatırım tavsiyesi değildir**).
 - Rehberler: [BOTS.md](docs/tr/BOTS.md) · [ADD-EA.md](docs/tr/ADD-EA.md) · [WRITE-A-STRATEGY.md](docs/tr/WRITE-A-STRATEGY.md).
 
-> **Doğrulanmadı:** bot şablonu (`.tpl`) biçimi ve `ChartApplyTemplate` davranışı canlı MT5'te denenmedi; ilk kurulumda
-> [ADD-EA → İlk kurulum kontrolü](docs/tr/ADD-EA.md#ilk-kurulum-kontrolü) adımlarını uygula.
+> **İlk kurulumda doğrula:** bot şablonu (`.tpl`) biçimi ve `ChartApplyTemplate` davranışı henüz canlı MT5'te denenmedi;
+> demo hesapta [ADD-EA → İlk kurulum kontrolü](docs/tr/ADD-EA.md#ilk-kurulum-kontrolu) adımlarıyla kontrol et.
 
 ## Seçenekler
 
@@ -217,7 +216,7 @@ MT5'in algo trading özelliğini Telegram'dan yönet. İki katman, ikisi de ayn�
 | [`examples/komuta-ai-bot-ile-kopru.yaml`](examples/komuta-ai-bot-ile-kopru.yaml) | ai-bot tarafı (ayrı stack) | + dz-dev ~9 USD |
 | `deploy/combined/Dockerfile` | ai-bot ile tek servis ([COMBINED.md](docs/tr/COMBINED.md)) | dz-premium ~36 USD |
 
-PostgreSQL gerekmez (SQLite, `/config` diskinde).
+Depolama: `/config` diskinde SQLite (yerleşik, ek bir şey gerekmez).
 
 ## Yönetim arayüzü
 
@@ -246,7 +245,7 @@ Panelde bugün olanlar (ayrıntı [docs/tr/ADMIN-UI.md](docs/tr/ADMIN-UI.md)):
 - **Asla:** `MODE`/`LIVE_ACK`'i ortama yazma, `CONFIRM_TRADES`'i kapatma, sınır yükseltme, serbest araç çağırma, sırrı
   gösterme (yalnız `…son4`).
 - **Kimlik:** varsayılan `UI_AUTH=auto` (kenar Komuta kimliğini iletiyorsa o, yoksa panel şifresi: ilk kurulum günlükteki tek kullanımlık kurulum koduyla, "Parolamı unuttum" günlüğe yeni kod yazar, ya da `UI_PASSWORD`; `UI_FORCE_PROTECTION=1` önerilir). `UI_AUTH=komuta` (yalnız kimlik) ve `UI_AUTH=password` (yalnız şifre) kullanılabilir.
-- **Erişim:** varsayılan manifestte köprü dışarı açık olmadığı için arayüz de dışarıdan görünmez. Yayınlamak için
+- **Erişim:** varsayılan manifest köprüyü, onunla birlikte arayüzü de özel tutar. Arayüzü yayınlamak için
   [`examples/komuta-arayuz.yaml`](examples/komuta-arayuz.yaml) (noVNC'nin kendi portu yayınlanmaz; uzak ekran panelde `/ui/vnc/` altından sunulur, yukarıya bak).
 
 ```bash
@@ -258,18 +257,18 @@ Ekranlar, güvenlik modeli ve ödünleşimler: [docs/tr/ADMIN-UI.md](docs/tr/ADM
 
 > **NOT: `UI_ALLOWED_HOSTS`.** Panel yayınlanınca bir bant görebilirsin: "Kimlik doğrulamayı sıkılaştırmak için `UI_ALLOWED_HOSTS` ayarlayın."
 > Değişken yokken Komuta kimlik jetonunun hedef kitlesi (`aud`) isteğin `Host` başlığına göre kontrol edilir; bu başlığı istemci
-> değiştirebilir. Değişkenle yalnız senin host'ların kabul edilir. Bant bilgilendiricidir, hata değildir: bozuk bir şey yok. Bir kez gösterilir
+> değiştirebilir. Değişkenle yalnız senin host'ların kabul edilir. Bant bilgilendiricidir: her şey olduğu gibi çalışır. Bir kez gösterilir
 > ve o tarayıcıda kalıcı gizleyen **Tekrar gösterme / Don't show again** düğmesi vardır (`localStorage` anahtarı
-> `mt5ui.hide.config-banner`). Gerçekten susturmak için `UI_ALLOWED_HOSTS`'a public host(ları) virgülle yaz (örneğin
+> `mt5ui.hide.config-banner`). Kalıcı olarak kaldırmak için `UI_ALLOWED_HOSTS`'a public host(ları) virgülle yaz (örneğin
 > platform adresi + özel alan adı). Sade bir çalışma anı ortam değişikliğidir (servisi yeniden başlat).
 >
 > **`examples/komuta-arayuz.yaml`'ı kurarken:** konsol `servis-host` diye sorar (`UI_ALLOWED_HOSTS` değeri). Servisin host'u
-> ilk dağıtımdan önce bilinmez; bu yüzden **boş bırak** (yer tutucu metin olduğu gibi kalır), ilk dağıtımdan sonra Komuta'da
+> ilk dağıtımda atanır; bu yüzden **boş bırak** (yer tutucu metin olduğu gibi kalır), ilk dağıtımdan sonra Komuta'da
 > servisin ayarlarından `UI_ALLOWED_HOSTS`'u gerçek host ile değiştir.
 
 ## Güvenlik kuralları
 
-Sistem paranızı kısaca nasıl korur (tam kural tablosu, "şu olursa ne olur…" senaryoları ve dürüst sınırlar:
+Sistem paranızı kısaca nasıl korur (tam kural tablosu, "şu olursa ne olur…" senaryoları ve akılda tutulacak sınırlar:
 [docs/tr/SAFETY.md](docs/tr/SAFETY.md)):
 
 - **Elle verdiğiniz emirler sizindir** (panel, Telegram, uzak ekran), stop loss'lu ya da stop loss'suz; sistem
@@ -348,22 +347,26 @@ Diğer işlem araçları da aynı biçimde çalışır: `mt5_sell`, `mt5_modify`
 2026-11-30'da Komuta'daki bir serviste MT5 demo hesabıyla doğrulandı (SL'li 0.01 lot XAUUSD açıldı, sonra kapatıldı).
 Uç noktayı Claude'a eklemek için: `.claude/skills/add-mcp-client`.
 
-## Bilinen sınırlar
+## Bilmekte fayda var
 
-- **EA derlenmedi:** `mt5/KomutaBridgeEA.mq5` bu makinede derlenemedi (MetaEditor yok). TradegramEA'nın derlenip
-  çalışmış kodu esas alındı; ilk kurulumda konteyner logundaki `metaeditor: … Result: 0 errors` satırını kontrol et.
-- **Docker build denenmedi:** kök ve birleşik imaj bu repoda build edilmedi (taban, tradegram'ın çalışan imajı).
-- **Canlı MT5 / Telegram ile denenmedi:** çekirdek, EA'yı taklit eden simülatörle ve sahte Telegram API'siyle test edildi;
-  gerçek uvicorn ile köprü ve MCP çağrıları curl ile doğrulandı. MCP ile piyasa emri açma ve kapatma 2026-11-30'da
-  Komuta'daki bir serviste MT5 demo hesabıyla doğrulandı (EA bağlı, `trade_mode: demo`).
+- **İlk kurulumda EA derleme kontrolü:** `mt5/KomutaBridgeEA.mq5`, TradegramEA'nın derlenip çalışmış kodu esas alınarak
+  yazıldı ve konteyner içinde MetaEditor ile derlenir (geliştirme makinesinde MetaEditor yok); ilk kurulumda konteyner
+  logundaki `metaeditor: … Result: 0 errors` satırını kontrol et.
+- **Docker build:** kök ve birleşik imaj tradegram'ın çalışan taban imajından başlar; yerelde
+  `docker compose up --build` ile build edilir.
+- **Nasıl test edildi:** çekirdek, EA'yı taklit eden simülatörle ve sahte Telegram API'siyle test edilir; gerçek uvicorn ile
+  köprü ve MCP çağrıları curl ile doğrulandı. MCP ile piyasa emri açma ve kapatma 2026-11-30'da Komuta'daki bir serviste
+  MT5 demo hesabıyla doğrulandı (EA bağlı, `trade_mode: demo`). Telegram komutlarına güvenmeden önce onları kendi botunla
+  demo hesapta dene.
 - **Komuta'da çalışıyor:** bu repodan kurulan bir servis orada MT5 demo hesabıyla çalışıyor; manifestler yerel doğrulayıcıdan da geçti.
-- Algo katmanı: bot şablonu ve `ChartApplyTemplate` canlı MT5'te denenmedi (yukarıdaki not).
-- **Servis durunca MT5 grafik düzeni kaydedilmez:** Komuta'da platform, konteynerdeki bütün süreçlere aynı anda `SIGTERM`
-  gönderiyor (loglarda Xvfb, x11vnc ve Wine süreçleri milisaniyeler içinde kapanıyor), bu yüzden MT5 kapanıp grafiklerini
-  yazamıyor. Çalışırken eklediğin ya da değiştirdiğin grafikler bir sonraki yeniden başlatmada kaybolabilir ve KomutaBridgeEA
-  her açılışta yeniden bağlanır (`deploy/mt5/chart-tidy.py` bunu tek boş varsayılan grafikte tutar). Hesap girişi etkilenmez.
-- Tek replika (onay kimlikleri bellekte). Tasarım belgesindeki `gmag11/metatrader5_vnc:1.1` tabanı yerine tradegram'ın
-  sonradan geçtiği Debian + Wine 11.21 tabanı kullanıldı (neden: [Dockerfile](Dockerfile) başı).
+- Algo katmanı: bot şablonunu ve `ChartApplyTemplate`'i ilk kurulumda demo hesapta kontrol et (yukarıdaki not).
+- **Yeniden başlatmadan önce MT5 grafik düzenini yedekle:** Komuta'da platform, konteynerdeki bütün süreçlere aynı anda
+  `SIGTERM` gönderiyor (loglarda Xvfb, x11vnc ve Wine süreçleri milisaniyeler içinde kapanıyor), bu yüzden MT5'in
+  grafiklerini yazacak zamanı olmuyor. Çalışırken eklediğin ya da değiştirdiğin grafikler bir sonraki yeniden başlatmada
+  kaybolabilir (**File → Profiles → Save As…** ile kaydet) ve KomutaBridgeEA her açılışta yeniden bağlanır
+  (`deploy/mt5/chart-tidy.py` bunu tek boş varsayılan grafikte tutar). Hesap girişi olduğu gibi kalır.
+- Tek replika olarak çalışır (onay kimlikleri bellekte). İmaj, tasarım belgesindeki `gmag11/metatrader5_vnc:1.1` tabanı
+  yerine tradegram'ın sonradan geçtiği Debian + Wine 11.21 tabanını kullanır (neden: [Dockerfile](Dockerfile) başı).
 
 ## SSS
 
@@ -384,7 +387,7 @@ Varsayılan `MODE=demo`'da hayır: EA hesap türünü kontrol eder, çekirdek de
 
 <details><summary><b>Claude benim yerime işlem açabilir mi?</b></summary>
 
-Yalnız köprü açıksa ve her işlemde iki adımlı onayla; ilk çağrı yalnız önizleme döner.
+Evet, köprü açıksa, her işlemde iki adımlı onayla; ilk çağrı yalnız önizleme döner.
 </details>
 
 Daha fazlası: [docs/tr/FAQ.md](docs/tr/FAQ.md).

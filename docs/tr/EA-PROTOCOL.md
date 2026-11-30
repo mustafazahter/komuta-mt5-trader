@@ -10,7 +10,8 @@
 Uygulayanlar: çekirdek `src/mt5_trader/core.py` + `ea_app.py`, EA `mt5/KomutaBridgeEA.mq5`,
 simülatör `tests/ea_sim.py` (testler bu sözleşmeyi uçtan uca doğrular).
 
-> ⚠️ **EA bu makinede derlenmedi** (MetaEditor yok). EA tarafındaki kurallar simülatörde birebir yansıtılıp test edilir
+> ⚠️ **İlk kurulumda derleme kontrolü:** EA konteynerde MetaEditor ile derlenir (geliştirme makinesinde MetaEditor yok).
+> EA tarafındaki kurallar simülatörde birebir yansıtılıp test edilir
 > (`tests/test_ea_review2.py` her kuralın MQL kaynağında da bulunduğunu denetler); ilk kurulumda derleme logunda
 > `Result: 0 errors` satırını kontrol et.
 
@@ -175,7 +176,7 @@ Hepsi **isteğe bağlı** alan/komut: eski EA bilinmeyen komutu `unknown command
 
 | Komut | Alanlar | EA | Olay |
 |---|---|---|---|
-| `ATTACH_EA` (işlem: mod koruması geçerli) | `bot`, `symbol`, `timeframe`, `magic` (bot_magics içinde), `expert` (**zorunlu**, beklenen EA adı), `template` (.tpl metni) | Yazmadan önce şablon doğrulanır: `name=<expert>` satırı olmalı ve `<inputs>` içinde adı "magic" içeren her girdi beyan edilen `magic`'e eşit olmalı (çekirdek aynı kuralı başlatmadan önce uygular). En çok **8** bot grafiği. Sonra şablonu `MQL5\Files\kb_bot_<bot>.tpl`'e yazar (UTF-16), `ChartOpen`, `ChartApplyTemplate(id, "\Files\kb_bot_<bot>.tpl")`; bot→grafik eşlemesini `komuta_<magic>_charts.txt`'de tutar. **Şablon biçimi ve davranış doğrulanmadı** | `ea_attached {cmd_id, bot, chart_id, symbol, timeframe, magic}` |
+| `ATTACH_EA` (işlem: mod koruması geçerli) | `bot`, `symbol`, `timeframe`, `magic` (bot_magics içinde), `expert` (**zorunlu**, beklenen EA adı), `template` (.tpl metni) | Yazmadan önce şablon doğrulanır: `name=<expert>` satırı olmalı ve `<inputs>` içinde adı "magic" içeren her girdi beyan edilen `magic`'e eşit olmalı (çekirdek aynı kuralı başlatmadan önce uygular). En çok **8** bot grafiği. Sonra şablonu `MQL5\Files\kb_bot_<bot>.tpl`'e yazar (UTF-16), `ChartOpen`, `ChartApplyTemplate(id, "\Files\kb_bot_<bot>.tpl")`; bot→grafik eşlemesini `komuta_<magic>_charts.txt`'de tutar. **Şablon biçimini ve davranışı ilk kurulumda doğrula** | `ea_attached {cmd_id, bot, chart_id, symbol, timeframe, magic}` |
 | `DETACH_EA` (kontrol) | `bot`, `chart_id` ("" = eşlemeden bul) | `chart_id` yalnız **bu EA'nın açtığı** (eşlemedeki) bir grafik olabilir; değilse ret (kullanıcı grafikleri ve başka EA'lar kapatılamaz). Bekleyen doğrulama silinir (sahte `ea_attach_failed` olmaz). Verilen grafiği **ve** botun eşlemedeki grafiğini (farklıysa) `ChartClose`; eşleme yalnız grafik gerçekten kapandıysa silinir; köprü EA'nın kendi grafiğini kapatmaz | `ea_detached {cmd_id, bot, chart_id, closed}` |
 | `LIST_CHARTS` (kontrol) | — | açık grafikler | `charts {cmd_id, charts}` |
 | `GET_BARS` (kontrol) | `symbol`, `timeframe`, `count` (1–500) | `CopyRates`, eskiden yeniye | `bars {cmd_id, symbol, timeframe, bars: [[t, o, h, l, c, tick_volume], …]}` (t: Unix UTC) |

@@ -249,7 +249,7 @@ insecure override is set ([ADMIN-UI §4](ADMIN-UI.md)).
 
 ## 6. Detailed documents
 
-- [SECURITY](SECURITY.md): the full security model, defaults and known limits.
+- [SECURITY](SECURITY.md): the full security model, defaults and good-to-know notes.
 - [ADMIN-UI](ADMIN-UI.md): panel actions, mode switch, account profiles, sign-in, remote screen.
 - [SETUP](SETUP.md): installation step by step.
 - [BOTS](BOTS.md): EA bots, Python strategies, limits and kill-switch.

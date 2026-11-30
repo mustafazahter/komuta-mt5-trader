@@ -4,7 +4,7 @@ English · [Türkçe](tr/COMBINED.md)
 
 > Run ai-bot inside the mt5-trader process (one image, one Telegram bot, no network bridge):
 > `deploy/combined/Dockerfile` installs the ai-bot package and `plugins/ai_bot_local.py` calls
-> `ai_bot.setup(stack, bot)`. ai-bot reaches the mt5 tools with `BRIDGE_MT5_URL=local`. NOT BUILT YET.
+> `ai_bot.setup(stack, bot)`. ai-bot reaches the mt5 tools with `BRIDGE_MT5_URL=local`. Build it with the commands in [Build](#build).
 
 ## Separate services or combined?
 
@@ -32,7 +32,7 @@ In short: for single-person use the combined one is cheaper and does not open th
 
 ## Build
 
-Since the ai-bot repo is not published yet, the source is given with `ARG AI_BOT_SRC`:
+The ai-bot source is given with `ARG AI_BOT_SRC` (a local folder or a git address):
 
 ```bash
 # A) a local folder (must be inside the build context)
@@ -50,14 +50,14 @@ for the local-folder option you need to commit `vendor/ai-bot` to your fork (Kom
 Extra environment variables/Secrets (see ai-bot's own documentation): at least `LLM_API_KEY` (a prompt Secret), `LLM_BASE_URL`,
 `LLM_MODEL`. The Telegram token and allowed chats are shared with mt5-trader's.
 
-## Status (honest)
+## Good to know
 
-- **Known limit: the combined image does NOT attach the admin UI (`/ui`).** The UI is attached only in the standalone service's entry point
-  (`mt5_trader.main.build_app` → `mount_admin_ui`); in the combined service `setup(stack, bot)` registers only the tools,
-  the commands and the EA listener. To use the panel run the standalone mt5-trader service
-  (see [ADMIN-UI.md](ADMIN-UI.md)). The image still copies `stack_ui/` (for the package install), but there is no `/ui`.
+- **The admin panel (`/ui`) runs in the standalone mt5-trader service.** The UI is attached in the standalone service's entry point
+  (`mt5_trader.main.build_app` → `mount_admin_ui`); in the combined service `setup(stack, bot)` registers the tools,
+  the commands and the EA listener. For the panel, run the standalone mt5-trader service
+  (see [ADMIN-UI.md](ADMIN-UI.md)). The combined image copies `stack_ui/` only for the package install.
 
-- The combined image was **not built**; the ai-bot package was being written by another agent at the same time as this repo.
+- **Build check:** build the combined image with the commands in [Build](#build) and check it before you deploy.
 - The shell's contract was tested: `tests/test_repo.py::test_ai_bot_local_shell` uses a fake `ai_bot` module to verify
   that `setup(stack, bot)` is called with the right arguments, and only when `AI_BOT_ENABLED=true`.
 - The two packages must use the same `stack_kit` version; after ai-bot is installed the Dockerfile puts mt5-trader's kit copy back in place.

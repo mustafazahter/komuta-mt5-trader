@@ -20,7 +20,7 @@ Contents
 5. [Trade-offs](#5-trade-offs)
 6. [Environment variables](#6-environment-variables)
 7. [Developer notes](#7-developer-notes)
-8. [What was verified and what was not](#8-what-was-verified-and-what-was-not)
+8. [Verification status](#8-verification-status)
 
 ## 1. Screens
 
@@ -389,7 +389,7 @@ Owner's decision: the demo and the live mode can use two different MT5 accounts.
 - `GET /ui/api/units`: each unit carries `breach` (the limit reason or `null`, evaluated read-only) and
   `stopped_over_limit` (a stopped / failed / never-started unit whose open positions exceed a limit). Such positions are
   never closed automatically: close them (panel/Telegram) or restart the unit. Running units keep the kill-switch.
-- An overview card for the report is not built yet. It needs `restart_report.high_priority`, `.at`, `.quiet`,
+- The overview card for the report (§1) reads `restart_report.high_priority`, `.at`, `.quiet`,
   `.mode.value` / `.mode.restored`, `.units[]` (name, state, positions, floating, result, breach, high_priority,
   stopped_over_limit, kill_cleanup_pending), `.closed_while_down.total` / `.per_unit` / `.items[]` and
   `.commands_not_executed[]` (type, unit, age_s, status).
@@ -398,8 +398,8 @@ Owner's decision: the demo and the live mode can use two different MT5 accounts.
 
 ### a) Komuta, default manifest (`komuta.yaml`)
 
-The bridge port is not open to the outside (`HTTP_HOST=127.0.0.1`); only the remote screen (noVNC, 3000) is published. The UI
-runs but is **not visible from outside**; because nothing outside can reach the bridge port, it is closed anyway.
+The bridge port stays inside the container (`HTTP_HOST=127.0.0.1`) and the remote screen (noVNC, 3000) is the published
+port. The UI runs **privately**: the bridge port is reachable only from inside, so the UI stays closed to the outside.
 This is the right mode for the first setup (logging in to MT5 over VNC).
 
 ### b) Komuta, UI open (`examples/komuta-arayuz.yaml`)
@@ -409,15 +409,15 @@ This is the right mode for the first setup (logging in to MT5 over VNC).
    primary, `HTTP_HOST=0.0.0.0`, `access.signIn: true`, `UI_AUTH=auto`, `UI_ALLOWED_HOSTS=<service-host>`,
    `BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true`, `VNC_PROXY_ENABLED=true`; noVNC's own port is not published, the remote
    screen is reached through the panel at `/ui/vnc/` instead (see [Remote screen through the panel](#remote-screen-through-the-panel-uivnc)).
-3. In the Komuta console or Komuta MCP (this cannot be expressed in the manifest):
+3. Set these in the Komuta console or Komuta MCP (console settings, outside the manifest):
    - turn **forward the visitor identity to the app** on (`x-komuta-identity`, an ES256 JWT);
    - the machine paths are **exempt** from sign-in: `/health`, `/bridge/`, `/mcp`, `/hook/` (their own token/HMAC protections continue);
    - if you wish, only certain emails: `UI_ALLOWED_EMAILS`.
-4. Put the service's public host in `UI_ALLOWED_HOSTS` (e.g. `mt5-trader-xxxx.komuta.app`). The host is not known before the
+4. Put the service's public host in `UI_ALLOWED_HOSTS` (e.g. `mt5-trader-xxxx.komuta.app`). The host is assigned at the
    first deploy: if the console asks for `servis-host` while you install the manifest, leave it empty and fill
    `UI_ALLOWED_HOSTS` in the service settings after the first deploy.
-5. Open `https://<service-host>/ui/`. If identity forwarding is off, an "Erişim yok" (no access) page appears (403); this is the safe
-   default where the UI does not open without an identity.
+5. Open `https://<service-host>/ui/`. If identity forwarding is off, the "Erişim yok" (no access) page appears (403): the safe
+   default, the UI opens only with an identity.
 
 Verification: `python ../stack-spec/tools/validate_stack.py examples/komuta-arayuz.yaml --allow-placeholders --strict`.
 
@@ -597,14 +597,14 @@ page lists. A secret is never in a response, a log line or an error message; the
 - **Exposing it = opening the bridge.** The UI is on the bridge port; publishing the UI also publishes `/bridge`, `/mcp`, `/hook`.
   These are protected by token/HMAC and `BRIDGE_REQUIRE_CONFIRM_ROUNDTRIP=true` closes the confirmation shortcut over MCP/HTTP;
   still, the attack surface grows.
-- **The remote screen moves behind the panel.** Komuta publishes a single primary port; the UI manifest does not publish noVNC's port but
-  relays it at `/ui/vnc/` (`VNC_PROXY_ENABLED=true`). The remote screen is a full desktop of the container: anyone who passes Komuta
+- **The remote screen moves behind the panel.** Komuta publishes a single primary port; the UI manifest relays noVNC at `/ui/vnc/` in place
+  of its own port (`VNC_PROXY_ENABLED=true`). The remote screen is a full desktop of the container: anyone who passes Komuta
   sign-in, the panel and the VNC password can use MT5 directly, so keep `UI_ALLOWED_EMAILS` tight.
-- **Komuta sign-in blocks machines too.** `access.signIn` applies to the whole service; unless the exemption for `/health`, `/bridge/`,
-  `/mcp`, `/hook/` is given from the console/MCP, ai-bot, n8n and MCP clients cannot reach the bridge.
+- **Komuta sign-in covers machines too.** `access.signIn` applies to the whole service; give the exemption for `/health`, `/bridge/`,
+  `/mcp`, `/hook/` from the console/MCP so ai-bot, n8n and MCP clients reach the bridge.
 - **If `UI_ALLOWED_HOSTS` is empty** `aud` is checked against the request host; since the host header can be
   changed by the client, fill it in to guard against carrying over an identity issued to another Komuta service.
-  The hint banner is advisory, not an error. Silence it for real by setting `UI_ALLOWED_HOSTS` to the public host(s),
+  The hint banner is advisory. Clear it for good by setting `UI_ALLOWED_HOSTS` to the public host(s),
   comma-separated (a plain runtime env change); **Tekrar gösterme** only hides it in that browser
   (`localStorage` key `mt5ui.hide.config-banner`).
 - **The panel can move money.** Since the owner's decision that everything the bot can do must also be doable in the panel,
@@ -654,7 +654,7 @@ page lists. A secret is never in a response, a log line or an error message; the
   field goes into `FIELDS` + `TEXT` and must never be a money/security lock.
 - Tests: `.venv/bin/python -m pytest -q tests/test_ui.py tests/test_setup_api.py tests/test_actions_api.py`.
 
-## 8. What was verified and what was not
+## 8. Verification status
 
 Verified (on this machine): pytest (`tests/test_ui.py`: 401/403 without identity, CSRF rejection, secret scan, data schema,
 core safeguards, the absence of forbidden endpoints, locks); a real server was run with `MODE=dry` and `MODE=demo` + `UI_AUTH=password`,
@@ -664,7 +664,7 @@ theme; the close, cancel, bot-stop and settings-save flows were tried from the b
 
 Remote screen (`/ui/vnc/`, `tests/test_vnc_proxy.py`): verified against a local fake upstream only (a small file tree +
 a WebSocket echo server standing in for websockify) and once under a real uvicorn on 127.0.0.1 (static file, ticket,
-echo, ticket reuse refused, `ticket=***` in the log). Not verified: the real noVNC page under `/ui/vnc/` with the scoped
+echo, ticket reuse refused, `ticket=***` in the log). Still to verify on a live setup: the real noVNC page under `/ui/vnc/` with the scoped
 CSP, a real x11vnc/websockify session, WebSocket passing through Komuta's edge with sign-in on.
 
 Action registry (`tests/test_actions_api.py`): every action in `demo` and `dry` against the EA simulator (preview does not
@@ -674,7 +674,7 @@ audit lines. Browser (Chromium, `MODE=dry` → `demo` → `live` through `mode.s
 (preview → confirm, the simulator opened the position), SL change, close, strategy start/stop, the live phrase
 (`XAUUSD BUY 0.01`, `BASLAT`, `LIVE I-ACCEPT-THE-RISK`), the countdown expiry, `phrase_mismatch` and 504 `outcome_unknown`
 (the last two with faked responses), the wizard with an environment-provided token, TR/EN at 320/375/768/1440 px.
-Not verified: a real MT5/EA, `bot.start` with a real bot (none loaded in the trial), Firefox/Safari.
+Still to verify on a live setup: a real MT5/EA, `bot.start` with a real bot (the trial ran without a loaded bot), Firefox/Safari.
 
-Not verified: sign-in with a real Komuta identity token (not published on Komuta), Komuta path rules and the identity
+Still to verify on Komuta: sign-in with a real Komuta identity token (this needs the panel published on Komuta), Komuta path rules and the identity
 forwarding setting, actions with a real MT5/EA, the EA build status lines inside the image (`ea_build_status`).

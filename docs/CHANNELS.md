@@ -2,7 +2,7 @@ English · [Türkçe](tr/CHANNELS.md)
 
 # Using a channel other than Telegram
 
-> Telegram is the only channel mt5-trader ships with. This guide says what any other channel (WhatsApp, Slack,
+> mt5-trader ships with Telegram. This guide says what any other channel (WhatsApp, Slack,
 > Teams, e-mail, a web chat, Signal, SMS ...) has to provide, the three routes to get one, and the safety rules that
 > must hold on every channel. It only states what was checked in the code (see "What was verified" at the end).
 
@@ -35,12 +35,12 @@ So the real gate is not Telegram. It is `confirm=True` plus the `confirm_id` in 
 | Secrets | Provider tokens come from the environment / a Secret (`stack_kit.secret(...)` registers the value for log redaction), never from a file in the repo; never put a token, chat id, phone number or account number in a reply, log or error. |
 | Not covered by a channel | The loopback EA listener (`/ea/sync`), the MODE guard and the risk rules live in the core. A channel cannot and must not change them. |
 
-Not yet channel-neutral (be aware):
+Good to know when you add a channel:
 
 - **Alerts the bot starts itself** (kill-switch, bot/strategy errors, strategy `notify`) are sent by the core only to
   the Telegram bot: `setup()` calls `stack.telegram_bot.send(...)` for each chat in its `allowed_chat_ids`
-  (`src/mt5_trader/__init__.py`). With no Telegram bot nobody receives them. Other systems can read the same
-  events from `GET /bridge/events` or `WEBHOOKS_OUT_URL` ([BRIDGES.md](BRIDGES.md)); the result of a queued order
+  (`src/mt5_trader/__init__.py`). Without a Telegram bot, read the same events (other systems too)
+  from `GET /bridge/events` or `WEBHOOKS_OUT_URL` ([BRIDGES.md](BRIDGES.md)); the result of a queued order
   (`⏳ Komut kuyrukta`) arrives as an event, not as a chat message.
 - The admin UI (`/ui`) is a separate surface, not a channel ([ADMIN-UI.md](ADMIN-UI.md)).
 
@@ -67,17 +67,17 @@ How ai-bot's channels work (read from `../ai-bot`, see its `docs/CHANNELS.md`):
 - E-mail has no approver (`From` can be forged): ai-bot refuses every command that is not read-only there. The
   mt5 commands are registered without `readonly=True`, so on e-mail none of them runs.
 
-Status of this route in this repo, honestly:
+Status of this route in this repo:
 
-- The combined image is **not built** yet ([COMBINED.md](COMBINED.md)).
-- **The webhook channels (WhatsApp, Teams, Slack) have no inbound address in the combined image today.** ai-bot
-  serves them with `ai.channels.mount(app)` inside its own `ai_bot.main.build_app`. In the combined service the
-  app is built by `mt5_trader.main.build_app`, which does not call it (`stack.app_ai_bot.channels` is created by
-  `ai_bot.setup` but never mounted). Making them reachable needs a small change in `src/mt5_trader/main.py`
-  (mount the router when `stack.app_ai_bot` exists, and exempt `/channels/*` from the Komuta sign-in). That change
-  is not made here, so until then route (a) is **Telegram only**; this was read from the code, not run.
-- The ai-bot channel setup page lives in ai-bot's own panel, which the combined image does not mount either; use
-  environment variables.
+- Build the combined image first and check it ([COMBINED.md](COMBINED.md)).
+- **In the combined image route (a) runs on Telegram.** ai-bot serves its webhook channels (WhatsApp, Teams, Slack)
+  with `ai.channels.mount(app)` inside its own `ai_bot.main.build_app`. In the combined service the app is built by
+  `mt5_trader.main.build_app`, which leaves that router unmounted (`stack.app_ai_bot.channels` is created by
+  `ai_bot.setup`). To give them an inbound address, make a small change in `src/mt5_trader/main.py` (mount the
+  router when `stack.app_ai_bot` exists, and exempt `/channels/*` from the Komuta sign-in). This was read from the
+  code; run it end to end before relying on it.
+- In the combined image, configure ai-bot's channels with environment variables (the channel setup page belongs to
+  ai-bot's own panel).
 - Alerts (kill-switch ...) still go to Telegram only (see above).
 
 ### Route b: a channel plugin (`add-channel` skill)
@@ -94,8 +94,8 @@ holds every mt5-trader command. The plugin builds a channel object, starts its r
 
 Inbound transport: polling or an outbound connection works from a plugin as is. A plugin can add `@hook("<name>")`
 (`/hook/<name>`), but the kit authenticates it only with `HOOK_SECRET` (an `X-Signature` HMAC) or the bridge token, so a
-provider that signs in its own scheme (Slack, WhatsApp ...) cannot call it directly (a relay such as n8n can); a
-provider-signed route on the app needs a change in `src/mt5_trader/main.py`, which is not made here.
+provider that signs in its own scheme (Slack, WhatsApp ...) reaches it through a relay such as n8n; a direct
+provider-signed route on the app takes a change in `src/mt5_trader/main.py`.
 
 `tests/test_channel_guidance.py` contains this skeleton as an in-memory `MemoryChannel` and runs it against the real
 commands and the EA simulator; the skill copies it. A real channel replaces `send` and the call to `handle` and keeps
@@ -203,5 +203,5 @@ Only commands that exist in this repo.
   code / cancel / timeout, single execution, replay of a consumed `confirm_id`, MODE guard in dry mode.
 - **By a manual run** (core in `MODE=dry` with the EA simulator): the bridge two-step flow, the second use of a
   `confirm_id`, and the refusal of `{"confirmed": true}`.
-- **Only by reading the code:** ai-bot's channels and approval code (`../ai-bot`), the combined-image wiring and the gap that
-  the webhook channels are not mounted there, the Telegram-only alert path. None of these was run end to end.
+- **By reading the code:** ai-bot's channels and approval code (`../ai-bot`), the combined-image wiring (the webhook
+  channels unmounted there), the Telegram-only alert path. Run these end to end on your setup before relying on them.

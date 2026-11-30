@@ -181,10 +181,10 @@ orders, change SL/TP, close, cancel, breakeven and start/stop bots and strategie
   positions, and its retry state (`close_attempts`, `close_retry_at`) is persisted in the database and resumes after a
   restart.
 
-## Known limits
+## Good to know
 
 - Confirmation ids and the event buffer are in memory: run **a single replica** (no `replicas` in the manifest = 1).
-- The EA was not compiled in this repo; check the build log on first install.
+- The EA is compiled by MetaEditor in the container on first install; confirm `metaeditor: … Result: 0 errors` in the build log.
 - Remote screen behind the panel (`/ui/vnc/`, only with `VNC_PROXY_ENABLED=true`, set in `examples/komuta-arayuz.yaml`): a new surface
   on the panel port. Protected by Komuta sign-in at the edge + panel sign-in for the page + a 30 s, single-use, HMAC-signed ticket
   (bound to the user and the panel host, from a CSRF-protected POST) plus a same-host `Origin` for the WebSocket + the VNC password

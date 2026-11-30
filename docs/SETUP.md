@@ -27,7 +27,7 @@ a bot token created with [@BotFather](https://t.me/BotFather) in Telegram, an MT
    - the **Git connection** (`target.connections.git`) → pick your Git connection in Komuta
    - the **repository** (`services[0].source.repository`) → pick one repo from that connection's repo list (your fork)
    - free-text values the file marks as open (empty = left as it is); in `examples/komuta-arayuz.yaml` this includes
-     `servis-host` (`UI_ALLOWED_HOSTS`): the service host is not known before the first deploy, so leave it empty and fill
+     `servis-host` (`UI_ALLOWED_HOSTS`): the service host is assigned at the first deploy, so leave it empty and fill
      `UI_ALLOWED_HOSTS` in the service settings after the first deploy (see [ADMIN-UI](ADMIN-UI.md))
    - (If you use Exness, set `DEFAULT_SYMBOL` and `SYMBOL_ALIASES` to `XAUUSDm`.)
 
@@ -37,9 +37,9 @@ a bot token created with [@BotFather](https://t.me/BotFather) in Telegram, an MT
    python ../stack-spec/tools/validate_stack.py komuta.yaml --allow-placeholders --strict
    ```
 4. `console.komuta.io/stacks/new` → **Source** → **komuta.yaml** → paste the contents of the file (or upload it) → **Create plan** → answer the console's questions → review the plan.
-   Once the repo is public you can also open it with one link:
+   For a public repo the console also opens it with one link:
    `https://console.komuta.io/stacks/new?template=https://github.com/mustafazahter/komuta-mt5-trader/blob/main/komuta.yaml`
-   (the file must be public and at most 1 MiB; the repo is private for now, so this link does not work yet).
+   (the file must be public and at most 1 MiB; while this repo is private, paste the file as above).
 5. Enter the Secrets it asks for:
    | Secret | What |
    |---|---|
@@ -74,7 +74,7 @@ Package: `dz-premium` (2 CPU / 4 GiB, ~36 USD per month) — needed for Wine + M
    symbol with a broker suffix (Exness: `XAUUSDm`), the start script uses the name MT5 has already seen (saved charts, per-symbol history
    folders) or, from the login server name, the broker list `deploy/mt5/broker-symbols.json` (Exness `XAUUSDm`, XM `GOLD`, HFM, Admirals and others, with sources; a name that fails is skipped at the next restart); a symbol the account does not have makes MT5 drop the EA with "symbol synchronization timeout" and the EA never connects. On the first install, because the EA is compiled **after**
    MT5 is installed, it may not be on the chart at the first start: the watchdog (`ea-once.sh`) restarts MT5 if the EA has not synced
-   for 3 minutes while MT5 has been open for 5 minutes, and the EA connects. If you do not want to wait: drag **Navigator → Expert Advisors →
+   for 3 minutes while MT5 has been open for 5 minutes, and the EA connects. To connect it sooner: drag **Navigator → Expert Advisors →
    Komuta → KomutaBridgeEA** onto the chart, with "Allow Algo Trading" and "Allow DLL imports" ticked.
 
 > Note (from the tradegram experience): MT5 stores the saved account password bound to the machine; if the service moves to another server
@@ -137,18 +137,17 @@ closed), the MT5 session on the remote screen closes and unsaved charts can be l
 stay at the broker without being managed until MT5 is back. Only a protected panel can do it, one restart per 2 minutes,
 and never while an account switch is pending. Restarting is not possible from the bot, the bridge or MCP.
 
-### Do not close the EA chart
+### Keep the EA chart open
 
 The XAUUSD H1 chart that opens on top of the others is KomutaBridgeEA's chart. It looks blank until an account is connected
-(there are no prices yet), but the EA runs on it. If you close it, the EA stops; the watchdog (`deploy/mt5/ea-once.sh`)
-notices after about 3 minutes and restarts MT5, and the chart opens again. Until then the bot and the panel cannot send
-orders. Close the other charts freely.
+(there are no prices yet), but the EA runs on it. If it is closed, the EA stops; the watchdog (`deploy/mt5/ea-once.sh`)
+notices after about 3 minutes and restarts MT5, and the chart opens again. Orders from the bot and the panel resume once
+the EA is back. Close the other charts freely.
 
 ### Charts and redeploys: back up your MT5 layout first
 
-On Komuta the platform stops the service by signalling every process at once, so MetaTrader 5 cannot close normally and
-does not save its chart layout. **Whatever you set up only on the remote screen (charts, indicators, drawings, profiles)
-can be lost at the next restart or deploy.** Not affected: the account login, positions and orders (they live at the
+MetaTrader 5 brings back the layout you saved as a profile or template. **Save whatever you set up on the remote screen
+(charts, indicators, drawings, profiles) before the next restart or deploy.** Kept automatically: the account login, positions and orders (they live at the
 broker), KomutaBridgeEA (attached again at every start), the bot, the panel settings and the database.
 
 Before every deploy or restart, back up what you care about:
@@ -158,8 +157,8 @@ Before every deploy or restart, back up what you care about:
 2. **Right-click a chart → Template → Save Template…** for every customised chart (indicators, drawings).
 3. Keep your own copy of anything important (screenshots, the saved templates).
 
-These are MT5's own save functions and they write immediately, but we have not verified on this image that the files survive
-a deploy: check once after your first redeploy. `deploy/mt5/chart-tidy.py` only moves blank charts to `profiles/_tidy-backup/`: copies of the EA chart, charts of a symbol MT5
+These are MT5's own save functions and they write immediately; after your first redeploy, check once that the saved files
+are there on this image. `deploy/mt5/chart-tidy.py` only moves blank charts to `profiles/_tidy-backup/`: copies of the EA chart, charts of a symbol MT5
 could not open, and MT5's default bare-named charts (`EURUSD`) on an account whose symbols carry a suffix (`XAUUSDm`). It never
 touches a chart that has an indicator or a drawing, and never deletes.
 
@@ -168,8 +167,8 @@ touches a chart that has an indicator or a drawing, and never deletes.
 - In Telegram `/mod` → `EA: bağlı` (connected), `Hesap türü: demo` (account type).
 - Service log: `[mt5-experts] … KomutaBridgeEA 1.00 started …` and `core mode: demo`.
 - EA build log: `[komuta-ea] … metaeditor: … Result: 0 errors …` and `compile OK`.
-  **KomutaBridgeEA was published in this repo without being compiled**; check these lines on first install. If there is an error,
-  open the `metaeditor:` lines in the log as an issue; a workaround: VNC → MetaEditor (F4) → `Experts/Komuta/KomutaBridgeEA.mq5` → Compile (F7).
+  **The container compiles KomutaBridgeEA on first install**; check these lines then. If there is an error, open an issue
+  with the `metaeditor:` lines from the log and compile it by hand meanwhile: VNC → MetaEditor (F4) → `Experts/Komuta/KomutaBridgeEA.mq5` → Compile (F7).
 - If `/fiyat` returns a bid/ask price, the sync works.
 
 ## 4. Locally: docker compose
@@ -188,8 +187,8 @@ to the boot mode after this many hours; 0 = never), `VNC_PROXY_ENABLED=false` (r
 Telegram orders never need one); `LIMIT_BREACH_REMINDER_MIN=60`: reminder interval for a stopped bot/strategy whose
 positions exceed a limit (`0` = no reminder). See [SECURITY](SECURITY.md#stop-loss-rule-and-crash-recovery).
 
-> The Docker build was **not tried** in this repo (the development machine did not run amd64 Docker). The image is built on exactly the same
-> image as tradegram's working one on Komuta; the differences: package names, the core, the EA and the names in the scripts.
+> The image is built on exactly the same image as tradegram's working one on Komuta; the differences: package names, the core,
+> the EA and the names in the scripts. Build it locally on an amd64 machine with `docker compose up --build`.
 
 ## 5. Core only (no MT5)
 

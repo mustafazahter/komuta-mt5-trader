@@ -70,7 +70,7 @@ BRIDGE_ALLOW_ONESTEP_CONFIRM=1 MODE=dry .venv/bin/python -m stack_kit call mt5.b
 # -> yerel deneme: tek adımda çalışır (dry: kaydeder, göndermez). Üretimde bu ayarı vermeyin.
 ```
 
-(Sunucu açmaz; EA bağlı olmadığı için demo modda işlem araçları `ea_offline` döner, dry modda kaydeder.)
+(Sunucusuz çalışır; EA bağlı olmadığında demo modda işlem araçları `ea_offline` döner, dry modda kaydeder.)
 
 ## Test
 
@@ -89,13 +89,13 @@ def test_ornek():
 ```
 
 Kapsam: dilbilgisi, lot/risk, limit/stop, onay akışı, MODE korumaları (iki taraf), protokol (ack/opened/closed/hata,
-kayıp yanıt → yeniden gönderim, tek uygulama, olay tekrar engelleme, süre dolumu), `/ea/sync`'in köprü portunda olmaması,
+kayıp yanıt → yeniden gönderim, tek uygulama, olay tekrar engelleme, süre dolumu), `/ea/sync`'in köprü portunun dışında kalması,
 manifest, MCP iki adım, Telegram düğmeleri, SQLite kalıcılığı, plugin'ler, manifest doğrulaması.
 
 ## MT5 grafikleri hakkında söz vermeden önce bunu bil
 
 Platform servisi durdururken konteynerdeki bütün süreçlere aynı anda sinyal gönderiyor; MT5 kapanamıyor ve grafik düzenini
-kaydetmiyor (README "Bilinen sınırlar"). Kayıtlı düzene dayanan özellik yazma ve kullanıcılara grafik ya da profillerin
+kaydetmiyor (README "Bilmekte fayda var"). Kayıtlı düzene dayanan özellik yazma ve kullanıcılara grafik ya da profillerin
 yeniden dağıtımdan sonra kalacağını söyleme. Değişikliğin yeniden dağıtım gerektiriyorsa kullanıcıya önce yedek almasını
 söyle (**File → Profiles → Save As…**, **Template → Save Template…**; `docs/tr/SETUP.md`). `deploy/mt5/chart-tidy.py` yalnızca
 varsayılan EA grafiğinin boş kopyalarını silebilir; gösterge, nesne ya da EA içeren grafiği asla silmez.
@@ -108,7 +108,7 @@ varsayılan EA grafiğinin boş kopyalarını silebilir; gösterge, nesne ya da 
 
 ## Kit güncellemesi
 
-`stack_kit/` vendor edilmiş kopyadır, burada düzenleme. Kit reposunu güncelle ve:
+`stack_kit/` vendor edilmiş kopyadır: değişikliği kit reposunda yap, sonra eşitle:
 
 ```bash
 scripts/sync-kit.sh ../stack-kit

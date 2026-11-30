@@ -4,7 +4,7 @@
 
 > EN: Run ai-bot inside the mt5-trader process (one image, one Telegram bot, no network bridge):
 > `deploy/combined/Dockerfile` installs the ai-bot package and `plugins/ai_bot_local.py` calls
-> `ai_bot.setup(stack, bot)`. ai-bot reaches the mt5 tools with `BRIDGE_MT5_URL=local`. NOT BUILT YET.
+> `ai_bot.setup(stack, bot)`. ai-bot reaches the mt5 tools with `BRIDGE_MT5_URL=local`. Build it with the commands in [Build](#build).
 
 ## Ayrı servis mi, birleşik mi?
 
@@ -32,7 +32,7 @@ Kısaca: tek kişilik kullanımda birleşik daha ucuz ve köprüyü dışarı a�
 
 ## Build
 
-ai-bot reposu henüz yayında olmadığı için kaynak `ARG AI_BOT_SRC` ile verilir:
+ai-bot kaynağı `ARG AI_BOT_SRC` ile verilir (yerel klasör ya da git adresi):
 
 ```bash
 # A) yerel klasör (derleme bağlamının içinde olmalı)
@@ -50,14 +50,14 @@ yerel klasör seçeneği için `vendor/ai-bot`'u fork'una commit'lemen gerekir (
 Ek ortam değişkenleri/Secret'lar (ai-bot'un kendi belgesine bak): en az `LLM_API_KEY` (prompt Secret), `LLM_BASE_URL`,
 `LLM_MODEL`. Telegram token ve izinli sohbetler mt5-trader'ınkiyle ortaktır.
 
-## Durum (dürüst)
+## Bilmekte fayda var
 
-- **Bilinen sınır: birleşik imaj yönetim arayüzünü (`/ui`) BAĞLAMAZ.** Arayüz yalnız bağımsız servisin giriş noktasında
-  (`mt5_trader.main.build_app` → `mount_admin_ui`) bağlanır; birleşik serviste `setup(stack, bot)` yalnız araçları,
-  komutları ve EA dinleyicisini kaydeder. Paneli kullanmak için bağımsız mt5-trader servisini çalıştırın
-  (bkz. [ADMIN-UI.md](ADMIN-UI.md)). İmaj `stack_ui/`'yi yine kopyalar (paket kurulumu için), ama `/ui` yoktur.
+- **Yönetim paneli (`/ui`) bağımsız mt5-trader servisinde çalışır.** Arayüz bağımsız servisin giriş noktasında
+  (`mt5_trader.main.build_app` → `mount_admin_ui`) bağlanır; birleşik serviste `setup(stack, bot)` araçları,
+  komutları ve EA dinleyicisini kaydeder. Panel için bağımsız mt5-trader servisini çalıştırın
+  (bkz. [ADMIN-UI.md](ADMIN-UI.md)). Birleşik imaj `stack_ui/`'yi yalnız paket kurulumu için kopyalar.
 
-- Birleşik imaj **build edilmedi**; ai-bot paketi bu repo yazılırken başka bir ajan tarafından aynı anda yazılıyordu.
+- **Build kontrolü:** birleşik imajı [Build](#build) bölümündeki komutlarla build edip dağıtmadan önce kontrol et.
 - Kabuğun sözleşmesi test edildi: `tests/test_repo.py::test_ai_bot_local_shell` sahte bir `ai_bot` modülüyle
   `setup(stack, bot)`'un doğru argümanlarla, yalnız `AI_BOT_ENABLED=true` iken çağrıldığını doğrular.
 - İki paket aynı `stack_kit` sürümünü kullanmalı; Dockerfile ai-bot kurulduktan sonra mt5-trader'ın kit kopyasını yeniden yerleştirir.

@@ -28,6 +28,6 @@ Guide: `docs/ADD-EA.md`. Safeguards: `docs/BOTS.md`.
 
 Never: switch off the limits/kill-switch, add a start path without confirmation, use the bridge EA's magic (`EA_MAGIC`).
 
-Note: MT5 does not save its chart layout when the service stops (README "Known limits"). Never rely on a manually arranged
+Note: MT5 does not save its chart layout when the service stops (README "Good to know"). Never rely on a manually arranged
 chart for a bot; the bot's chart comes from its template and `bot.yaml`. Tell users that hand-made charts need a backup
 (**File → Profiles → Save As…**, **Template → Save Template…**) before a redeploy.

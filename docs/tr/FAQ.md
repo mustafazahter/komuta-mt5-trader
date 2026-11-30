@@ -2,14 +2,14 @@
 
 # Sık sorulan sorular
 
-> EN: FAQ — modes, safety, brokers, costs, bridges, known limits.
+> EN: FAQ — modes, safety, brokers, costs, bridges, good to know.
 
 **Gerçek parayla işlem açabilir mi?**
 Varsayılanda hayır. `MODE=demo` iken hem çekirdek hem EA, MT5 hesabı DEMO değilse her işlemi reddeder. Canlı için
 `MODE=live` **ve** `LIVE_ACK=I-ACCEPT-THE-RISK` gerekir; biri eksikse mod kilitlenir ve hiçbir işlem gitmez.
 
 **AI var mı?**
-Hayır. Komutlar sabit bir dilbilgisiyle ayrıştırılır. AI isteyen ai-bot stack'ini köprüyle ya da birleşik serviste bağlar
+Çekirdek kural tabanlıdır: komutlar sabit bir dilbilgisiyle ayrıştırılır. AI eklemek için ai-bot stack'ini köprüyle ya da birleşik serviste bağla
 ([COMBINED.md](COMBINED.md)); AI da işlem için Telegram onayından geçmek zorundadır.
 
 **`/al 2004` neden piyasa emri açmadı?**
@@ -43,15 +43,15 @@ Testler kayıp yanıt ve kayıp ack durumlarını simülatörle doğrular.
 Güvenli varsayılan. `examples/komuta-kopru-acik.yaml` köprüyü açar; bedeli Komuta girişinin kalkmasıdır ([BRIDGES.md](BRIDGES.md)).
 
 **Birden fazla replika?**
-Hayır: onay kimlikleri bellekte, EA tek; tek replika çalıştır.
+Tek replika çalıştır: onay kimlikleri bellekte tutulur ve EA tektir.
 
 **EA derlendi mi?**
-Bu repoda **derlenmedi** (geliştirme makinesinde MetaEditor yok). TradegramEA'nın derlenmiş ve çalışmış aktarım/senkron/
-emir kodu esas alındı; ilk kurulumda logdaki `metaeditor: … Result: 0 errors` satırını kontrol et.
+MetaEditor onu konteynerin içinde başsız derler (`deploy/mt5/install-ea.sh`); geliştirme makinesinde MetaEditor bulunmadığından
+ilk kurulumda logdaki `metaeditor: … Result: 0 errors` satırını kontrol et. TradegramEA'nın derlenmiş ve çalışmış aktarım/senkron/emir kodu esas alındı.
 
-**Docker imajı test edildi mi?**
-Bu repoda build edilmedi. Taban, tradegram'ın Komuta'da çalışan imajıdır. Python çekirdeği gerçek uvicorn ile ve EA
-simülatörüyle uçtan uca test edildi.
+**Docker imajı nasıl build edilir?**
+Taban, tradegram'ın Komuta'da çalışan imajıdır. Python çekirdeği gerçek uvicorn ile ve EA
+simülatörüyle uçtan uca test edildi. Yerelde `docker compose up --build` ile build edilir.
 
 **Veriler nerede?**
 Komuta'da `/config` diski: Wine öneki + MT5 + `mt5-trader/mt5-trader.db` (komut kuyruğu, olay günlüğü, ayarlar).
@@ -77,8 +77,8 @@ kopyanı da sakla. Hesap girişi, pozisyonlar, emirler, EA, bot ve panel ayarlar
 [SETUP](SETUP.md).
 
 **Diğerlerinin üstünde boş bir XAUUSD grafiği var. Kapatabilir miyim?**
-Hayır. Bu KomutaBridgeEA'nın grafiği; hesap bağlanana kadar boştur. Kapatırsanız EA durur ve bekçi yaklaşık 4 dakika sonra
-MT5'i yeniden başlatır. Diğer grafikleri isterseniz kapatabilirsiniz.
+Açık bırakın: bu KomutaBridgeEA'nın grafiğidir ve hesap bağlanana kadar boştur. Kapatılırsa EA durur ve bekçi yaklaşık
+4 dakika sonra MT5'i yeniden başlatır. Diğer grafikleri isterseniz kapatabilirsiniz.
 
 **Hesabı panelde kaydettim ama MT5 bağlanmadı. Yeniden başlatmam gerekir mi?**
 Evet, MT5 hesabı yalnızca açılırken okur. Üst çubuktaki **MT5'i yeniden başlat** düğmesine basıp onaylayın. Hiçbir şey

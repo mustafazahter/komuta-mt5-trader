@@ -7,7 +7,7 @@ English · [Türkçe](tr/BOTS.md)
 > (`strategies/*.py`). Everything starts OFF and needs a Telegram confirmation. Not investment advice.
 
 > ⚠️ **Strategy and EA code must be TRUSTED code.** Python strategies run in the same process as the core (they can reach
-> the environment variables/secrets); EAs run inside MT5 with DLL permission. Do not run code from someone else without reading it.
+> the environment variables/secrets); EAs run inside MT5 with DLL permission. Read code from someone else before you run it.
 
 ## Two layers — which one when?
 
@@ -18,10 +18,10 @@ English · [Türkçe](tr/BOTS.md)
 | Pre-order checks | none (the EA opens by itself); limits are **monitored afterwards**, the kill-switch fires if breached | on every order: MODE, risk rules, strategy limits |
 | Speed | tick level | closed bar (checked every 10 s by default) |
 | Knowledge needed | MQL5 / a ready EA | Python |
-| Dry mode | **cannot be started** | orders are recorded, not sent |
+| Dry mode | **starts in demo/live only** | orders are recorded, not sent |
 | Guide | [ADD-EA.md](ADD-EA.md) | [WRITE-A-STRATEGY.md](WRITE-A-STRATEGY.md) |
 
-In short: the first if you have a working EA; the second if you do not know MQL or want every order to pass through the core's protection.
+In short: the first if you have a working EA; the second if you prefer Python over MQL or want every order to pass through the core's protection.
 
 ```mermaid
 flowchart LR
@@ -62,7 +62,7 @@ flowchart LR
    restored bot charts are also closed. At most 8 bots run at the same time. The template must load the EA named by `ea_file` in `bot.yaml`, and
    every input whose name contains "magic" must equal the bot's `magic` (the core and the EA check it twice).
    Closes are written with the position's own magic; the core also attributes the loss to a unit through the ticket→magic mapping.
-8. **A strategy error** does not crash the core: the error is a `strategy.error` event + a Telegram notification; after 3 consecutive errors the strategy stops.
+8. **A strategy error** stays contained and the core keeps running: the error is a `strategy.error` event + a Telegram notification; after 3 consecutive errors the strategy stops.
 9. **Stop loss:** every strategy order needs `sl=` (`BOT_REQUIRE_SL`, default `true`; otherwise refused with
    `sl_required`), it must lie within `SL_MAX_DISTANCE_PERCENT` (default 20) of the price (`sl_invalid`) and
    `ctx.modify` cannot remove it. EA bots open their own orders inside MT5, so the core cannot
@@ -84,7 +84,7 @@ positions on every sync (≈1 s) and fires when the limit is exceeded. Your own 
 | `/botbaslat <name> [symbol] [tf]` | start an EA bot (confirmation + limits) |
 | `/botdurdur <name> [kapat]` | close the chart; with `kapat` also close its positions |
 | `/botdurum [name]` | details: limits, the loss-limit amount, the EA link |
-| `/otoislem` | the MT5 AutoTrading state (report only; MQL5 cannot turn it on/off programmatically) |
+| `/otoislem` | the MT5 AutoTrading state (report only; switch it with the button on the remote screen) |
 | `/strateji liste\|durum\|ac <name>\|kapat <name>` | Python strategies |
 
 Tools (bridge/MCP): `mt5.bots`, `mt5.bot_status`, `mt5.bot_start`, `mt5.bot_stop`, `mt5.strategies`,
@@ -92,12 +92,13 @@ Tools (bridge/MCP): `mt5.bots`, `mt5.bot_status`, `mt5.bot_start`, `mt5.bot_stop
 
 ## AutoTrading
 
-MQL5 cannot turn the terminal's "Algo Trading" button on or off. The container turns it on at start with `common.ini` (`[Experts] Enabled=1`,
+The container turns the terminal's "Algo Trading" button on at start with `common.ini` (`[Experts] Enabled=1`,
 `deploy/mt5/mt5-settings.py`) and the startup setting (`AllowLiveTrading=1`). If `/otoislem` says it is off, press the
-button on the remote screen. The bot template gives the EA algo permission with `expertmode=5` (**not verified**, see ADD-EA.md).
+button on the remote screen. The bot template gives the EA algo permission with `expertmode=5` (verify on first install, see ADD-EA.md).
 
-## Not verified (honest)
+## Verify on first install
 
-- The template (`.tpl`) format and `ChartApplyTemplate`'s behaviour when loading from the `\Files\` path were not tried on a live MT5.
-  Check on first install: [ADD-EA.md → First-install check](ADD-EA.md#first-install-check).
-- KomutaBridgeEA's new commands (ATTACH_EA, DETACH_EA, LIST_CHARTS, GET_BARS) were not compiled; the behaviour was tested with the EA simulator.
+- The template (`.tpl`) format and `ChartApplyTemplate`'s behaviour when loading from the `\Files\` path are yet to be tried on a live MT5.
+  Check them on first install: [ADD-EA.md → First-install check](ADD-EA.md#first-install-check).
+- KomutaBridgeEA's new commands (ATTACH_EA, DETACH_EA, LIST_CHARTS, GET_BARS) are tested with the EA simulator; confirm they compile
+  on first install (`metaeditor: … Result: 0 errors` in the container log).

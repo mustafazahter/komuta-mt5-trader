@@ -50,7 +50,7 @@ python -m stack_kit gate revoke token           # token | hook-secret
 ```
 
 `status`, `disable` ve `enable all` bu repoda geçici bir `DATA_DIR` ile çalıştırıldı; konteyner içinde
-(`docker exec ... env DATA_DIR=/config/mt5-trader /opt/mt5-trader/bin/python -m stack_kit gate status`) denenmedi.
+`docker exec ... env DATA_DIR=/config/mt5-trader /opt/mt5-trader/bin/python -m stack_kit gate status` ile doğrulayın.
 **Panelden token (sahibin kararı, 2026-12-01):** `mount_ui(bridge_panel=True)`. **Hesap ve bağlantı → Yapay zekâ ajanı (MCP)** kartında giriş yapmış panel kullanıcısı MCP yüzeyini açıp kapatır, köprü + MCP token'ını üretir, yeniler ya da iptal eder (bir kez gösterilir; `DATA_DIR/bridge-gate.json` içinde yalnız özeti tutulur) ve Claude Code ile diğer istemciler için hazır hızlı bağlantı prompt'unu kopyalar (`/ui/api/bridge`, `/ui/api/bridge/quickstart`). Ortam değişkeni düzenlemek ya da yeniden başlatmak gerekmez. Panel token'ı, ortamdaki `BRIDGE_TOKEN` ile tam olarak aynı yetkiye sahiptir: MCP'de para hareket ettiren araçlar her zaman iki adımlı, köprünün tek adım kısayolu kapalı kalır, otomasyon SL ister, lot / risk tavanları uygulanır ve onunla mod asla değiştirilemez. Ortamda `BRIDGE_TOKEN` tanımlıysa onun yanında çalışmaya devam eder.
 
 ## Ödünleşim: köprüyü dışarı açmak

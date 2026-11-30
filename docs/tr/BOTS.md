@@ -7,7 +7,7 @@
 > (`strategies/*.py`). Everything starts OFF and needs a Telegram confirmation. Not investment advice.
 
 > ⚠️ **Strateji ve EA kodu GÜVENİLİR kod olmalıdır.** Python stratejileri çekirdekle aynı süreçte çalışır (ortam
-> değişkenlerine/sırlara erişir); EA'lar MT5 içinde DLL izniyle çalışır. Başkasından aldığın kodu okumadan çalıştırma.
+> değişkenlerine/sırlara erişir); EA'lar MT5 içinde DLL izniyle çalışır. Başkasından aldığın kodu çalıştırmadan önce oku.
 
 ## İki katman — hangisi ne zaman?
 
@@ -18,10 +18,10 @@
 | Emir öncesi kontrol | yok (EA kendi açar); sınırlar **sonradan izlenir**, aşılırsa kill-switch | her emirde: MODE, risk kuralları, strateji sınırları |
 | Hız | tick düzeyi | kapanan mum (varsayılan 10 sn'de bir kontrol) |
 | Gereken bilgi | MQL5 / hazır EA | Python |
-| Dry mod | **başlatılamaz** | emirler kaydedilir, gönderilmez |
+| Dry mod | **yalnız demo/live'da başlar** | emirler kaydedilir, gönderilmez |
 | Rehber | [ADD-EA.md](ADD-EA.md) | [WRITE-A-STRATEGY.md](WRITE-A-STRATEGY.md) |
 
-Kısaca: elinde çalışan bir EA varsa birinci; MQL bilmiyorsan veya her emrin çekirdeğin korumasından geçmesini istiyorsan ikinci.
+Kısaca: elinde çalışan bir EA varsa birinci; MQL yerine Python tercih ediyorsan veya her emrin çekirdeğin korumasından geçmesini istiyorsan ikinci.
 
 ```mermaid
 flowchart LR
@@ -62,7 +62,7 @@ flowchart LR
    için geri yüklenen bot grafikleri de kapatılır. En çok 8 bot aynı anda çalışır. Şablon, `bot.yaml`'daki `ea_file` adlı
    EA'yı yüklemeli ve adı "magic" içeren her girdi botun `magic`'ine eşit olmalı (çekirdek ve EA iki kez denetler).
    Kapanışlar pozisyonun kendi magic'iyle yazılır; çekirdek zararı ayrıca ticket→magic eşlemesiyle de birime atfeder.
-8. **Strateji hatası** çekirdeği çökertmez: hata `strategy.error` olayı + Telegram bildirimi; 3 ardışık hatada strateji durur.
+8. **Strateji hatası** kendi içinde kalır, çekirdek çalışmaya devam eder: hata `strategy.error` olayı + Telegram bildirimi; 3 ardışık hatada strateji durur.
 9. **Stop-loss:** her strateji emri `sl=` ister (`BOT_REQUIRE_SL`, varsayılan `true`; yoksa `sl_required` ile
    reddedilir), fiyata `SL_MAX_DISTANCE_PERCENT` (varsayılan 20) içinde olmalı (`sl_invalid`) ve `ctx.modify` SL'yi
    kaldıramaz. EA botları emirlerini MT5 içinde kendisi açar, çekirdek onlara SL
@@ -85,7 +85,7 @@ pozisyonları izleyip sınırı aşınca kill-switch'tir. Kendi EA'nın da kendi
 | `/botbaslat <ad> [sembol] [tf]` | EA botunu başlat (onay + sınırlar) |
 | `/botdurdur <ad> [kapat]` | grafiği kapat; `kapat` ile pozisyonlarını da kapat |
 | `/botdurum [ad]` | ayrıntı: sınırlar, zarar sınırı tutarı, EA bağlantısı |
-| `/otoislem` | MT5 AutoTrading durumu (yalnız rapor; MQL5 programatik açıp kapatamaz) |
+| `/otoislem` | MT5 AutoTrading durumu (yalnız rapor; uzak ekrandaki düğmeyle açıp kapat) |
 | `/strateji liste\|durum\|ac <ad>\|kapat <ad>` | Python stratejileri |
 
 Araçlar (köprü/MCP): `mt5.bots`, `mt5.bot_status`, `mt5.bot_start`, `mt5.bot_stop`, `mt5.strategies`,
@@ -93,12 +93,13 @@ Araçlar (köprü/MCP): `mt5.bots`, `mt5.bot_status`, `mt5.bot_start`, `mt5.bot_
 
 ## AutoTrading
 
-MQL5 terminalin "Algo Trading" düğmesini açıp kapatamaz. Konteyner açılışta `common.ini` (`[Experts] Enabled=1`,
+Konteyner açılışta terminalin "Algo Trading" düğmesini `common.ini` (`[Experts] Enabled=1`,
 `deploy/mt5/mt5-settings.py`) ve başlangıç ayarıyla (`AllowLiveTrading=1`) açar. `/otoislem` kapalı derse uzak ekrandan
-düğmeye bas. Bot şablonu `expertmode=5` ile EA'ya algo izni verir (**doğrulanmadı**, bkz. ADD-EA.md).
+düğmeye bas. Bot şablonu `expertmode=5` ile EA'ya algo izni verir (ilk kurulumda doğrula, bkz. ADD-EA.md).
 
-## Doğrulanmayanlar (dürüst)
+## İlk kurulumda doğrula
 
-- Şablon (`.tpl`) biçimi ve `ChartApplyTemplate`'in `\Files\` yolundan yükleme davranışı canlı MT5'te denenmedi.
-  İlk kurulumda kontrol: [ADD-EA.md → İlk kurulum kontrolü](ADD-EA.md#ilk-kurulum-kontrolü).
-- KomutaBridgeEA'nın yeni komutları (ATTACH_EA, DETACH_EA, LIST_CHARTS, GET_BARS) derlenmedi; davranış EA simülatörüyle test edildi.
+- Şablon (`.tpl`) biçimi ve `ChartApplyTemplate`'in `\Files\` yolundan yükleme davranışı henüz canlı MT5'te denenmedi.
+  İlk kurulumda kontrol et: [ADD-EA.md → İlk kurulum kontrolü](ADD-EA.md#ilk-kurulum-kontrolu).
+- KomutaBridgeEA'nın yeni komutları (ATTACH_EA, DETACH_EA, LIST_CHARTS, GET_BARS) EA simülatörüyle test edildi; ilk kurulumda
+  derlendiklerini doğrula (konteyner logunda `metaeditor: … Result: 0 errors`).
